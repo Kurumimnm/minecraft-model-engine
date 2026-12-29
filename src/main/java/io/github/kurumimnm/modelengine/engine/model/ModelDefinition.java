@@ -1,0 +1,72 @@
+package io.github.kurumimnm.modelengine.engine.model;
+
+import java.util.List;
+import java.util.Map;
+import org.joml.Quaternionf;
+import org.joml.Quaternionfc;
+import org.joml.Vector3f;
+import org.joml.Vector3fc;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * Immutable, shared description of a model: right-handed, Y-up, 1 unit = 1 block, facing -Z.
+ * Bones are ordered so that parents come first; everything else refers to them by index.
+ */
+public record ModelDefinition(String id, int textureWidth, int textureHeight, List<Bone> bones, List<Cuboid> cuboids,
+                              List<Material> materials, List<Socket> sockets, Map<String, String> animationPaths) {
+
+    public ModelDefinition {
+        bones = List.copyOf(bones);
+        cuboids = List.copyOf(cuboids);
+        materials = List.copyOf(materials);
+        sockets = List.copyOf(sockets);
+        animationPaths = Map.copyOf(animationPaths);
+    }
+
+    /** Local rest transform. {@code parent} is -1 for a root and always smaller than the bone's own index. */
+    public record Bone(String name, int parent, Vector3fc translation, Quaternionfc rotation, Vector3fc scale) {
+    }
+
+    /** Box in the space of its bone. {@code uv[face]} is u0, v0, u1, v1 in 0..1, or null for a hidden side. */
+    public record Cuboid(String name, int bone, int material, Vector3fc center, Vector3fc size, Quaternionfc rotation,
+                         float @Nullable [][] uv) {
+    }
+
+    /** Texture paths are relative to the folder of the model. */
+    public record Material(String name, String baseColor, @Nullable String emissive, AlphaMode alphaMode) {
+    }
+
+    public record Socket(String name, int bone, Vector3fc translation, Quaternionfc rotation) {
+    }
+
+    /** Index of a bone, or -1. */
+    public int boneIndex(String name) {
+        for (int i = 0; i < bones.size(); i++) {
+            if (bones.get(i).name().equals(name)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    public @Nullable Socket socket(String name) {
+        for (Socket s : sockets) {
+            if (s.name().equals(name)) {
+                return s;
+            }
+        }
+        return null;
+    }
+
+    /** One-block magenta cube shown in place of a model that is missing or broken. */
+    public static ModelDefinition placeholder(String id) {
+        float[][] uv = new float[6][];
+        for (int i = 0; i < 6; i++) {
+            uv[i] = new float[] {0, 0, 1, 1};
+        }
+        return new ModelDefinition(id, 16, 16,
+                List.of(new Bone("root", -1, new Vector3f(), new Quaternionf(), new Vector3f(1))),
+                List.of(new Cuboid("missing", 0, 0, new Vector3f(0, 0.5f, 0), new Vector3f(1), new Quaternionf(), uv)),
+                List.of(new Material("missing", "missing", null, AlphaMode.OPAQUE)), List.of(), Map.of());
+    }
+}

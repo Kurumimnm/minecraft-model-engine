@@ -1,0 +1,179 @@
+{
+ "schemaVersion": 1,
+ "id": "example:materials",
+ "unit": "block",
+ "textureSize": [96, 64],
+ "bones": [
+  {
+   "id": "root",
+   "parent": null,
+   "translation": [0, 0, 0],
+   "rotation": [0, 0, 0, 1],
+   "scale": [1, 1, 1]
+  },
+  {
+   "id": "plain",
+   "parent": "root",
+   "translation": [3, 0, 0],
+   "rotation": [0, 0, 0, 1],
+   "scale": [1, 1, 1]
+  },
+  {
+   "id": "stretched",
+   "parent": "root",
+   "translation": [0, 0, 0],
+   "rotation": [0, 0, 0.38268343, 0.92387953],
+   "scale": [0.6, 1.8, 1]
+  },
+  {
+   "id": "cutout",
+   "parent": "root",
+   "translation": [-2, 0, 0],
+   "rotation": [0, 0, 0, 1],
+   "scale": [1, 1, 1]
+  },
+  {
+   "id": "glass_near",
+   "parent": "root",
+   "translation": [-3.6, 0, -0.8],
+   "rotation": [0, 0, 0, 1],
+   "scale": [1, 1, 1]
+  },
+  {
+   "id": "glass_far",
+   "parent": "root",
+   "translation": [-3.9, 0.25, 0.2],
+   "rotation": [0, 0, 0, 1],
+   "scale": [1, 1, 1]
+  },
+  {
+   "id": "glow",
+   "parent": "root",
+   "translation": [-3.4, 0, 1.4],
+   "rotation": [0, 0, 0, 1],
+   "scale": [1, 1, 1]
+  }
+ ],
+ "cuboids": [
+  {
+   "id": "plain",
+   "bone": "plain",
+   "part": "plain",
+   "center": [0, 0.5, 0],
+   "size": [1, 1, 1],
+   "rotation": [0, 0, 0, 1],
+   "material": "opaque",
+   "uvRef": "row0"
+  },
+  {
+   "id": "stretched",
+   "bone": "stretched",
+   "part": "stretched",
+   "center": [0, 0.5, 0],
+   "size": [1, 1, 1],
+   "rotation": [0, 0, 0, 1],
+   "material": "opaque",
+   "uvRef": "row0"
+  },
+  {
+   "id": "cutout",
+   "bone": "cutout",
+   "part": "cutout",
+   "center": [0, 0.5, 0],
+   "size": [1, 1, 1],
+   "rotation": [0, 0, 0, 1],
+   "material": "cutout",
+   "uvRef": "row1"
+  },
+  {
+   "id": "glass_near",
+   "bone": "glass_near",
+   "part": "glass_near",
+   "center": [0, 0.5, 0],
+   "size": [1, 1, 0.2],
+   "rotation": [0, 0, 0, 1],
+   "material": "glass",
+   "uvRef": "row2"
+  },
+  {
+   "id": "glass_far",
+   "bone": "glass_far",
+   "part": "glass_far",
+   "center": [0, 0.5, 0],
+   "size": [1, 1, 0.2],
+   "rotation": [0, 0, 0, 1],
+   "material": "glass",
+   "uvRef": "row2"
+  },
+  {
+   "id": "glow",
+   "bone": "glow",
+   "part": "glow",
+   "center": [0, 0.5, 0],
+   "size": [1, 1, 1],
+   "rotation": [0, 0, 0, 1],
+   "material": "glow",
+   "uvRef": "row3"
+  }
+ ],
+ "meshes": [],
+ "uvs": {
+  "row0": {
+   "north": [0, 0, 16, 16],
+   "south": [16, 0, 32, 16],
+   "east": [32, 0, 48, 16],
+   "west": [48, 0, 64, 16],
+   "up": [64, 0, 80, 16],
+   "down": [80, 0, 96, 16]
+  },
+  "row1": {
+   "north": [0, 16, 16, 32],
+   "south": [16, 16, 32, 32],
+   "east": [32, 16, 48, 32],
+   "west": [48, 16, 64, 32],
+   "up": [64, 16, 80, 32],
+   "down": [80, 16, 96, 32]
+  },
+  "row2": {
+   "north": [0, 32, 16, 48],
+   "south": [16, 32, 32, 48],
+   "east": [32, 32, 48, 48],
+   "west": [48, 32, 64, 48],
+   "up": [64, 32, 80, 48],
+   "down": [80, 32, 96, 48]
+  },
+  "row3": {
+   "north": [0, 48, 16, 64],
+   "south": [16, 48, 32, 64],
+   "east": [32, 48, 48, 64],
+   "west": [48, 48, 64, 64],
+   "up": [64, 48, 80, 64],
+   "down": [80, 48, 96, 64]
+  }
+ },
+ "materials": [
+  {
+   "id": "opaque",
+   "baseColor": "textures/base.png",
+   "alphaMode": "opaque"
+  },
+  {
+   "id": "cutout",
+   "baseColor": "textures/base.png",
+   "alphaMode": "cutout"
+  },
+  {
+   "id": "glass",
+   "baseColor": "textures/base.png",
+   "alphaMode": "translucent"
+  },
+  {
+   "id": "glow",
+   "baseColor": "textures/base.png",
+   "emissive": "textures/emissive.png",
+   "alphaMode": "opaque"
+  }
+ ],
+ "sockets": [],
+ "animations": {}
+}

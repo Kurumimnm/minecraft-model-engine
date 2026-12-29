@@ -8,10 +8,24 @@ group = mod_group_id
 base.archivesName = mod_id
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
+sourceSets {
+    testmod {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+
 neoForge {
     version = project.neo_version
+    addModdingDependenciesTo(sourceSets.testmod)
+    addModdingDependenciesTo(sourceSets.test)
     runs {
-        client { client() }
+        client {
+            if (project.hasProperty('gameCheck')) systemProperty 'model_engine.check', file(project.property('gameCheck')).absolutePath
+            client()
+            if (project.hasProperty('world')) programArguments.addAll '--quickPlaySingleplayer', project.property('world')
+            if (project.hasProperty('join')) programArguments.addAll '--quickPlayMultiplayer', project.property('join')
+        }
         server {
             server()
             programArgument '--nogui'
@@ -20,6 +34,8 @@ neoForge {
     }
     mods {
         "${mod_id}" { sourceSet(sourceSets.main) }
+        // abstract test objects; loaded in development runs only and never part of the jar
+        "${mod_id}_test" { sourceSet(sourceSets.testmod) }
     }
 }
 
@@ -36,3 +52,10 @@ sourceSets.main.resources.srcDir generateModMetadata
 neoForge.ideSyncTask generateModMetadata
 
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+dependencies {
+    testImplementation platform('org.junit:junit-bom:5.14.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+test { useJUnitPlatform() }

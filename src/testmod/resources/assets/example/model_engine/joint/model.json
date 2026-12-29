@@ -1,0 +1,104 @@
+{
+ "schemaVersion": 1,
+ "id": "example:joint",
+ "unit": "block",
+ "textureSize": [64, 64],
+ "bones": [
+  {
+   "id": "root",
+   "parent": null,
+   "translation": [0.0, 0.0, 0.0],
+   "rotation": [0.0, 0.0, 0.0, 1.0],
+   "scale": [1.0, 1.0, 1.0]
+  },
+  {
+   "id": "lower",
+   "parent": "root",
+   "translation": [0.0, 0.0, 0.0],
+   "rotation": [0.0, 0.0, 0.0, 1.0],
+   "scale": [1.0, 1.0, 1.0]
+  },
+  {
+   "id": "tilted",
+   "parent": "root",
+   "translation": [1.480358, 0.77, 0.129283],
+   "rotation": [0.27972336, 0.227496905, 0.369587814, 0.856390593],
+   "scale": [1.0, 1.0, 1.0]
+  },
+  {
+   "id": "upper",
+   "parent": "lower",
+   "translation": [0.0, 1.0, 0.0],
+   "rotation": [0.0, 0.0, 0.0, 1.0],
+   "scale": [1.0, 1.0, 1.0]
+  }
+ ],
+ "cuboids": [
+  {
+   "id": "rod_01",
+   "bone": "lower",
+   "part": "rod",
+   "center": [-0.000109, 0.536389, 1.1e-05],
+   "size": [0.352212, 1.081111, 0.352241],
+   "rotation": [0.0, 0.382683432, 0.0, 0.923879533],
+   "material": "opaque",
+   "uvRef": "rod_01"
+  },
+  {
+   "id": "rod_02",
+   "bone": "upper",
+   "part": "rod",
+   "center": [0.000149, 0.533866, 0.00015],
+   "size": [0.352375, 0.936861, 0.352066],
+   "rotation": [0.0, 0.382683432, 0.0, 0.923879533],
+   "material": "opaque",
+   "uvRef": "rod_02"
+  },
+  {
+   "id": "tilted_01",
+   "bone": "tilted",
+   "part": "tilted",
+   "center": [0.2, 0.6, 0.0],
+   "size": [0.3, 0.5, 1.2],
+   "rotation": [-0.545511975, -0.368653721, -0.201356636, 0.725235565],
+   "material": "opaque",
+   "uvRef": "tilted_01"
+  }
+ ],
+ "meshes": [],
+ "uvs": {
+  "rod_01": {
+   "north": [15, 1, 21, 18],
+   "south": [23, 1, 29, 18],
+   "east": [31, 1, 37, 18],
+   "west": [39, 1, 45, 18],
+   "up": [15, 39, 21, 45],
+   "down": [23, 39, 29, 45]
+  },
+  "rod_02": {
+   "north": [47, 1, 53, 16],
+   "south": [55, 1, 61, 16],
+   "east": [1, 22, 7, 37],
+   "west": [9, 22, 15, 37],
+   "up": [31, 39, 37, 45],
+   "down": [39, 39, 45, 45]
+  },
+  "tilted_01": {
+   "north": [1, 39, 6, 47],
+   "south": [8, 39, 13, 47],
+   "east": [17, 22, 36, 30],
+   "west": [38, 22, 57, 30],
+   "up": [1, 1, 6, 20],
+   "down": [8, 1, 13, 20]
+  }
+ },
+ "materials": [
+  {
+   "id": "opaque",
+   "baseColor": "textures/base.png",
+   "alphaMode": "opaque"
+  }
+ ],
+ "sockets": [],
+ "animations": {}
+}

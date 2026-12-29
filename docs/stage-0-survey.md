@@ -30,7 +30,7 @@ Kurumimnmod（`feature/boss`）はGeckoLib 5.5.7の `GeoEntityRenderer` でエ�
 
 [26.3 Primer](https://docs.neoforged.net/primer/docs/26.3/) によると、26.3で半透明の順序非依存描画（OIT）が加わり、
 `EntityRenderer` のカリング用メソッドに部分tickの引数が加わりました。
-Minecraft本体のソースは未取得のため、`EntityRenderer` と `RenderTypes` の正確なシグネチャは段階2の最初に確認します。
+`EntityRenderer` と `RenderTypes` は、26.3のソースで確認してから段階2を実装しました。
 
 ## 4. 依存の選定
 
@@ -50,14 +50,14 @@ Trimesh、Open3D、jgltfは現時点で不要なため採用しません。
 | 段階 | 内容 | 必要なもの |
 |---|---|---|
 | 1 | 変換器（[結果](stage-1-report.md)） | 完了 |
-| 0残り | 空のMODのビルドとサーバー起動をベースラインとして記録 | Minecraft配布元への接続 |
+| 0残り（完了） | 空のMODのビルドとサーバー起動をベースラインとして記録 | Minecraft配布元への接続 |
 | 2 | `model.json` の読み込み、登録、再読み込み、描画、テスト用の描画オブジェクト | 同上 |
 | 3 | 骨格、補間、クロスフェード、Socket、glTFアニメーションの変換 | 同上 |
 | 4から7 | 仕様書の表のとおり | 同上 |
 
 ## 6. 未確定事項
 
-- ベースラインビルドは未実施です。開発環境からMinecraftとNeoForgeの配布元に接続できません。
+- ベースラインは確認済みです。空のMODの `./gradlew build`、専用サーバーの起動、クライアントでの平坦ワールドへの参加が成功しました。クライアントは仮想ディスプレイ上のソフトウェア描画（Vulkan）です。
 - MOD ID、パッケージ名、このリポジトリのライセンスは未決定です。
 - 評価の基準値は暫定です。実際の原型で試してから決めます。
 

@@ -44,8 +44,8 @@ def _camera(view):
     return np.stack([right, np.cross(right, d), d])
 
 
-def raster(tri, view, frame: Frame, size):
-    """(face id or -1, barycentric) per pixel."""
+def project(tri, view, frame: Frame, size):
+    """Pixel x, y, depth and 1/w (None when orthographic) of triangle corners."""
     cam = _camera(view)
     p = (tri - frame.center) @ cam.T
     if view == "perspective":
@@ -57,16 +57,24 @@ def raster(tri, view, frame: Frame, size):
         inv = None
         xy = p[..., :2] / frame.radius
         z = p[..., 2]
-    x = (xy[..., 0] + 1) * size / 2 - 0.5
-    y = (1 - xy[..., 1]) * size / 2 - 0.5
-    x0, x1 = np.ceil(x.min(1)).clip(0).astype(int), np.floor(x.max(1)).clip(None, size - 1).astype(int)
-    y0, y1 = np.ceil(y.min(1)).clip(0).astype(int), np.floor(y.max(1)).clip(None, size - 1).astype(int)
+    return (xy[..., 0] + 1) * size / 2 - 0.5, (1 - xy[..., 1]) * size / 2 - 0.5, z, inv
+
+
+def raster(tri, view, frame: Frame, size):
+    """(face id or -1, barycentric) per pixel."""
+    return raster_screen(*project(tri, view, frame, size), size, size)
+
+
+def raster_screen(x, y, z, inv, width, height):
+    """Same, for triangles already on the screen."""
+    x0, x1 = np.ceil(x.min(1)).clip(0).astype(int), np.floor(x.max(1)).clip(None, width - 1).astype(int)
+    y0, y1 = np.ceil(y.min(1)).clip(0).astype(int), np.floor(y.max(1)).clip(None, height - 1).astype(int)
     det = (x[:, 1] - x[:, 0]) * (y[:, 2] - y[:, 0]) - (x[:, 2] - x[:, 0]) * (y[:, 1] - y[:, 0])
     w, h = np.maximum(x1 - x0 + 1, 0), np.maximum(y1 - y0 + 1, 0)
     cnt = np.where(np.abs(det) > 1e-9, w * h, 0)
-    zb = np.full(size * size, np.inf)
-    fid = np.full(size * size, -1)
-    bar = np.zeros((size * size, 3))
+    zb = np.full(width * height, np.inf)
+    fid = np.full(width * height, -1)
+    bar = np.zeros((width * height, 3))
     for s in _chunks(cnt, 3_000_000):
         o, k = _expand(cnt[s])
         if not len(o):
@@ -77,7 +85,7 @@ def raster(tri, view, frame: Frame, size):
         v = ((x[o, 1] - x[o, 0]) * (py - y[o, 0]) - (px - x[o, 0]) * (y[o, 1] - y[o, 0])) / det[o]
         e = -1e-9
         m = (u >= e) & (v >= e) & (u + v <= 1 - e)
-        o, u, v, ix = o[m], u[m], v[m], (py * size + px)[m]
+        o, u, v, ix = o[m], u[m], v[m], (py * width + px)[m]
         b = np.stack([1 - u - v, u, v], 1)
         if inv is not None:
             q = np.einsum("ij,ij->i", b, inv[o])
@@ -91,7 +99,7 @@ def raster(tri, view, frame: Frame, size):
         ix, o, depth, b = ix[first], o[first], depth[first], b[first]
         win = depth < zb[ix]
         zb[ix[win]], fid[ix[win]], bar[ix[win]] = depth[win], o[win], b[win]
-    return fid.reshape(size, size), bar.reshape(size, size, 3)
+    return fid.reshape(height, width), bar.reshape(height, width, 3)
 
 
 def render(soup: Soup, view, frame, size, lit=True):

@@ -1,0 +1,14 @@
+license="All Rights Reserved"
+
+[[mods]]
+modId="model_engine_test"
+version="1"
+displayName="Model Engine development tests"
+description="Abstract objects for checking the engine. Not shipped."
+
+[[dependencies.model_engine_test]]
+modId="model_engine"
+type="required"
+versionRange="[0,)"
+ordering="AFTER"
+side="BOTH"

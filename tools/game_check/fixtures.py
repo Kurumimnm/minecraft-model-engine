@@ -1,0 +1,75 @@
+"""Writes the hand-made test model `example:materials`: every alpha mode, glow and a stretched, turned bone.
+
+Each side of a cube has its own colour and the letter F, so a swapped, turned or mirrored side is visible at once.
+"""
+import sys
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools/model_factory"))
+from model_factory.asset import dump, save_png, validate  # noqa: E402
+
+FACES = ["north", "south", "east", "west", "up", "down"]
+COLORS = [(214, 72, 62), (62, 160, 86), (66, 110, 214), (226, 178, 52), (226, 226, 226), (150, 84, 190)]
+F = ["11111", "1....", "1111.", "1....", "1....", "1...."]
+
+
+def tile(rgb, alpha=255, holes=False):
+    t = np.zeros((16, 16, 4), np.uint8)
+    t[:] = (*rgb, alpha)
+    t[[0, -1]] = t[:, [0, -1]] = (*(int(c * 0.6) for c in rgb), alpha)
+    for y, row in enumerate(F):
+        for x, c in enumerate(row):
+            if c == "1":
+                t[4 + y, 5 + x] = (24, 24, 28, alpha)
+    if holes:
+        t[11:14, 3:13] = 0
+    return t
+
+
+def main():
+    base, glow = np.zeros((64, 96, 4), np.uint8), np.zeros((64, 96, 4), np.uint8)
+    for i, c in enumerate(COLORS):
+        base[0:16, i * 16:i * 16 + 16] = tile(c)
+        base[16:32, i * 16:i * 16 + 16] = tile(c, holes=True)
+        base[32:48, i * 16:i * 16 + 16] = tile(c, alpha=120)
+        base[48:64, i * 16:i * 16 + 16] = tile((60, 62, 70))
+        glow[52:60, i * 16 + 4:i * 16 + 12] = (90, 235, 255, 255)
+
+    def uv(row):
+        return {f: [i * 16, row * 16, i * 16 + 16, row * 16 + 16] for i, f in enumerate(FACES)}
+
+    bones, cuboids = [{"id": "root", "parent": None, "translation": [0, 0, 0], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1]}], []
+
+    def add(name, at, material, row, scale=(1, 1, 1), rotation=(0, 0, 0, 1), size=(1, 1, 1)):
+        bones.append({"id": name, "parent": "root", "translation": list(at), "rotation": list(rotation), "scale": list(scale)})
+        cuboids.append({"id": name, "bone": name, "part": name, "center": [0, 0.5, 0], "size": list(size),
+                        "rotation": [0, 0, 0, 1], "material": material, "uvRef": f"row{row}"})
+
+    s = 0.38268343
+    c = 0.92387953
+    add("plain", (3, 0, 0), "opaque", 0)
+    add("stretched", (0, 0, 0), "opaque", 0, scale=(0.6, 1.8, 1), rotation=(0, 0, s, c))
+    add("cutout", (-2, 0, 0), "cutout", 1)
+    add("glass_near", (-3.6, 0, -0.8), "glass", 2, size=(1, 1, 0.2))
+    add("glass_far", (-3.9, 0.25, 0.2), "glass", 2, size=(1, 1, 0.2))
+    add("glow", (-3.4, 0, 1.4), "glow", 3)
+    d = {"schemaVersion": 1, "id": "example:materials", "unit": "block", "textureSize": [96, 64], "bones": bones,
+         "cuboids": cuboids, "meshes": [], "uvs": {f"row{r}": uv(r) for r in range(4)},
+         "materials": [{"id": "opaque", "baseColor": "textures/base.png", "alphaMode": "opaque"},
+                       {"id": "cutout", "baseColor": "textures/base.png", "alphaMode": "cutout"},
+                       {"id": "glass", "baseColor": "textures/base.png", "alphaMode": "translucent"},
+                       {"id": "glow", "baseColor": "textures/base.png", "emissive": "textures/emissive.png",
+                        "alphaMode": "opaque"}],
+         "sockets": [], "animations": {}}
+    out = ROOT / "src/testmod/resources/assets/example/model_engine/materials"
+    (out / "textures").mkdir(parents=True, exist_ok=True)
+    save_png(out / "textures/base.png", base / 255)
+    save_png(out / "textures/emissive.png", glow / 255)
+    print(validate(d, out) or "valid")
+    dump(out / "model.json", d)
+
+
+main()
