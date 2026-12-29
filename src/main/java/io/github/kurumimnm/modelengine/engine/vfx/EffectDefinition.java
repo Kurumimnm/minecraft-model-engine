@@ -96,6 +96,31 @@ public record EffectDefinition(String id, float fade, List<Layer> layers) {
         return end;
     }
 
+    /** No layer draws anything further than this from where the anchor is or was; blocks, at scale 1. */
+    float reach() {
+        float reach = 0;
+        for (Layer l : layers) {
+            float r = switch (l) {
+                case Emitter e -> norm(e.extent) + e.speed[1] * e.life[1] + Math.abs(e.gravity) * e.life[1] * e.life[1] / 2
+                        + e.size.max();
+                case Trail t -> Math.max(norm(t.from), norm(t.to));
+                case Beam b -> b.length + b.width.max() * Math.max(1, b.taper);
+                case Ring r2 -> r2.radius.max() + r2.width.max();
+                case Shockwave s -> s.radius.max() + s.height.max() * (1 + Math.abs(s.lean));
+                case Lightning b -> b.length * (1.6f + 2 * b.jitter) + b.width.max();
+                case Decal d -> d.size.max() + d.depth;
+                case CameraShake s -> 0;
+                case Flash f -> 0;
+            };
+            reach = Math.max(reach, norm(l.common().offset) + r);
+        }
+        return reach;
+    }
+
+    private static float norm(float[] v) {
+        return (float) Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    }
+
     /** How long the way of the anchor has to be remembered. */
     float memory() {
         float m = 0;

@@ -28,6 +28,8 @@ public final class LoadedModel {
     private final List<Identifier> textures = new ArrayList<>();
     private final boolean placeholder;
     private final Map<String, AnimationClip> clips;
+    /** As long as the levels of the definition; null for one that cannot be used. */
+    private List<@Nullable LoadedModel> lods = List.of();
 
     LoadedModel(Identifier id, ModelDefinition definition, Map<String, AnimationClip> clips, boolean placeholder) {
         this.clips = Map.copyOf(clips);
@@ -68,6 +70,21 @@ public final class LoadedModel {
 
     public Map<String, AnimationClip> clips() {
         return clips;
+    }
+
+    /** Once, before anybody sees the model. */
+    void setLods(List<@Nullable LoadedModel> lods) {
+        this.lods = lods;
+    }
+
+    public int levels() {
+        return lods.size() + 1;
+    }
+
+    /** The version to draw at a level of detail; level 0 is this model. */
+    LoadedModel atLevel(int level) {
+        LoadedModel m = level == 0 ? this : lods.get(level - 1);
+        return m == null ? this : m;
     }
 
     /** True for the magenta cube that stands in for a missing or broken model. */

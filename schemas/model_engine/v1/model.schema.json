@@ -433,6 +433,31 @@
    "additionalProperties": {
     "type": "string"
    }
+  },
+  "lods": {
+   "type": "array",
+   "maxItems": 4,
+   "description": "optional simpler versions with the same bones, most detailed first",
+   "items": {
+    "type": "object",
+    "properties": {
+     "model": {
+      "type": "string",
+      "pattern": "^[a-z0-9_.-]+(/[a-z0-9_.-]+)*$",
+      "description": "folder below this model"
+     },
+     "pixels": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "used while the model is lower than this on the screen"
+     }
+    },
+    "required": [
+     "model",
+     "pixels"
+    ],
+    "additionalProperties": false
+   }
   }
  },
  "required": [

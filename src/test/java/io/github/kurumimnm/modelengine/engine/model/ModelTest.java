@@ -142,6 +142,24 @@ class ModelTest {
         assertEquals(0.25f, d.meshes().getFirst().uvs()[2]);
     }
 
+    @Test
+    void levelOfDetailGoesBySizeWithoutFlicker() throws Exception {
+        JsonObject o = sample();
+        assertEquals(0, ModelParser.parse(o).level(1, 0));
+        o.add("lods", JsonParser.parseString("[{\"model\":\"lod1\",\"pixels\":100},{\"model\":\"lod2\",\"pixels\":40}]"));
+        ModelDefinition d = ModelParser.parse(o);
+        assertEquals(0, d.level(100, 0));
+        assertEquals(1, d.level(99, 0));
+        assertEquals(1, d.level(105, 1));
+        assertEquals(0, d.level(111, 1));
+        assertEquals(2, d.level(43, 2));
+        assertEquals(1, d.level(43, 1));
+        assertEquals(0, d.level(500, 2));
+        o.getAsJsonArray("lods").remove(0);
+        o.getAsJsonArray("lods").add(JsonParser.parseString("{\"model\":\"x\",\"pixels\":60}"));
+        assertThrows(ModelFormatException.class, () -> ModelParser.parse(o));
+    }
+
     private static Arguments bad(String name, Consumer<JsonObject> change) {
         return Arguments.of(name, change);
     }

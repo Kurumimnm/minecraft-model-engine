@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 import shapes
 from model_factory import asset, config, convert
+from model_factory.errors import ConfigError, ValidationError
 from model_factory.geometry import signed_volume
 from model_factory.mathx import mat_from_euler_zyx_deg as eul
 from PIL import Image
@@ -243,6 +244,34 @@ def test_same_input_same_bytes(tmp_path):
     assert len(files) > 10
     _, diff, err = filecmp.cmpfiles(tmp_path / "a", tmp_path / "b", files, shallow=False)
     assert not diff and not err
+
+
+def test_levels_of_detail(tmp_path):
+    shapes.gallery(tmp_path / "g.glb")
+    c = {"id": "example:g", "mode": "detailed_cuboid", "defaults": {"resolution": 0.1}, "quality": {"image_size": 128},
+         "lods": [{"pixels": 100, "detail": 2}, {"pixels": 40, "detail": 4}]}
+    out = tmp_path / "a"
+    man = convert.convert(tmp_path / "g.glb", config.parse(c), out)
+    d = asset.read(out)
+    asset.validate(d, out)
+    low = [asset.read(out / x["model"]) for x in d["lods"]]
+    assert [x["pixels"] for x in d["lods"]] == [100, 40] and len(man["lods"]) == 2
+    assert len(d["cuboids"]) > len(low[0]["cuboids"]) > len(low[1]["cuboids"])
+    assert all(x["bones"] == d["bones"] and not x["animations"] for x in low)
+    # a level with other bones is refused, and levels that are no longer wanted disappear
+    low[0]["bones"][0]["translation"][0] += 1
+    asset.dump(out / "lod1/model.json", low[0])
+    with pytest.raises(ValidationError, match="bones"):
+        asset.validate(d, out)
+    convert.convert(tmp_path / "g.glb", config.parse({**c, "lods": []}), out, force=True)
+    assert not (out / "lod1").exists() and "lods" not in asset.read(out)
+
+
+@pytest.mark.parametrize("lods", [[{"pixels": 100}], [{"pixels": 40, "detail": 2}, {"pixels": 100, "detail": 4}],
+                                  [{"pixels": 100, "detail": 0.5}], "far"])
+def test_bad_levels_of_detail(lods):
+    with pytest.raises(ConfigError):
+        config.parse({"lods": lods})
 
 
 def test_part_rules_and_editable_config_round_trip(tmp_path):

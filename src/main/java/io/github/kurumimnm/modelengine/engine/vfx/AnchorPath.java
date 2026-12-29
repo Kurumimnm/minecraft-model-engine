@@ -41,6 +41,21 @@ public final class AnchorPath {
         return anchors.getLast();
     }
 
+    /** A box around the whole way with a margin per unit of scale: smallest x y z, largest x y z. */
+    double[] box(double margin) {
+        double inf = Double.POSITIVE_INFINITY;
+        double[] b = {inf, inf, inf, -inf, -inf, -inf};
+        for (Anchor a : anchors) {
+            // the smooth curve can swing a little beyond the samples
+            double m = margin * Math.abs(a.scale()) + 0.5;
+            for (int k = 0; k < 3; k++) {
+                b[k] = Math.min(b[k], axis(a, k) - m);
+                b[k + 3] = Math.max(b[k + 3], axis(a, k) + m);
+            }
+        }
+        return b;
+    }
+
     double firstTime() {
         return times.getFirst();
     }

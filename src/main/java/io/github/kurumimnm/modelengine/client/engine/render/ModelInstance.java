@@ -13,6 +13,7 @@ public final class ModelInstance {
     private Animator animator;
     private Object controller;
     private int generation = -1;
+    private int level;
 
     public ModelInstance(Identifier id) {
         this.id = id;
@@ -61,7 +62,14 @@ public final class ModelInstance {
         return (C) controller;
     }
 
+    /** At full detail. */
     public ModelRenderState extract() {
         return new ModelRenderState(model(), pose);
+    }
+
+    /** With the detail that suits a height on the screen. */
+    public ModelRenderState extract(float pixels) {
+        level = model().definition().level(pixels, level);
+        return new ModelRenderState(model(), pose, model().atLevel(level));
     }
 }

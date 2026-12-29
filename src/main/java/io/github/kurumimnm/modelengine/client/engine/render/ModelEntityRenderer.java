@@ -2,11 +2,13 @@ package io.github.kurumimnm.modelengine.client.engine.render;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import io.github.kurumimnm.modelengine.client.ClientConfig;
 import io.github.kurumimnm.modelengine.client.engine.vfx.Performances;
 import io.github.kurumimnm.modelengine.engine.model.ModelDefinition;
 import io.github.kurumimnm.modelengine.engine.vfx.Anchor;
 import java.util.Map;
 import java.util.WeakHashMap;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderer;
@@ -106,11 +108,13 @@ public abstract class ModelEntityRenderer<T extends Entity> extends EntityRender
     }
 
     private ModelInstance posed(T entity, float partialTick) {
+        long begin = RenderStats.begin();
         ModelInstance i = instance(entity);
         i.pose().reset();
         animate(entity, i, partialTick);
         Performances.animate(entity, i, partialTick);
         i.pose().update();
+        RenderStats.end(RenderStats.Phase.POSE, begin);
         return i;
     }
 
@@ -134,6 +138,15 @@ public abstract class ModelEntityRenderer<T extends Entity> extends EntityRender
         return new AABB(b[0], b[1], b[2], b[3], b[4], b[5]).inflate(margin(entity)).move(position(entity, partialTick));
     }
 
+    /** Roughly how high the posed model is on the screen, going by the diagonal of its bounds. */
+    private static float pixels(ModelInstance i, Matrix4f root, double distance) {
+        float[] b = i.model().geometry().bounds(i.pose().snapshot(), root);
+        double size = Math.hypot(Math.hypot(b[3] - b[0], b[4] - b[1]), b[5] - b[2]) / Math.sqrt(3);
+        Minecraft mc = Minecraft.getInstance();
+        double half = Math.tan(Math.toRadians(mc.gameRenderer.mainCamera().getFov()) / 2);
+        return (float) (size * mc.getWindow().getHeight() / (2 * half * Math.max(distance - size / 2, 0.05)));
+    }
+
     @Override
     public State createRenderState() {
         return new State();
@@ -143,7 +156,10 @@ public abstract class ModelEntityRenderer<T extends Entity> extends EntityRender
     public void extractRenderState(T entity, State state, float partialTick) {
         super.extractRenderState(entity, state, partialTick);
         root(entity, partialTick, state.root);
-        state.model = posed(entity, partialTick).extract();
+        ModelInstance i = posed(entity, partialTick);
+        float detail = ClientConfig.LEVEL_OF_DETAIL.get().floatValue();
+        state.model = i.model().levels() == 1 || detail <= 0 ? i.extract()
+                : i.extract(pixels(i, state.root, Math.sqrt(state.distanceToCameraSq)) / detail);
         state.model.light = state.lightCoords;
         decorate(entity, state.model, partialTick);
     }

@@ -3,10 +3,11 @@ package io.github.kurumimnm.modelengine.testmod;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import io.github.kurumimnm.modelengine.ModelEngine;
+import io.github.kurumimnm.modelengine.client.ClientConfig;
 import io.github.kurumimnm.modelengine.client.engine.render.ModelRegistry;
+import io.github.kurumimnm.modelengine.client.engine.render.RenderStats;
 import io.github.kurumimnm.modelengine.client.engine.vfx.EffectRegistry;
 import io.github.kurumimnm.modelengine.client.engine.vfx.Performances;
-import io.github.kurumimnm.modelengine.client.engine.vfx.VfxConfig;
 import io.github.kurumimnm.modelengine.engine.combat.TimelineRegistry;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -40,7 +41,7 @@ import net.neoforged.neoforge.common.NeoForge;
  * leave                disconnect
  * join host:port
  * expect models|entities|effects|timelines|performances n
- * option shake|flash|particles value
+ * option shake|flash|particles|lod value
  * bench name n         average time of n frames
  * record name seconds  30 pictures a second, name-0000.png and so on
  * </pre>
@@ -64,6 +65,7 @@ final class GameCheck {
     private int benchLeft;
     private int benchCount;
     private long benchStart;
+    private long benchBytes;
 
     GameCheck(String script) {
         try {
@@ -125,6 +127,9 @@ final class GameCheck {
             if (--benchLeft == 0) {
                 ModelEngine.LOGGER.info("CHECK bench {} {} ms per frame", bench,
                         (System.nanoTime() - benchStart) / 1e6 / benchCount);
+                ModelEngine.LOGGER.info("CHECK profile {} {}, garbage {} KB per frame", bench, RenderStats.report(benchCount),
+                        (allocated() - benchBytes) / 1024 / benchCount);
+                RenderStats.enable(false);
             }
             return;
         }
@@ -174,6 +179,8 @@ final class GameCheck {
             case "bench" -> {
                 bench = a[1];
                 benchLeft = benchCount = Integer.parseInt(a[2]);
+                RenderStats.enable(true);
+                benchBytes = allocated();
                 benchStart = System.nanoTime();
             }
             case "record" -> {
@@ -186,9 +193,10 @@ final class GameCheck {
             case "leave" -> mc.disconnect(new TitleScreen(), false);
             case "packs" -> packs(mc, List.of(a).subList(1, a.length));
             case "option" -> (switch (a[1]) {
-                case "shake" -> VfxConfig.CAMERA_SHAKE;
-                case "flash" -> VfxConfig.FLASH;
-                default -> VfxConfig.PARTICLES;
+                case "shake" -> ClientConfig.CAMERA_SHAKE;
+                case "flash" -> ClientConfig.FLASH;
+                case "lod" -> ClientConfig.LEVEL_OF_DETAIL;
+                default -> ClientConfig.PARTICLES;
             }).set(Double.parseDouble(a[2]));
             case "expect" -> expect(mc, a[1], Integer.parseInt(a[2]));
             default -> {
@@ -252,6 +260,12 @@ final class GameCheck {
         o.add("projection", list(seen.projectionMatrix.get(m)));
         o.add("view", list(seen.viewRotationMatrix.get(m)));
         Files.writeString(out.resolve(name + ".json"), o.toString());
+    }
+
+    /** Bytes the render thread has asked for so far. */
+    private static long allocated() {
+        return ((com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean())
+                .getCurrentThreadAllocatedBytes();
     }
 
     private static JsonArray list(float... v) {

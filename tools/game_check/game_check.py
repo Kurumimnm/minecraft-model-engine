@@ -116,7 +116,7 @@ def plan(out: Path):
     packs(ROOT / "run")
     kill = f"/kill @e[type={ENTITY}]"
     s = [kill, "/gamemode spectator @a", "/time set noon", "/weather clear", "/tick freeze",
-         "/forceload add -32 -32 32 32", "frames 40", "expect models 5"]
+         "/forceload add -32 -32 32 32", "frames 40", "expect models 8"]
     data = scenes()
     for sc in data:
         cams = [(f"{sc['name']}-{k}", " ".join(f"{v:.6f}" for v in cam)) for k, cam in sc["cameras"].items()]
@@ -141,7 +141,7 @@ def plan(out: Path):
     for i in range(64):
         s.append(f"/summon {ENTITY} {i % 8 * 4 - 14} 100 {i // 8 * 4} "
                  '{model:"example:walker",size:1f,clip:"live",patrol:1b}')
-    s += ["frames 20", "packs swapped", "frames 20", "packs", "frames 20", "expect models 5", "expect entities 64",
+    s += ["frames 20", "packs swapped", "frames 20", "packs", "frames 20", "expect models 8", "expect entities 64",
           "shot crowd", "bench walker64 60", kill, "frames 5", "expect entities 0"]
     (out / "steps.txt").write_text("\n".join(s) + "\n")
     (out / "scenes.json").write_text(json.dumps(data, indent=1))

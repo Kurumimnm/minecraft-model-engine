@@ -24,6 +24,8 @@ public final class ModelRenderState {
     }
 
     private final LoadedModel model;
+    /** What is really drawn: the model or a simpler version with the same bones. */
+    private final LoadedModel drawn;
     private final Matrix4f[] bones;
     private final List<Attached> attached = new ArrayList<>();
     public int light = LightCoordsUtil.FULL_BRIGHT;
@@ -32,11 +34,18 @@ public final class ModelRenderState {
     public int tint = -1;
 
     public ModelRenderState(LoadedModel model, Pose pose) {
+        this(model, pose, model);
+    }
+
+    ModelRenderState(LoadedModel model, Pose pose, LoadedModel drawn) {
         if (pose.model() != model.definition()) {
             throw new IllegalArgumentException("the pose belongs to another model or an older reload of it");
         }
         this.model = model;
+        this.drawn = drawn;
+        long begin = RenderStats.begin();
         bones = pose.snapshot();
+        RenderStats.end(RenderStats.Phase.EXTRACT, begin);
     }
 
     public LoadedModel model() {
@@ -55,22 +64,27 @@ public final class ModelRenderState {
 
     /** Hands the model to Minecraft's own queue. {@code poseStack} maps model space to camera-relative space. */
     public void submit(PoseStack poseStack, SubmitNodeCollector collector) {
-        for (ModelGeometry.Batch b : model.geometry().batches()) {
-            LoadedModel.Layer layer = model.layer(b.material);
+        RenderStats.count(1, 0, 0);
+        for (ModelGeometry.Batch b : drawn.geometry().batches()) {
+            LoadedModel.Layer layer = drawn.layer(b.material);
             // cutout sides are drawn from behind as well, but the glow layer is not, so it needs both windings
-            boolean open = model.definition().materials().get(b.material).alphaMode() == AlphaMode.CUTOUT;
+            boolean open = drawn.definition().materials().get(b.material).alphaMode() == AlphaMode.CUTOUT;
             collector.submitCustomGeometry(poseStack, layer.base(), (pose, out) -> emit(b, pose, out, light, tint, false));
             if (layer.glow() != null) {
                 collector.submitCustomGeometry(poseStack, layer.glow(),
                         (pose, out) -> emit(b, pose, out, LightCoordsUtil.FULL_BRIGHT, tint, open));
             }
         }
-        if (!model.geometry().meshes().isEmpty()) {
-            Matrix4f[] skin = model.geometry().skin(bones);
-            for (ModelDefinition.Mesh m : model.geometry().meshes()) {
-                LoadedModel.Layer layer = model.layer(m.material());
-                AlphaMode alpha = model.definition().materials().get(m.material()).alphaMode();
+        if (!drawn.geometry().meshes().isEmpty()) {
+            long begin = RenderStats.begin();
+            Matrix4f[] skin = drawn.geometry().skin(bones);
+            RenderStats.end(RenderStats.Phase.EXTRACT, begin);
+            for (ModelDefinition.Mesh m : drawn.geometry().meshes()) {
+                LoadedModel.Layer layer = drawn.layer(m.material());
+                AlphaMode alpha = drawn.definition().materials().get(m.material()).alphaMode();
+                begin = RenderStats.begin();
                 float[] moved = ModelGeometry.deform(m, skin);
+                RenderStats.end(RenderStats.Phase.EXTRACT, begin);
                 collector.submitCustomGeometry(poseStack, layer.base(),
                         (pose, out) -> emit(m, moved, pose, out, light, tint, alpha == AlphaMode.TRANSLUCENT));
                 if (layer.glow() != null) {
@@ -88,6 +102,7 @@ public final class ModelRenderState {
     }
 
     private void emit(ModelGeometry.Batch b, PoseStack.Pose root, VertexConsumer out, int light, int tint, boolean bothSides) {
+        long begin = RenderStats.begin();
         Matrix4f m = new Matrix4f();
         Matrix3f nm = new Matrix3f();
         Vector3f v = new Vector3f();
@@ -112,11 +127,14 @@ public final class ModelRenderState {
                 n.negate();
             }
         }
+        RenderStats.end(RenderStats.Phase.EMIT, begin);
+        RenderStats.count(0, 1, b.quads * (bothSides ? 8 : 4));
     }
 
     /** Minecraft draws entities as quads, so a triangle becomes a quad whose last corner is doubled. */
     private void emit(ModelDefinition.Mesh mesh, float[] moved, PoseStack.Pose root, VertexConsumer out, int light, int tint,
                       boolean bothSides) {
+        long begin = RenderStats.begin();
         Matrix4f m = root.pose();
         Matrix3f nm = m.normal(new Matrix3f());
         boolean flip = m.determinant3x3() < 0;
@@ -154,6 +172,8 @@ public final class ModelRenderState {
                 }
             }
         }
+        RenderStats.end(RenderStats.Phase.EMIT, begin);
+        RenderStats.count(0, 1, ix.length / 3 * (bothSides ? 8 : 4));
     }
 
     private static boolean same(float[] n, int a, int b) {

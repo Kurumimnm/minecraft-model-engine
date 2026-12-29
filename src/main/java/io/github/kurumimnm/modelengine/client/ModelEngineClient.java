@@ -4,7 +4,6 @@ import io.github.kurumimnm.modelengine.ModelEngine;
 import io.github.kurumimnm.modelengine.client.engine.render.ModelRegistry;
 import io.github.kurumimnm.modelengine.client.engine.vfx.EffectRegistry;
 import io.github.kurumimnm.modelengine.client.engine.vfx.Performances;
-import io.github.kurumimnm.modelengine.client.engine.vfx.VfxConfig;
 import net.minecraft.resources.Identifier;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
@@ -18,7 +17,7 @@ import net.neoforged.neoforge.common.NeoForge;
 @Mod(value = ModelEngine.MOD_ID, dist = Dist.CLIENT)
 public final class ModelEngineClient {
     public ModelEngineClient(IEventBus modBus, ModContainer container) {
-        container.registerConfig(ModConfig.Type.CLIENT, VfxConfig.SPEC);
+        container.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
         Performances.register(modBus, NeoForge.EVENT_BUS);
         modBus.addListener(AddClientReloadListenersEvent.class, event -> {
             event.addListener(Identifier.fromNamespaceAndPath(ModelEngine.MOD_ID, "models"), ModelRegistry.INSTANCE);

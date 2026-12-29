@@ -106,8 +106,17 @@ public final class ModelParser {
         for (Map.Entry<String, JsonElement> e : get(o, "animations", "model").getAsJsonObject().entrySet()) {
             animations.put(e.getKey(), path(e.getValue().getAsString()));
         }
+        List<ModelDefinition.Lod> lods = new ArrayList<>();
+        for (JsonElement e : o.has("lods") ? array(o, "lods") : new JsonArray()) {
+            JsonObject l = e.getAsJsonObject();
+            float pixels = get(l, "pixels", "lods").getAsFloat();
+            if (!(pixels > 0) || !lods.isEmpty() && pixels >= lods.getLast().pixels()) {
+                throw new ModelFormatException("lods: pixels must be positive and get smaller");
+            }
+            lods.add(new ModelDefinition.Lod(path(get(l, "model", "lods").getAsString()), pixels));
+        }
         return new ModelDefinition(id, (int) size[0], (int) size[1], bones, cuboids, meshes, materials, sockets,
-                animations);
+                animations, lods);
     }
 
     /** Sorts bones so parents come first, which also finds cycles and unknown parents. */

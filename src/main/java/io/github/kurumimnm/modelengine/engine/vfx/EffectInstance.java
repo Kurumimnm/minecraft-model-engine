@@ -64,6 +64,11 @@ public final class EffectInstance {
         path.add(time, anchor, definition.memory());
     }
 
+    /** A box in the world that surely holds everything {@link #draw} can add; for leaving out what nobody sees. */
+    public double[] bounds() {
+        return path.box(definition.reach());
+    }
+
     private float fading(double time) {
         if (time <= stopped) {
             return 1;

@@ -45,6 +45,8 @@ DEFAULTS = {
     "sockets": ["socket_*", "socket.*"],      # source nodes that become attachment points
     "motion": {"gap": 0.03125, "penetration": 0.15, "turn_speed": 1080.0,   # blocks, blocks, degrees per second
                "stretch": 1.6},             # mesh parts: longest edge compared with the rest pose
+    # coarser versions for far away, most detailed first: {pixels: 120, detail: 2}. Used below that height on the screen
+    "lods": [],
     "quality": {"min_view_iou": 0.90, "min_part_iou": 0.75, "max_surface_error": 1.0, "refine_steps": 3,
                 "image_size": 512},
 }
@@ -140,6 +142,16 @@ def parse(data) -> dict:
     _num(m["penetration"], "motion.penetration", 0, 64)
     _num(m["stretch"], "motion.stretch", 1, 100)
     _num(m["turn_speed"], "motion.turn_speed", 1, 1e6)
+    if not isinstance(cfg["lods"], list) or len(cfg["lods"]) > 4 or not all(
+            isinstance(x, dict) and set(x) == {"pixels", "detail"} for x in cfg["lods"]):
+        raise ConfigError("'lods' must be a list of at most 4 {pixels, detail}")
+    for n, x in enumerate(cfg["lods"]):
+        _num(x["pixels"], f"lods[{n}].pixels", 8, 4096)
+        _num(x["detail"], f"lods[{n}].detail", 1, 64)
+        if n and (x["pixels"] >= cfg["lods"][n - 1]["pixels"] or x["detail"] <= cfg["lods"][n - 1]["detail"]):
+            raise ConfigError("'lods' must go from near to far: smaller pixels, larger detail")
+    if cfg["lods"] and cfg["mode"] == "manual":
+        raise ConfigError("'lods' need a conversion; mode: manual only keeps what is there")
     _check_part(cfg["defaults"], "defaults.")
     if cfg["defaults"]["mesh"]:
         raise ConfigError("'defaults.mesh' is not allowed; name every part that may be a mesh")
@@ -164,6 +176,22 @@ def parse(data) -> dict:
             raise ConfigError(f"part '{pid}': mesh: true needs mode: hybrid")
         cfg["parts"].append({"id": pid, "match": match, "overrides": p, **full})
     return cfg
+
+
+def coarser(cfg, lod, n):
+    """The config of one level of detail: everything as many times larger as asked, judged at the size it is seen."""
+    c, k = copy.deepcopy(cfg), lod["detail"]
+    for p in (c["defaults"], *c["parts"]):
+        p["resolution"] = min(p["resolution"] * k, 64)
+        p["cuboid_cost"] = min(p["cuboid_cost"] * k, 1)
+        p["max_cuboids"] = max(1, int(p["max_cuboids"] / k))
+        p["protect"] = False
+    c["id"] = f"{cfg['id']}/lod{n}"
+    c["texture"]["density"] = max(1, cfg["texture"]["density"] / k)
+    c["animations"].update(include=[], loop=[], once=[], events=[])
+    c["quality"].update(image_size=max(64, int(lod["pixels"])), refine_steps=0, min_part_iou=0, max_surface_error=1000)
+    c["lods"] = []
+    return c
 
 
 def load(path) -> dict:

@@ -367,6 +367,24 @@ def convert(path, cfg, out, force=False):
                                   "mode: detailed_cuboid")
         if cfg["defaults"]["strategy"] == "oriented":
             raise ConfigError("strategy 'oriented' needs mode: detailed_cuboid")
+    for old in sorted(out.glob("lod[0-9]")):                  # levels of an earlier conversion
+        if asset.made_here(old):
+            shutil.rmtree(old)
+    d, used = _build(path, cfg)
+    lods = []
+    for n, lod in enumerate(cfg["lods"], 1):
+        folder = out / f"lod{n}"
+        asset.prepare_output(folder, force)
+        log.info("level of detail %d", n)
+        coarse, _ = _build(path, conf.coarser(cfg, lod, n), used)
+        man = _write(folder, **coarse)
+        lods.append({"level": n, **lod, "status": man["status"], "reasons": man["reasons"], "counts": man["counts"]})
+        d["d"].setdefault("lods", []).append({"model": f"lod{n}", "pixels": lod["pixels"]})
+    return _write(out, **d, lods=lods)
+
+
+def _build(path, cfg, also=frozenset()):
+    """Everything for _write, and the source bones in use. Levels of detail keep the bones of the full model."""
     proto = Prototype(path, cfg)
     m = proto.mesh
     parts, face_part = conf.assign_parts(m, proto.component, cfg)
@@ -402,8 +420,8 @@ def convert(path, cfg, out, force=False):
         notes.add("mode: hybrid without a part marked 'mesh: true' gives a cuboid model")
     rgba, glow, uv, alphas, glows, warn, rects = bake(m, items, cfg, cfg["seed"], [x for s in soft for x in s["images"]])
     hooks = _sockets(m, cfg)
-    bones, where = _bones(m, sorted({i["bone"] for i in items} | {h[1] for h in hooks}
-                                    | {b for s in soft for b in meshpart.bones_of(m, s["faces"])}))
+    used = {i["bone"] for i in items} | {h[1] for h in hooks} | {b for s in soft for b in meshpart.bones_of(m, s["faces"])}
+    bones, where = _bones(m, sorted(used | also))
     sockets = []
     for name, b, x in hooks:
         r = np.linalg.inv(where[b][1]) @ x
@@ -437,7 +455,8 @@ def convert(path, cfg, out, force=False):
     files = {"textures/base.png": rgba}
     if any(glows) or any(s["glow"] for s in soft):
         files["textures/emissive.png"] = np.dstack([glow, (glow > 0).any(2)])
-    return _write(out, d, files, path, cfg, proto, frame, report, [*m.warnings, *warn, *sorted(notes)], parts, clips, moved)
+    return {"d": d, "files": files, "path": path, "cfg": cfg, "proto": proto, "frame": frame, "report": report,
+            "warnings": [*m.warnings, *warn, *sorted(notes)], "parts": parts, "clips": clips, "moved": moved}, used
 
 
 def _manual(path, cfg, out):
@@ -447,7 +466,7 @@ def _manual(path, cfg, out):
     return _write(out, d, files, path, cfg, None, None, [], warn, [])
 
 
-def _write(out, d, files, path, cfg, proto, frame, report, warnings, parts, clips=(), moved=None):
+def _write(out, d, files, path, cfg, proto, frame, report, warnings, parts, clips=(), moved=None, lods=()):
     for sub in ("textures", "preview", "editable", "animations"):         # only what this tool generated earlier
         shutil.rmtree(out / sub, ignore_errors=True)
     for rel, img in files.items():
@@ -468,6 +487,7 @@ def _write(out, d, files, path, cfg, proto, frame, report, warnings, parts, clip
         for k, clip in dict(clips).items():
             moved[k]["issues"] = animation.check_motion(d, clip, limits=cfg["motion"])
             reasons += [f"clip '{k}': " + ", ".join(f"{a} {b}" for a, b in i.items()) for i in moved[k]["issues"]]
+        reasons += [f"level of detail {x['level']}: {r}" for x in lods for r in x["reasons"]]
         status = "needs_review" if reasons else "ok"
         edit = copy.deepcopy(cfg)
         final = {r["id"]: r["settings"] for r in report}
@@ -484,7 +504,7 @@ def _write(out, d, files, path, cfg, proto, frame, report, warnings, parts, clip
            "counts": {"cuboids": len(d["cuboids"]), "triangles": sum(len(m["indices"]) // 3 for m in d["meshes"]), "bones": len(d["bones"]),
                       "faces": sum(r is not None for f in d["uvs"].values() for r in f.values()),
                       "texture": d["textureSize"]},
-           "views": views, "animations": moved or {}, "parts": report, "warnings": warnings,
+           "views": views, **({"lods": list(lods)} if lods else {}), "animations": moved or {}, "parts": report, "warnings": warnings,
            "note": "ok means the numeric thresholds are met. Accepting the look is a human decision."}
     asset.dump(out / "manifest.json", man)
     log.debug("python %s numpy %s", platform.python_version(), np.__version__)

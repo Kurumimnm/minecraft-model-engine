@@ -13,7 +13,12 @@ import org.jspecify.annotations.Nullable;
  * Bones are ordered so that parents come first; everything else refers to them by index.
  */
 public record ModelDefinition(String id, int textureWidth, int textureHeight, List<Bone> bones, List<Cuboid> cuboids, List<Mesh> meshes,
-                              List<Material> materials, List<Socket> sockets, Map<String, String> animationPaths) {
+                              List<Material> materials, List<Socket> sockets, Map<String, String> animationPaths,
+                              List<Lod> lods) {
+
+    /** A simpler version with the same bones, for use while the model is lower than {@code pixels} on the screen. */
+    public record Lod(String path, float pixels) {
+    }
 
     public ModelDefinition {
         bones = List.copyOf(bones);
@@ -21,6 +26,7 @@ public record ModelDefinition(String id, int textureWidth, int textureHeight, Li
         meshes = List.copyOf(meshes);
         materials = List.copyOf(materials);
         sockets = List.copyOf(sockets);
+        lods = List.copyOf(lods);
         animationPaths = Map.copyOf(animationPaths);
     }
 
@@ -71,6 +77,22 @@ public record ModelDefinition(String id, int textureWidth, int textureHeight, Li
         return null;
     }
 
+    /**
+     * Chooses the level of detail for a height on the screen; 0 is the full model. Going back to more detail needs a
+     * little more, so a model at the border does not flicker between two versions.
+     *
+     * @param last the level in use until now
+     */
+    public int level(float pixels, int last) {
+        int level = 0;
+        for (int i = 0; i < lods.size(); i++) {
+            if (pixels < lods.get(i).pixels() * (i < last ? 1.1f : 1)) {
+                level = i + 1;
+            }
+        }
+        return level;
+    }
+
     /** One-block magenta cube shown in place of a model that is missing or broken. */
     public static ModelDefinition placeholder(String id) {
         float[][] uv = new float[6][];
@@ -80,6 +102,6 @@ public record ModelDefinition(String id, int textureWidth, int textureHeight, Li
         return new ModelDefinition(id, 16, 16,
                 List.of(new Bone("root", -1, new Vector3f(), new Quaternionf(), new Vector3f(1))),
                 List.of(new Cuboid("missing", 0, 0, new Vector3f(0, 0.5f, 0), new Vector3f(1), new Quaternionf(), uv)), List.of(),
-                List.of(new Material("missing", "missing", null, AlphaMode.OPAQUE)), List.of(), Map.of());
+                List.of(new Material("missing", "missing", null, AlphaMode.OPAQUE)), List.of(), Map.of(), List.of());
     }
 }

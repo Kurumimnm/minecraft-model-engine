@@ -10,7 +10,9 @@ import io.github.kurumimnm.modelengine.engine.model.ModelFormatException;
 import io.github.kurumimnm.modelengine.engine.model.ModelParser;
 import java.io.IOException;
 import java.io.Reader;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -103,6 +105,10 @@ public final class ModelRegistry extends SimplePreparableReloadListener<Map<Iden
         return new Parsed(d, clips);
     }
 
+    private static boolean sameBones(ModelDefinition a, ModelDefinition b) {
+        return a.bones().equals(b.bones());
+    }
+
     @Override
     protected void apply(Map<Identifier, Parsed> parsed, ResourceManager manager, ProfilerFiller profiler) {
         Map<Identifier, LoadedModel> next = new TreeMap<>();
@@ -119,6 +125,19 @@ public final class ModelRegistry extends SimplePreparableReloadListener<Map<Iden
             used.addAll(m.textures());
             next.put(id, m);
         });
+        for (LoadedModel m : next.values()) {
+            List<LoadedModel> lods = new ArrayList<>();
+            for (ModelDefinition.Lod l : m.definition().lods()) {
+                LoadedModel low = next.get(m.id().withSuffix("/" + l.path()));
+                if (low == null || low.isPlaceholder() || !sameBones(m.definition(), low.definition())) {
+                    ModelEngine.LOGGER.error("Model {} cannot use its level of detail '{}': it is missing or has other bones; "
+                            + "the full model is shown instead", m.id(), l.path());
+                    low = null;
+                }
+                lods.add(low);
+            }
+            m.setLods(lods);
+        }
         Map<Identifier, LoadedModel> old = models;
         models = Map.copyOf(next);
         missing.clear();

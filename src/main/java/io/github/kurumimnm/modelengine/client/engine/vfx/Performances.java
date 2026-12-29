@@ -2,8 +2,10 @@ package io.github.kurumimnm.modelengine.client.engine.vfx;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import io.github.kurumimnm.modelengine.ModelEngine;
+import io.github.kurumimnm.modelengine.client.ClientConfig;
 import io.github.kurumimnm.modelengine.client.engine.render.ModelEntityRenderer;
 import io.github.kurumimnm.modelengine.client.engine.render.ModelInstance;
+import io.github.kurumimnm.modelengine.client.engine.render.RenderStats;
 import io.github.kurumimnm.modelengine.engine.animation.AnimationClip;
 import io.github.kurumimnm.modelengine.engine.combat.PerformancePayload.Cue;
 import io.github.kurumimnm.modelengine.engine.combat.PerformancePayload.Start;
@@ -21,10 +23,12 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.ARGB;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
@@ -90,7 +94,7 @@ public final class Performances {
             }
         });
         bus.addListener(ExtractLevelRenderStateEvent.class, e -> extract(e.getLevel(),
-                e.getDeltaTracker().getGameTimeDeltaPartialTick(false), e.getCamera().position(), e.getCamera().rotation()));
+                e.getDeltaTracker().getGameTimeDeltaPartialTick(false), e.getCamera().position(), e.getCamera().rotation(), e.getFrustum()));
         bus.addListener(SubmitCustomGeometryEvent.class, Performances::submit);
         bus.addListener(ViewportEvent.ComputeCameraAngles.class, Performances::shake);
         bus.addListener(RenderGuiEvent.Pre.class, Performances::flash);
@@ -169,23 +173,26 @@ public final class Performances {
         }
     }
 
-    private static void extract(ClientLevel current, float partialTick, Vec3 camera, Quaternionf rotation) {
+    private static void extract(ClientLevel current, float partialTick, Vec3 camera, Quaternionf rotation, Frustum frustum) {
         checkLevel();
-        DRAWN.clear();
+        // the buffers are kept: effects need about as much room in the next frame
+        DRAWN.values().forEach(q -> q.vertices = 0);
         if (RUNNING.isEmpty()) {
             return;
         }
+        long begin = RenderStats.begin();
         double now = now(partialTick);
         BlockSurroundings world = new BlockSurroundings(current);
         EffectInstance.View view = new EffectInstance.View(camera.x, camera.y, camera.z, rotation,
-                VfxConfig.PARTICLES.get().floatValue());
+                ClientConfig.PARTICLES.get().floatValue());
         for (Performance p : List.copyOf(RUNNING.values())) {
-            show(p, current, partialTick, now, view, world);
+            show(p, current, partialTick, now, view, world, frustum);
         }
+        RenderStats.end(RenderStats.Phase.EFFECTS, begin);
     }
 
     private static void show(Performance p, ClientLevel current, float partialTick, double now, EffectInstance.View view,
-                             BlockSurroundings world) {
+                             BlockSurroundings world, Frustum frustum) {
         Start s = p.start;
         Entity owner = s.owner() < 0 ? null : current.getEntity(s.owner());
         if (s.owner() >= 0 && owner == null) {
@@ -231,7 +238,10 @@ public final class Performances {
             }
             alive = true;
             e.follow(now / 20, a);
-            e.draw(now / 20, p.target, view, world, DRAWN);
+            double[] b = e.bounds();
+            if (frustum.isVisible(new AABB(b[0], b[1], b[2], b[3], b[4], b[5]))) {
+                e.draw(now / 20, p.target, view, world, DRAWN);
+            }
         }
         if (!alive) {
             RUNNING.remove(s.id());
@@ -274,6 +284,7 @@ public final class Performances {
         DRAWN.forEach((look, q) -> {
             if (q.vertices > 0) {
                 event.getSubmitNodeCollector().submitCustomGeometry(stack, VfxRenderTypes.of(look), (pose, out) -> {
+                    RenderStats.count(0, 1, q.vertices);
                     for (int i = 0; i < q.vertices; i++) {
                         int k = i * 5;
                         out.addVertex(pose, q.data[k], q.data[k + 1], q.data[k + 2]).setUv(q.data[k + 3], q.data[k + 4])
@@ -298,7 +309,7 @@ public final class Performances {
 
     private static void shake(ViewportEvent.ComputeCameraAngles event) {
         checkLevel();
-        float strength = VfxConfig.CAMERA_SHAKE.get().floatValue();
+        float strength = ClientConfig.CAMERA_SHAKE.get().floatValue();
         if (RUNNING.isEmpty() || strength <= 0) {
             return;
         }
@@ -314,7 +325,7 @@ public final class Performances {
 
     private static void flash(RenderGuiEvent.Pre event) {
         checkLevel();
-        float strength = VfxConfig.FLASH.get().floatValue();
+        float strength = ClientConfig.FLASH.get().floatValue();
         if (RUNNING.isEmpty() || strength <= 0) {
             return;
         }

@@ -162,6 +162,19 @@ def validate(d, root: Path | None = None) -> list[str]:
             with Image.open(p) as im:
                 if list(im.size) != [w, h]:
                     errs.append(f"{who}: {rel} is {im.size}, expected {w}x{h}")
+    last = float("inf")
+    for x in d.get("lods", []):
+        if x["pixels"] >= last:
+            errs.append("lods: pixels must get smaller")
+        last = x["pixels"]
+        if root is not None:
+            try:
+                low = read(safe_path(root, x["model"]))
+                if low.get("lods") or low.get("bones") != d["bones"]:
+                    errs.append(f"lod '{x['model']}': needs exactly the bones of the full model and no levels of its own")
+                warn += [f"lod '{x['model']}': {w}" for w in validate(low, root / x["model"])]
+            except ValidationError as e:
+                errs.append(f"lod '{x['model']}': {e}")
     if root is not None and not errs:
         for name in d["animations"]:
             try:
@@ -282,6 +295,13 @@ def soup(d, root, pose=None) -> Soup:
         return rgba, glow
 
     return Soup(tri, shade, np.array(lab))
+
+
+def made_here(folder: Path) -> bool:
+    try:
+        return json.loads((folder / "manifest.json").read_text("utf-8")).get("tool") == "model_factory"
+    except (OSError, ValueError):
+        return False
 
 
 def prepare_output(out: Path, force: bool):

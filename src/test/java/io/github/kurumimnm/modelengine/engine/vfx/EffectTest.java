@@ -266,6 +266,29 @@ class EffectTest {
     }
 
     @Test
+    void boundsHoldEverything() throws Exception {
+        String[] layers = {SPARKS, "{\"type\": \"beam\", \"duration\": 2, \"length\": 5, \"direction\": [1, 1, 0]}",
+                "{\"type\": \"lightning\", \"duration\": 2, \"length\": 5, \"jitter\": 1, \"branches\": 9}",
+                "{\"type\": \"shockwave\", \"duration\": 2, \"radius\": 3, \"height\": 2, \"lean\": 1}",
+                "{\"type\": \"ring\", \"duration\": 2, \"radius\": [[0, 0], [1, 6]], \"offset\": [0, 4, 0]}",
+                "{\"type\": \"trail\", \"duration\": 2, \"life\": 1, \"to\": [0, 0, -4]}",
+                "{\"type\": \"decal\", \"duration\": 2, \"size\": 5, \"drape\": false, \"spin\": 45}"};
+        for (String l : layers) {
+            for (long seed = 0; seed < 20; seed++) {
+                EffectInstance e = new EffectInstance(parse(l), seed, 0);
+                for (double t = 0; t < 2; t += 0.1) {
+                    e.follow(t, new Anchor(t * 5, 0, 0, new Quaternionf().rotationXYZ((float) t, (float) t * 3, 0), 1.5f));
+                    float[] b = box(draw(e, t));
+                    double[] all = e.bounds();
+                    for (int k = 0; k < 3; k++) {
+                        assertTrue(b[k] >= all[k] && b[k + 3] <= all[k + 3], l + " at " + t);
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     void curves() throws Exception {
         EffectDefinition d = parse("""
                 {"type": "ring", "duration": 1, "radius": {"keys": [[0, 0], [0.5, 2], [1, 4]], "ease": "step"},
