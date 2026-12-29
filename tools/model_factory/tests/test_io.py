@@ -187,8 +187,8 @@ def test_command_line_exit_codes(tmp_path, ok, capsys):
     assert main(["export", out, "--format", "bbmodel"]) == 0
     assert main(["export", out, "--format", "bbmodel"]) == 5
     assert main(["convert", str(tmp_path / "none.glb"), "--out", str(tmp_path / "q")]) == 3
-    (tmp_path / "bad.yaml").write_text("mode: hybrid")
-    assert main(["convert", src, "--config", str(tmp_path / "bad.yaml"), "--out", str(tmp_path / "q")]) == 7
+    (tmp_path / "bad.yaml").write_text("mode: sculpted")
+    assert main(["convert", src, "--config", str(tmp_path / "bad.yaml"), "--out", str(tmp_path / "q")]) == 4
     (tmp_path / "strict.yaml").write_text("quality: {min_view_iou: 1.0}\ndefaults: {resolution: 1.0}\nmode: rigid_cuboid")
     shapes.gallery(tmp_path / "g.glb")
     assert main(["convert", str(tmp_path / "g.glb"), "--config", str(tmp_path / "strict.yaml"), "--out",

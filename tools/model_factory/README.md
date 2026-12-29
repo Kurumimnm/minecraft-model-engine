@@ -40,7 +40,7 @@ python -m model_factory export build/asset --format bbmodel
 ```yaml
 schemaVersion: 1
 id: example:test_asset
-mode: detailed_cuboid        # rigid_cuboid（既定） | detailed_cuboid | manual。hybridは段階5
+mode: detailed_cuboid        # rigid_cuboid（既定） | detailed_cuboid | hybrid | manual
 seed: 0
 input: {up: "+y", forward: "+z", scale: 1.0, target_height: null, origin: keep, max_size: 512}
 defaults:
@@ -68,12 +68,13 @@ animations:                  # 名前は元データのクリップ名。* が�
   position_tolerance: 0.001
   rotation_tolerance: 0.1
 sockets: ["socket_*", "socket.*"]
-motion: {gap: 0.03125, penetration: 0.15, turn_speed: 1080}   # 動作検査の許容値
+motion: {gap: 0.03125, penetration: 0.15, turn_speed: 1080, stretch: 1.6}   # 動作検査の許容値
 quality: {min_view_iou: 0.90, min_part_iou: 0.75, max_surface_error: 1.0, refine_steps: 3, image_size: 512}
 ```
 
 - `rigid_cuboid` は全部位で同じ解像度を使います。`detailed_cuboid` は部位別の解像度と `oriented` を使えます。
 - 直方体は、部位と骨の境界を越えて結合しません。
+- `hybrid` は `detailed_cuboid` に加えて、`mesh: true` を付けた部位だけをメッシュのまま残します（`max_triangles`、`smooth` も部位ごとに指定できます）。
 - `manual` は既存の `.bbmodel` を形を変えずに読み込み、検証と変換だけを行います。
 
 - 動作検査だけを行う場合は `python -m model_factory motion <アセット>`、姿勢を画像で見る場合は `preview <アセット> --clip move --time 0.35` を使います。

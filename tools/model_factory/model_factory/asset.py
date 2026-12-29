@@ -14,6 +14,7 @@ from .bake import FACES, face_quad
 from .errors import OutputError, ValidationError
 from .geometry import Box
 from .mathx import quat_to_mat
+from .meshpart import skin
 from .render import Soup
 
 SCHEMA_VERSION = 1
@@ -128,9 +129,17 @@ def validate(d, root: Path | None = None) -> list[str]:
         ix = np.array(m["indices"], int)
         if len(ix) % 3 or (len(ix) and (ix.min() < 0 or ix.max() >= n)):
             errs.append(f"mesh '{m['id']}': invalid indices")
-        if len(m["uvs"]) != n or len(m["weights"]) != n or len(m["joints"]) != n:
+        if len(m["uvs"]) != n or len(m["normals"]) != n or len(m["weights"]) != n or len(m["joints"]) != n:
             errs.append(f"mesh '{m['id']}': attribute counts differ")
         else:
+            count = {len(x) for k in ("weights", "joints") for x in m[k]}
+            if len(count) != 1 or not 1 <= min(count) <= 4 or not m["bones"]:
+                errs.append(f"mesh '{m['id']}': every vertex needs the same 1 to 4 joints and weights, and the mesh a bone")
+                continue
+            finite([*np.ravel(m["positions"]), *np.ravel(m["weights"])], f"mesh '{m['id']}'")
+            t = np.array(m["uvs"], float)
+            if (t < 0).any() or (t > [w, h]).any():
+                errs.append(f"mesh '{m['id']}': uv outside the {w}x{h} texture")
             wt = np.array(m["weights"], float).reshape(n, -1)
             jo = np.array(m["joints"], int).reshape(n, -1)
             if (wt < 0).any() or (np.abs(wt.sum(1) - 1) > 1e-3).any():
@@ -244,6 +253,14 @@ def soup(d, root, pose=None) -> Soup:
                 uv.append(u[list(t)])
                 mat.append(names.index(c["material"]))
                 lab.append(n)
+    if d["meshes"]:
+        now, rest = bone_matrices(d, pose), bone_matrices(d)
+        for n, m in enumerate(d["meshes"]):
+            ix = np.array(m["indices"], int).reshape(-1, 3)
+            tri += list(skin(d, m, pose, now, rest)[ix])
+            uv += list(np.array(m["uvs"], float)[ix])
+            mat += [names.index(m["material"])] * len(ix)
+            lab += [len(d["cuboids"]) + n] * len(ix)
     if not tri:
         raise ValidationError("the asset has no visible faces")
     tri, uv, mat = np.array(tri), np.array(uv), np.array(mat)

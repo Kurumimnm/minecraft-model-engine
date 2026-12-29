@@ -16,7 +16,8 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * Carrier for a model: {@code /summon model_engine_test:display ~ ~ ~ {model:"example:walker",size:1f}}.
- * {@code clip} with {@code time} shows one frozen moment, {@code clip:"live"} animates by how the entity moves,
+ * {@code clip} with {@code time} shows one frozen moment, {@code clip:"loop:sway"} plays a clip,
+ * {@code clip:"live"} animates by how the entity moves,
  * {@code patrol:1b} makes the server walk it around a square, and {@code attach} hangs a model on the socket "lamp".
  */
 public final class TestDisplay extends Entity {

@@ -61,6 +61,8 @@ class SourceMesh:
     bones: list[Bone]
     clips: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    joints: np.ndarray | None = None        # (n,4) bone per vertex; filled in by load()
+    weights: np.ndarray | None = None       # (n,4) sums to 1
     rig: animation.Rig | None = None        # source hierarchy and clips; glTF and .blend only
 
     @property
@@ -314,6 +316,7 @@ def _load_gltf(path: Path) -> SourceMesh:
     mats.append(Material("default", np.array([0.8, 0.8, 0.8, 1.0])))
 
     V, F, U, C, FM, FN, FB, names, nv = [], [], [], [], [], [], [], [], 0
+    J, W = [], []
     for i in sorted(live):
         n = nodes[i]
         if "mesh" not in n:
@@ -366,6 +369,7 @@ def _load_gltf(path: Path) -> SourceMesh:
                     for k in range(4):
                         np.add.at(w, (np.arange(len(idx)), jo[idx[:, c], k]), we[idx[:, c], k])
                 fb = np.array([index[skin["joints"][j]] for j in w.argmax(1)], int)
+                vj, vw = np.array([index[k] for k in skin["joints"]])[jo], we
             else:
                 pos = (hom @ world[i].T)[:, :3]
                 if np.linalg.det(world[i][:3, :3]) < 0:
@@ -374,6 +378,7 @@ def _load_gltf(path: Path) -> SourceMesh:
                 while b >= 0 and b not in index:
                     b = parent[b]
                 fb = np.full(len(idx), index[b])
+                vj, vw = np.full((len(pos), 4), index[b]), np.tile([1.0, 0, 0, 0], (len(pos), 1))
             uv = g.accessor(at["TEXCOORD_0"]).astype(float) if "TEXCOORD_0" in at else np.zeros((len(pos), 2))
             col = np.ones((len(pos), 4))
             if "COLOR_0" in at:
@@ -381,6 +386,8 @@ def _load_gltf(path: Path) -> SourceMesh:
                 col[:, :c.shape[1]] = c
                 col[:, :3] = linear_to_srgb(col[:, :3])
             V.append(pos)
+            J.append(vj)
+            W.append(vw)
             F.append(idx + nv)
             U.append(uv[idx])
             C.append(col[idx])
@@ -396,7 +403,8 @@ def _load_gltf(path: Path) -> SourceMesh:
     rig = animation.read_gltf(g, nodes, parent, order, name, warnings)
     rig.live = live
     return SourceMesh(np.vstack(V), np.vstack(F), np.vstack(U), np.vstack(C), np.concatenate(FM), np.concatenate(FN),
-                      np.concatenate(FB), names, mats, bones, clips, warnings, rig)
+                      np.concatenate(FB), names, mats, bones, clips, warnings,
+                      np.vstack(J), np.vstack(W), rig)
 
 
 # ---------------------------------------------------------------- OBJ
@@ -531,6 +539,8 @@ def load(path) -> SourceMesh:
         m = reader(path)
     except (KeyError, IndexError, TypeError) as e:
         raise InputError(f"{path.name} is malformed: {type(e).__name__} {e}") from e
+    if m.joints is None:
+        m.joints, m.weights = np.zeros((len(m.vertices), 4), int), np.tile([1.0, 0, 0, 0], (len(m.vertices), 1))
     if not np.isfinite(m.vertices).all():
         raise InputError("vertex positions contain NaN or infinity")
     if not np.isfinite(m.uvs).all():

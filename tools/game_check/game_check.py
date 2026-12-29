@@ -81,6 +81,12 @@ def scenes():
     for size, d in ((0.25, 4), (6.0, 60)):
         out.append({"name": f"walker_size_{size}", "objects": [obj("walker", size=size, clip="move", time=0.6)],
                     "check": "texture", "fog": d > 40, "cameras": {"above": orbit(c + (0, size, 0), ALL["above"], d)}})
+    out.append({"name": "pennant", "objects": [obj("pennant", clip="sway", time=0.45)], "check": "texture",
+                "cameras": {k: orbit(c + (0.3, 1.6, 0), v, 8) for k, v in ALL.items()}})
+    out.append({"name": "pennant_bent", "objects": [obj("pennant", clip="sway", time=1.4)], "check": "texture",
+                "cameras": {k: orbit(c + (0.3, 1.6, 0), ALL[k], 8) for k in ("above", "below", "left")}})
+    out.append({"name": "pennant_mirrored", "objects": [obj("pennant", clip="sway", time=0.45, size=-1.0)], "check": "texture",
+                "cameras": {k: orbit(c - (0.3, 1.6, 0), ALL[k], 8) for k in ("above", "below")}})
     # only the model on the socket is in the picture; the walker and its hitbox are below it
     out.append({"name": "socket_only", "objects": [obj("walker", size=4.0, clip="turn", time=0.3, attach="joint")],
                 "check": "shape", "cameras": {"front": orbit(c + (0, 20.5, 0), (0, 0, 1), 14)}})
@@ -110,7 +116,7 @@ def plan(out: Path):
     packs(ROOT / "run")
     kill = f"/kill @e[type={ENTITY}]"
     s = [kill, "/gamemode spectator @a", "/time set noon", "/weather clear", "/tick freeze",
-         "/forceload add -32 -32 32 32", "frames 40", "expect models 4"]
+         "/forceload add -32 -32 32 32", "frames 40", "expect models 5"]
     data = scenes()
     for sc in data:
         cams = [(f"{sc['name']}-{k}", " ".join(f"{v:.6f}" for v in cam)) for k, cam in sc["cameras"].items()]
@@ -135,7 +141,7 @@ def plan(out: Path):
     for i in range(64):
         s.append(f"/summon {ENTITY} {i % 8 * 4 - 14} 100 {i // 8 * 4} "
                  '{model:"example:walker",size:1f,clip:"live",patrol:1b}')
-    s += ["frames 20", "packs swapped", "frames 20", "packs", "frames 20", "expect models 4", "expect entities 64",
+    s += ["frames 20", "packs swapped", "frames 20", "packs", "frames 20", "expect models 5", "expect entities 64",
           "shot crowd", "bench walker64 60", kill, "frames 5", "expect entities 0"]
     (out / "steps.txt").write_text("\n".join(s) + "\n")
     (out / "scenes.json").write_text(json.dumps(data, indent=1))

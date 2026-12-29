@@ -6,7 +6,7 @@ import pytest
 import shapes
 from model_factory import config, fit, geometry as geo, mathx
 from model_factory.bake import FACES, Atlas, face_quad, make_palette
-from model_factory.errors import ConfigError, NotImplementedYet
+from model_factory.errors import ConfigError
 from scipy.spatial.transform import Rotation
 
 
@@ -136,6 +136,10 @@ def test_config_rejects(bad):
         config.parse(bad)
 
 
-def test_hybrid_mode_says_it_is_not_there_yet():
-    with pytest.raises(NotImplementedYet):
-        config.parse({"mode": "hybrid"})
+def test_meshes_are_only_kept_where_named():
+    part = {"id": "a", "match": {"nodes": ["a"]}, "mesh": True}
+    assert config.parse({"mode": "hybrid", "parts": [part]})["parts"][0]["mesh"]
+    with pytest.raises(ConfigError, match="hybrid"):
+        config.parse({"mode": "detailed_cuboid", "parts": [part]})
+    with pytest.raises(ConfigError, match="name every part"):
+        config.parse({"mode": "hybrid", "defaults": {"mesh": True}})

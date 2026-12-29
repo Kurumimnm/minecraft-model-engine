@@ -29,7 +29,7 @@ def _id(asset, *what):
 
 def export(d, root) -> dict:
     if d["meshes"]:
-        raise NotImplementedYet("bbmodel export of meshes belongs to stage 5")
+        raise NotImplementedYet("the .bbmodel export covers cuboids only; this asset has mesh parts")
     if any(not np.allclose(b["scale"], 1) for b in d["bones"]):
         raise InputError("Blockbench groups have no scale; bake bone scales first")
     aid = d["id"]

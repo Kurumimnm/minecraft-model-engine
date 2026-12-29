@@ -12,12 +12,13 @@ import org.jspecify.annotations.Nullable;
  * Immutable, shared description of a model: right-handed, Y-up, 1 unit = 1 block, facing -Z.
  * Bones are ordered so that parents come first; everything else refers to them by index.
  */
-public record ModelDefinition(String id, int textureWidth, int textureHeight, List<Bone> bones, List<Cuboid> cuboids,
+public record ModelDefinition(String id, int textureWidth, int textureHeight, List<Bone> bones, List<Cuboid> cuboids, List<Mesh> meshes,
                               List<Material> materials, List<Socket> sockets, Map<String, String> animationPaths) {
 
     public ModelDefinition {
         bones = List.copyOf(bones);
         cuboids = List.copyOf(cuboids);
+        meshes = List.copyOf(meshes);
         materials = List.copyOf(materials);
         sockets = List.copyOf(sockets);
         animationPaths = Map.copyOf(animationPaths);
@@ -30,6 +31,18 @@ public record ModelDefinition(String id, int textureWidth, int textureHeight, Li
     /** Box in the space of its bone. {@code uv[face]} is u0, v0, u1, v1 in 0..1, or null for a hidden side. */
     public record Cuboid(String name, int bone, int material, Vector3fc center, Vector3fc size, Quaternionfc rotation,
                          float @Nullable [][] uv) {
+    }
+
+    /**
+     * A bending part. Positions and normals are in model space at the rest pose, uvs in 0..1, triangles
+     * counter-clockwise from outside. Every vertex has {@code influences} entries in {@code joints} (bone numbers of
+     * the model) and {@code weights}. The arrays are shared and must not be changed.
+     */
+    public record Mesh(String name, int material, int influences, float[] positions, float[] normals, float[] uvs,
+                       int[] indices, int[] joints, float[] weights) {
+        public int vertices() {
+            return positions.length / 3;
+        }
     }
 
     /** Texture paths are relative to the folder of the model. */
@@ -66,7 +79,7 @@ public record ModelDefinition(String id, int textureWidth, int textureHeight, Li
         }
         return new ModelDefinition(id, 16, 16,
                 List.of(new Bone("root", -1, new Vector3f(), new Quaternionf(), new Vector3f(1))),
-                List.of(new Cuboid("missing", 0, 0, new Vector3f(0, 0.5f, 0), new Vector3f(1), new Quaternionf(), uv)),
+                List.of(new Cuboid("missing", 0, 0, new Vector3f(0, 0.5f, 0), new Vector3f(1), new Quaternionf(), uv)), List.of(),
                 List.of(new Material("missing", "missing", null, AlphaMode.OPAQUE)), List.of(), Map.of());
     }
 }

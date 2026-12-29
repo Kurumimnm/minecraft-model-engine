@@ -14,7 +14,7 @@ import numpy as np
 import yaml
 from PIL import Image
 
-from . import __version__, animation, asset, bbmodel, fit, source
+from . import __version__, animation, asset, bbmodel, fit, meshpart, source
 from . import config as conf
 from . import geometry as geo
 from .bake import FACES, bake, face_quad
@@ -188,7 +188,7 @@ def _worth(t):
 
 def fit_part(labels, part, cfg, notes):
     """Fit a part; if it misses the thresholds, try other settings and keep whatever measures best."""
-    oriented = cfg["mode"] == "detailed_cuboid"
+    oriented = cfg["mode"] != "rigid_cuboid"
     q = cfg["quality"]
     base_res = part["resolution"]
     src = np.vstack([l.tri for l in labels])
@@ -372,9 +372,16 @@ def convert(path, cfg, out, force=False):
     parts, face_part = conf.assign_parts(m, proto.component, cfg)
     frame = Frame.around(proto.tri.reshape(-1, 3))
     notes: set[str] = set()
-    items, report = [], []
+    items, report, soft = [], [], []
     for i, part in enumerate(parts):
         mine = np.flatnonzero(face_part == i)
+        if part["mesh"]:
+            soft.append(meshpart.build(proto, part, mine, cfg["texture"]["density"]))
+            notes.update(soft[-1]["notes"])
+            report.append({"id": part["id"], "ok": True, "mesh": True, "triangles": len(mine), "closed": soft[-1]["closed"],
+                           "settings": {k: part[k] for k in conf.PART_DEFAULTS}})
+            log.info("part %-20s kept as a mesh, %d triangles", part["id"], len(mine))
+            continue
         labels = [Label(proto, part, int(b), mine[m.face_bone[mine] == b], cfg["texture"]["density"])
                   for b in np.unique(m.face_bone[mine])]
         for l in labels:
@@ -391,20 +398,33 @@ def convert(path, cfg, out, force=False):
                        "metrics": r["metrics"], "regions": r["info"], "history": r["history"]})
         log.info("part %-20s %3d cuboids  min IoU %.3f  %s", part["id"], r["count"], r["metrics"]["min_iou"],
                  "ok" if r["ok"] else "NEEDS REVIEW")
-    rgba, glow, uv, alphas, glows, warn = bake(m, items, cfg, cfg["seed"])
+    if cfg["mode"] == "hybrid" and not soft:
+        notes.add("mode: hybrid without a part marked 'mesh: true' gives a cuboid model")
+    rgba, glow, uv, alphas, glows, warn, rects = bake(m, items, cfg, cfg["seed"], [x for s in soft for x in s["images"]])
     hooks = _sockets(m, cfg)
-    bones, where = _bones(m, sorted({i["bone"] for i in items} | {h[1] for h in hooks}))
+    bones, where = _bones(m, sorted({i["bone"] for i in items} | {h[1] for h in hooks}
+                                    | {b for s in soft for b in meshpart.bones_of(m, s["faces"])}))
     sockets = []
     for name, b, x in hooks:
         r = np.linalg.inv(where[b][1]) @ x
         sockets.append({"id": name, "bone": where[b][0], "translation": asset.num(r[:3, 3]),
                         "rotation": asset.num(mat_to_quat(r[:3, :3]), 9)})
     clips, moved = _clips(m, bones, where, cfg)
-    mats, cubs, uvs = {}, [], {}
-    for it, faces, a, g in zip(items, uv, alphas, glows):
+    mats, cubs, uvs, meshes = {}, [], {}, []
+
+    def material(a, g):
         mid = a + ("_glow" if g else "")
         mats[mid] = {"id": mid, "baseColor": "textures/base.png",
                      **({"emissive": "textures/emissive.png"} if g else {}), "alphaMode": a}
+        return mid
+
+    for s in soft:
+        n = len(s["images"])
+        meshes.append(meshpart.finish(proto, s, rects[:n], [rgba.shape[1], rgba.shape[0]], {k: v[0] for k, v in where.items()}))
+        rects = rects[n:]
+        material(s["alpha"], s["glow"])
+    for it, faces, a, g in zip(items, uv, alphas, glows):
+        mid = material(a, g)
         name, w = where[it["bone"]]
         b = it["box"]
         cubs.append({"id": it["id"], "bone": name, "part": it["part"],
@@ -412,10 +432,10 @@ def convert(path, cfg, out, force=False):
                      "rotation": asset.num(mat_to_quat(w[:3, :3].T @ b.rot), 9), "material": mid, "uvRef": it["id"]})
         uvs[it["id"]] = faces
     d = {"schemaVersion": 1, "id": cfg["id"], "unit": "block", "textureSize": [rgba.shape[1], rgba.shape[0]],
-         "bones": bones, "cuboids": cubs, "meshes": [], "uvs": uvs, "materials": [mats[k] for k in sorted(mats)],
+         "bones": bones, "cuboids": cubs, "meshes": meshes, "uvs": uvs, "materials": [mats[k] for k in sorted(mats)],
          "sockets": sockets, "animations": {k: f"animations/{k}.json" for k in clips}}
     files = {"textures/base.png": rgba}
-    if any(glows):
+    if any(glows) or any(s["glow"] for s in soft):
         files["textures/emissive.png"] = np.dstack([glow, (glow > 0).any(2)])
     return _write(out, d, files, path, cfg, proto, frame, report, [*m.warnings, *warn, *sorted(notes)], parts, clips, moved)
 
@@ -461,7 +481,7 @@ def _write(out, d, files, path, cfg, proto, frame, report, warnings, parts, clip
     man = {"tool": "model_factory", "toolVersion": __version__, "schemaVersion": 1, "id": d["id"], "mode": cfg["mode"],
            "seed": cfg["seed"], "source": {"file": path.name, "sha256": sha256(path)},
            "normalisation": proto.normalised if proto else None, "status": status, "reasons": reasons,
-           "counts": {"cuboids": len(d["cuboids"]), "bones": len(d["bones"]),
+           "counts": {"cuboids": len(d["cuboids"]), "triangles": sum(len(m["indices"]) // 3 for m in d["meshes"]), "bones": len(d["bones"]),
                       "faces": sum(r is not None for f in d["uvs"].values() for r in f.values()),
                       "texture": d["textureSize"]},
            "views": views, "animations": moved or {}, "parts": report, "warnings": warnings,

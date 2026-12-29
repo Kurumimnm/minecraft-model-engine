@@ -2,6 +2,7 @@ package io.github.kurumimnm.modelengine.client.engine.render;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import io.github.kurumimnm.modelengine.engine.model.AlphaMode;
 import io.github.kurumimnm.modelengine.engine.model.ModelDefinition;
 import io.github.kurumimnm.modelengine.engine.model.ModelGeometry;
 import io.github.kurumimnm.modelengine.engine.model.Pose;
@@ -56,10 +57,26 @@ public final class ModelRenderState {
     public void submit(PoseStack poseStack, SubmitNodeCollector collector) {
         for (ModelGeometry.Batch b : model.geometry().batches()) {
             LoadedModel.Layer layer = model.layer(b.material);
-            collector.submitCustomGeometry(poseStack, layer.base(), (pose, out) -> emit(b, pose, out, light, tint));
+            // cutout sides are drawn from behind as well, but the glow layer is not, so it needs both windings
+            boolean open = model.definition().materials().get(b.material).alphaMode() == AlphaMode.CUTOUT;
+            collector.submitCustomGeometry(poseStack, layer.base(), (pose, out) -> emit(b, pose, out, light, tint, false));
             if (layer.glow() != null) {
                 collector.submitCustomGeometry(poseStack, layer.glow(),
-                        (pose, out) -> emit(b, pose, out, LightCoordsUtil.FULL_BRIGHT, tint));
+                        (pose, out) -> emit(b, pose, out, LightCoordsUtil.FULL_BRIGHT, tint, open));
+            }
+        }
+        if (!model.geometry().meshes().isEmpty()) {
+            Matrix4f[] skin = model.geometry().skin(bones);
+            for (ModelDefinition.Mesh m : model.geometry().meshes()) {
+                LoadedModel.Layer layer = model.layer(m.material());
+                AlphaMode alpha = model.definition().materials().get(m.material()).alphaMode();
+                float[] moved = ModelGeometry.deform(m, skin);
+                collector.submitCustomGeometry(poseStack, layer.base(),
+                        (pose, out) -> emit(m, moved, pose, out, light, tint, alpha == AlphaMode.TRANSLUCENT));
+                if (layer.glow() != null) {
+                    collector.submitCustomGeometry(poseStack, layer.glow(),
+                            (pose, out) -> emit(m, moved, pose, out, LightCoordsUtil.FULL_BRIGHT, tint, alpha != AlphaMode.OPAQUE));
+                }
             }
         }
         for (Attached a : attached) {
@@ -70,7 +87,7 @@ public final class ModelRenderState {
         }
     }
 
-    private void emit(ModelGeometry.Batch b, PoseStack.Pose root, VertexConsumer out, int light, int tint) {
+    private void emit(ModelGeometry.Batch b, PoseStack.Pose root, VertexConsumer out, int light, int tint, boolean bothSides) {
         Matrix4f m = new Matrix4f();
         Matrix3f nm = new Matrix3f();
         Vector3f v = new Vector3f();
@@ -86,11 +103,60 @@ public final class ModelRenderState {
                 flip = m.determinant3x3() < 0;
             }
             nm.transform(n.set(b.normals[q * 3], b.normals[q * 3 + 1], b.normals[q * 3 + 2])).normalize();
-            for (int i = 0; i < 4; i++) {
-                int k = q * 20 + (flip ? 3 - i : i) * 5;
-                m.transformPosition(v.set(b.corners[k], b.corners[k + 1], b.corners[k + 2]));
-                out.addVertex(v.x, v.y, v.z, tint, b.corners[k + 3], b.corners[k + 4], overlay, light, n.x, n.y, n.z);
+            for (int side = 0; side < (bothSides ? 2 : 1); side++) {
+                for (int i = 0; i < 4; i++) {
+                    int k = q * 20 + (flip == (side == 0) ? 3 - i : i) * 5;
+                    m.transformPosition(v.set(b.corners[k], b.corners[k + 1], b.corners[k + 2]));
+                    out.addVertex(v.x, v.y, v.z, tint, b.corners[k + 3], b.corners[k + 4], overlay, light, n.x, n.y, n.z);
+                }
+                n.negate();
             }
         }
+    }
+
+    /** Minecraft draws entities as quads, so a triangle becomes a quad whose last corner is doubled. */
+    private void emit(ModelDefinition.Mesh mesh, float[] moved, PoseStack.Pose root, VertexConsumer out, int light, int tint,
+                      boolean bothSides) {
+        Matrix4f m = root.pose();
+        Matrix3f nm = m.normal(new Matrix3f());
+        boolean flip = m.determinant3x3() < 0;
+        Vector3f[] p = {new Vector3f(), new Vector3f(), new Vector3f()};
+        Vector3f[] n = {new Vector3f(), new Vector3f(), new Vector3f()};
+        Vector3f a = new Vector3f();
+        Vector3f b = new Vector3f();
+        int[] ix = mesh.indices();
+        float[] normals = mesh.normals();
+        for (int t = 0; t < ix.length; t += 3) {
+            for (int i = 0; i < 3; i++) {
+                int v = ix[t + i] * 6;
+                m.transformPosition(p[i].set(moved[v], moved[v + 1], moved[v + 2]));
+                nm.transform(n[i].set(moved[v + 3], moved[v + 4], moved[v + 5])).normalize();
+            }
+            if (same(normals, ix[t], ix[t + 1]) && same(normals, ix[t], ix[t + 2])) {
+                // flat by design: keep it flat while the part bends
+                p[1].sub(p[0], a).cross(p[2].sub(p[0], b));
+                if (a.lengthSquared() > 1e-12f) {
+                    n[0].set(a).mul(flip ? -1 : 1).normalize();
+                    n[1].set(n[0]);
+                    n[2].set(n[0]);
+                }
+            }
+            for (int side = 0; side < (bothSides ? 2 : 1); side++) {
+                for (int i = 0; i < 4; i++) {
+                    int c = Math.min(i, 2);
+                    c = flip == (side == 0) ? 2 - c : c;
+                    int v = ix[t + c] * 2;
+                    out.addVertex(p[c].x, p[c].y, p[c].z, tint, mesh.uvs()[v], mesh.uvs()[v + 1], overlay, light,
+                            n[c].x, n[c].y, n[c].z);
+                }
+                for (Vector3f x : n) {
+                    x.negate();
+                }
+            }
+        }
+    }
+
+    private static boolean same(float[] n, int a, int b) {
+        return n[a * 3] == n[b * 3] && n[a * 3 + 1] == n[b * 3 + 1] && n[a * 3 + 2] == n[b * 3 + 2];
     }
 }

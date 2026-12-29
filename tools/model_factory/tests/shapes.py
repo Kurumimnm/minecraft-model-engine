@@ -319,3 +319,76 @@ def walker(path):
     g.animate("turn", *steps(8, 45),
               (body, "rotation", "LINEAR", t, [turn((0, 0, 1), 3 * np.sin(2 * np.pi * x)) for x in t]))
     return g.save(path)
+
+
+def pennant(path):
+    """Mostly cuboids with two soft parts: a cloth on four chained bones and a hose bent by two bones. Clip `sway`."""
+    g = Glb()
+    wood = g.material("wood", texture=checker((150, 104, 62), (126, 84, 48), 16, 8))
+    iron = g.material("iron", texture=checker((96, 104, 122), (78, 84, 102), 16, 8))
+    pat = checker((150, 40, 52), (122, 28, 42), 24, 3)
+    pat[4:20, 4:20] = (214, 168, 70, 255)
+    pat[8:16, 8:16] = (60, 28, 60, 255)
+    cloth = g.material("cloth", texture=pat)
+    rubber = g.material("rubber", (0.12, 0.13, 0.16, 1))
+    glow = g.material("lamp", (0.05, 0.5, 0.6, 1), emissive=(0.1, 0.8, 1.0))
+
+    def part(name, size, at, mat, pos=(0, 0, 0), kids=()):
+        v, f, uv = planar_uv(*box(size, at))
+        return g.add(name, v, f, mat, uv, translation=list(pos), children=list(kids))
+
+    def joints(names, step):
+        """A chain below or beside each other; returns node numbers, first one first."""
+        base = len(g.nodes)
+        for i, n in enumerate(names):
+            g.nodes.append({"name": n, "translation": list(step[i])})
+            if i:
+                g.nodes[base + i - 1]["children"] = [base + i]
+        return list(range(base, base + len(names)))
+
+    hang = joints([f"hang_{i}" for i in range(1, 5)], [(0, 2.9, -0.15), *[(0, -0.45, 0)] * 3])
+    hose = joints(["hose_1", "hose_2"], [(0.9, 0.5, 0), (0.55, 0, 0)])
+    lamp = part("lamp", (0.36, 0.36, 0.36), (0.55, 0, 0), glow)
+    g.nodes[hose[1]]["children"] = [lamp]
+    part("base", (1.8, 0.5, 1.4), (0, 0.25, 0), iron)
+    part("post", (0.25, 2.8, 0.25), (0, 1.8, 0.1), wood)
+    part("bar", (1.7, 0.2, 0.2), (0, 2.95, -0.1), wood)
+
+    def skin(nodes, rest):
+        inv = np.tile(np.eye(4), (len(nodes), 1, 1))
+        inv[:, :3, 3] = -np.array(rest)
+        a = g.accessor(inv.transpose(0, 2, 1).reshape(-1, 16), "SCALAR")
+        g.acc[a] |= {"type": "MAT4", "count": len(nodes)}
+        g.skins.append({"joints": nodes, "inverseBindMatrices": a})
+        return len(g.skins) - 1
+
+    def chain_weights(x, count):
+        """Linear blend between neighbouring joints at 0, 1, 2 ..."""
+        x = np.clip(x, 0, count - 1)
+        i = np.minimum(np.floor(x).astype(int), count - 2)
+        j, w = np.zeros((len(x), 4)), np.zeros((len(x), 4))
+        j[:, 0], j[:, 1], w[:, 0], w[:, 1] = i, i + 1, 1 - (x - i), x - i
+        j[w == 0] = 0
+        return j, w
+
+    nx, ny = 4, 12
+    u, v = (a.reshape(-1) for a in np.meshgrid(np.linspace(0, 1, nx + 1), np.linspace(0, 1, ny + 1)))
+    p = np.c_[0.6 - 1.2 * u, 2.9 - 1.8 * v, np.full(len(u), -0.22)]
+    q = np.arange((nx + 1) * ny).reshape(ny, nx + 1)[:, :-1].reshape(-1)
+    f = np.vstack([np.c_[q, q + nx + 1, q + nx + 2], np.c_[q, q + nx + 2, q + 1]])
+    j, w = chain_weights(v * 4 - 0.5, 4)
+    g.add("cloth", p, f, cloth, np.c_[u, v], joints=j, weights=w,
+          skin=skin(hang, [(0, 2.9 - 0.45 * i, -0.15) for i in range(4)]))
+    v, f = tube([[x, 0.5, 0] for x in np.linspace(0.85, 1.95, 12)], 0.13, 6)
+    j, w = chain_weights(np.clip((v[:, 0] - 1.2) / 0.5, 0, 1), 2)
+    g.add("hose", v, f, rubber, joints=j, weights=w, skin=skin(hose, [(0.9, 0.5, 0), (1.45, 0.5, 0)]))
+    t = np.linspace(0, 2, 17)
+    g.animate("sway", *[(n, "rotation", "LINEAR", t, [turn((1, 0, 0), 14 + 12 * np.sin(np.pi * x - 0.9 * i)) for x in t])
+                        for i, n in enumerate(hang)],
+              (hose[1], "rotation", "LINEAR", t, [turn((0, 0, 1), 45 * np.sin(np.pi * x)) for x in t]))
+    return g.save(path)
+
+
+PENNANT = {"id": "example:pennant", "mode": "hybrid", "input": {"forward": "-z"},
+           "parts": [{"id": "cloth", "match": {"nodes": ["cloth"]}, "mesh": True},
+                     {"id": "hose", "match": {"nodes": ["hose"]}, "mesh": True}]}

@@ -246,7 +246,8 @@
      "weights"
     ],
     "additionalProperties": false
-   }
+   },
+   "description": "Optional bending parts. positions and normals are in model space at the rest pose; joints index into 'bones'; a vertex moves by the weighted sum of (bone now) * inverse(bone at rest). uvs are texels, triangles are counter-clockwise from outside."
   },
   "uvs": {
    "type": "object",

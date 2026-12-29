@@ -96,7 +96,13 @@ class ModelTest {
                 bad("missing field", o -> o.remove("bones")),
                 bad("wrong type", o -> o.addProperty("bones", "x")),
                 bad("wrong unit", o -> o.addProperty("unit", "pixel")),
-                bad("mesh", o -> o.getAsJsonArray("meshes").add(new JsonObject())),
+                bad("empty mesh", o -> o.getAsJsonArray("meshes").add(new JsonObject())),
+                bad("mesh index", o -> mesh(o).add("indices", JsonParser.parseString("[0,1,3]"))),
+                bad("mesh weights", o -> mesh(o).add("weights", JsonParser.parseString("[[1],[0.4],[1]]"))),
+                bad("mesh joint", o -> mesh(o).add("joints", JsonParser.parseString("[[0],[1],[0]]"))),
+                bad("mesh bone", o -> mesh(o).add("bones", JsonParser.parseString("[\"nope\"]"))),
+                bad("mesh uv", o -> mesh(o).add("uvs", JsonParser.parseString("[[0,0],[99,0],[0,1]]"))),
+                bad("mesh count", o -> mesh(o).getAsJsonArray("normals").remove(0)),
                 bad("cycle", o -> bone(o, 1).addProperty("parent", "tip")),
                 bad("unknown parent", o -> bone(o, 0).addProperty("parent", "nope")),
                 bad("double bone", o -> o.getAsJsonArray("bones").add(bone(o, 0).deepCopy())),
@@ -116,6 +122,24 @@ class ModelTest {
                 bad("path up", o -> material(o).addProperty("baseColor", "a/../../b.png")),
                 bad("path absolute", o -> material(o).addProperty("baseColor", "/b.png")),
                 bad("path namespace", o -> material(o).addProperty("baseColor", "minecraft:b.png")));
+    }
+
+    private static JsonObject mesh(JsonObject o) {
+        JsonObject m = JsonParser.parseString("""
+                {"id":"c","part":"c","material":"m","bones":["tip"],"positions":[[0,0,0],[1,0,0],[0,1,0]],
+                 "normals":[[0,0,1],[0,0,1],[0,0,1]],"uvs":[[0,0],[8,0],[0,8]],"indices":[0,1,2],
+                 "joints":[[0],[0],[0]],"weights":[[1],[1],[1]]}""").getAsJsonObject();
+        o.getAsJsonArray("meshes").add(m);
+        return m;
+    }
+
+    @Test
+    void acceptsAMesh() throws Exception {
+        JsonObject o = sample();
+        mesh(o);
+        ModelDefinition d = ModelParser.parse(o);
+        assertEquals(1, d.meshes().getFirst().joints()[0]);     // "tip" comes second after sorting
+        assertEquals(0.25f, d.meshes().getFirst().uvs()[2]);
     }
 
     private static Arguments bad(String name, Consumer<JsonObject> change) {

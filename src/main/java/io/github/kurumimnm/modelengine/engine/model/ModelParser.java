@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import io.github.kurumimnm.modelengine.engine.model.ModelDefinition.Bone;
 import io.github.kurumimnm.modelengine.engine.model.ModelDefinition.Cuboid;
 import io.github.kurumimnm.modelengine.engine.model.ModelDefinition.Material;
+import io.github.kurumimnm.modelengine.engine.model.ModelDefinition.Mesh;
 import io.github.kurumimnm.modelengine.engine.model.ModelDefinition.Socket;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -44,9 +45,6 @@ public final class ModelParser {
         String id = get(o, "id", "model").getAsString();
         if (!"block".equals(get(o, "unit", "model").getAsString())) {
             throw new ModelFormatException("unit must be 'block'");
-        }
-        if (!array(o, "meshes").isEmpty()) {
-            throw new ModelFormatException("meshes are not supported yet (stage 5)");
         }
         float[] size = floats(get(o, "textureSize", "model"), 2, "textureSize");
         if (size[0] < 1 || size[1] < 1) {
@@ -89,6 +87,13 @@ public final class ModelParser {
                     uv(uvs.getAsJsonObject(ref), size, "uv '" + ref + "'")));
         }
 
+        List<Mesh> meshes = new ArrayList<>();
+        Map<String, Integer> meshNames = new HashMap<>();
+        for (JsonElement e : array(o, "meshes")) {
+            JsonObject m = e.getAsJsonObject();
+            meshes.add(mesh(unique(m, "mesh", meshNames, meshes.size()), m, boneIndex, materialIndex, size));
+        }
+
         List<Socket> sockets = new ArrayList<>();
         Map<String, Integer> socketNames = new HashMap<>();
         for (JsonElement e : array(o, "sockets")) {
@@ -101,7 +106,8 @@ public final class ModelParser {
         for (Map.Entry<String, JsonElement> e : get(o, "animations", "model").getAsJsonObject().entrySet()) {
             animations.put(e.getKey(), path(e.getValue().getAsString()));
         }
-        return new ModelDefinition(id, (int) size[0], (int) size[1], bones, cuboids, materials, sockets, animations);
+        return new ModelDefinition(id, (int) size[0], (int) size[1], bones, cuboids, meshes, materials, sockets,
+                animations);
     }
 
     /** Sorts bones so parents come first, which also finds cycles and unknown parents. */
@@ -138,6 +144,81 @@ public final class ModelParser {
             }
             if (out.size() == before) {
                 throw new ModelFormatException("bones " + open.keySet() + " have an unknown parent or form a cycle");
+            }
+        }
+        return out;
+    }
+
+    private static Mesh mesh(String name, JsonObject m, Map<String, Integer> bones, Map<String, Integer> materials,
+                             float[] textureSize) throws ModelFormatException {
+        JsonArray names = array(m, "bones");
+        int[] bone = new int[names.size()];
+        for (int i = 0; i < bone.length; i++) {
+            Integer b = bones.get(names.get(i).getAsString());
+            if (b == null) {
+                throw new ModelFormatException("mesh '" + name + "': unknown bone '" + names.get(i).getAsString() + "'");
+            }
+            bone[i] = b;
+        }
+        JsonArray weights = array(m, "weights");
+        JsonArray joints = array(m, "joints");
+        int n = weights.size();
+        int influences = n == 0 ? 0 : weights.get(0).getAsJsonArray().size();
+        if (influences < 1 || influences > 4) {
+            throw new ModelFormatException("mesh '" + name + "': a vertex needs 1 to 4 weights");
+        }
+        float[] positions = rows(array(m, "positions"), n, 3, MAX_COORDINATE, name + ".positions");
+        float[] normals = rows(array(m, "normals"), n, 3, 2, name + ".normals");
+        float[] uvs = rows(array(m, "uvs"), n, 2, 65536, name + ".uvs");
+        for (int i = 0; i < uvs.length; i++) {
+            if (uvs[i] < 0 || uvs[i] > textureSize[i % 2]) {
+                throw new ModelFormatException("mesh '" + name + "': uv lies outside the texture");
+            }
+            uvs[i] /= textureSize[i % 2];
+        }
+        float[] w = rows(weights, n, influences, 1.001f, name + ".weights");
+        float[] j = rows(joints, n, influences, bone.length, name + ".joints");
+        int[] joint = new int[j.length];
+        for (int v = 0; v < n; v++) {
+            float sum = 0;
+            for (int k = v * influences; k < (v + 1) * influences; k++) {
+                if (w[k] < 0 || j[k] < 0 || j[k] >= bone.length || j[k] != (int) j[k]) {
+                    throw new ModelFormatException("mesh '" + name + "': weight or joint out of range");
+                }
+                joint[k] = bone[(int) j[k]];
+                sum += w[k];
+            }
+            if (Math.abs(sum - 1) > 1e-3f) {
+                throw new ModelFormatException("mesh '" + name + "': weights must sum to 1");
+            }
+        }
+        JsonArray source = array(m, "indices");
+        int[] indices = new int[source.size()];
+        if (indices.length == 0 || indices.length % 3 != 0) {
+            throw new ModelFormatException("mesh '" + name + "': indices must form triangles");
+        }
+        for (int i = 0; i < indices.length; i++) {
+            indices[i] = source.get(i).getAsInt();
+            if (indices[i] < 0 || indices[i] >= n) {
+                throw new ModelFormatException("mesh '" + name + "': index out of range");
+            }
+        }
+        return new Mesh(name, lookup(m, "material", materials, name), influences, positions, normals, uvs, indices,
+                joint, w);
+    }
+
+    private static float[] rows(JsonArray a, int count, int width, float limit, String where) throws ModelFormatException {
+        if (a.size() != count) {
+            throw new ModelFormatException(where + ": expected " + count + " entries");
+        }
+        float[] out = new float[count * width];
+        for (int i = 0; i < count; i++) {
+            float[] v = floats(a.get(i), width, where);
+            for (int k = 0; k < width; k++) {
+                if (Math.abs(v[k]) > limit) {
+                    throw new ModelFormatException(where + " is out of range");
+                }
+                out[i * width + k] = v[k];
             }
         }
         return out;

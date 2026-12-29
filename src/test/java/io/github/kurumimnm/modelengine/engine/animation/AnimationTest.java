@@ -7,6 +7,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.github.kurumimnm.modelengine.engine.model.ModelDefinition;
 import io.github.kurumimnm.modelengine.engine.model.ModelFormatException;
+import io.github.kurumimnm.modelengine.engine.model.ModelGeometry;
 import io.github.kurumimnm.modelengine.engine.model.ModelParser;
 import io.github.kurumimnm.modelengine.engine.model.Pose;
 import java.io.IOException;
@@ -76,6 +77,35 @@ class AnimationTest {
                     int n = i;
                     assertEquals(e.getValue().getAsJsonArray().get(i).getAsFloat(), m.get(i / 3, i % 3), 2e-5f,
                             () -> o.get("clip") + " " + o.get("time") + " " + e.getKey() + " " + n);
+                }
+            }
+        }
+    }
+
+    /** Bent parts: vertices agree with the Python tool, normals stay normal, and the bounds hold every vertex. */
+    @Test
+    void meshesBendLikeInTheConverter() throws Exception {
+        Path root = WALKER.resolveSibling("pennant");
+        ModelDefinition d = ModelParser.parse(json(root.resolve("model.json")));
+        AnimationClip sway = AnimationParser.parse("sway", json(root.resolve("animations/sway.json")), d);
+        ModelGeometry g = new ModelGeometry(d);
+        assertEquals(2, g.meshes().size());
+        for (JsonElement row : JsonParser.parseString(Files.readString(Path.of("src/test/resources/pennant_samples.json"))).getAsJsonArray()) {
+            JsonObject o = row.getAsJsonObject();
+            Pose p = new Pose(d);
+            sway.sample(o.get("time").getAsDouble(), p);
+            p.update();
+            float[] box = g.bounds(p.snapshot(), new Matrix4f());
+            for (ModelDefinition.Mesh m : g.meshes()) {
+                float[] v = ModelGeometry.deform(m, g.skin(p.snapshot()));
+                var want = o.getAsJsonObject("meshes").getAsJsonArray(m.name());
+                assertEquals(want.size(), m.vertices());
+                for (int i = 0; i < want.size(); i++) {
+                    for (int a = 0; a < 3; a++) {
+                        assertEquals(want.get(i).getAsJsonArray().get(a).getAsFloat(), v[i * 6 + a], 2e-5f);
+                        assertTrue(v[i * 6 + a] >= box[a] - 1e-4f && v[i * 6 + a] <= box[a + 3] + 1e-4f);
+                    }
+                    assertEquals(1, new Vector3f(v[i * 6 + 3], v[i * 6 + 4], v[i * 6 + 5]).length(), 1e-4);
                 }
             }
         }

@@ -6,7 +6,7 @@ Minecraftのキューブ造形を保ったまま、高品質なモデル、ア�
 | 領域 | 状態 |
 |---|---|
 | Asset Factory（`tools/model_factory`） | 段階1を実装済み。使い方は [README](tools/model_factory/README.md) |
-| Hybrid Model Runtime | 描画（段階2）、アニメーション（段階3）、統合確認（段階4）を実装済み。メッシュは未着手（段階5） |
+| Hybrid Model Runtime | 描画（段階2）、アニメーション（段階3）、統合確認（段階4）、部分メッシュ（段階5）を実装済み |
 | Combat VFX Runtime | 未着手（段階6） |
 
 - 仕様書: [docs/SPEC.md](docs/SPEC.md)
@@ -14,3 +14,4 @@ Minecraftのキューブ造形を保ったまま、高品質なモデル、ア�
 - 段階1の結果: [docs/stage-1-report.md](docs/stage-1-report.md)
 - 段階2の結果: [docs/stage-2-report.md](docs/stage-2-report.md)
 - 段階3と4の結果: [docs/stage-3-4-report.md](docs/stage-3-4-report.md)
+- 段階5の結果: [docs/stage-5-report.md](docs/stage-5-report.md)

@@ -65,6 +65,11 @@ public final class TestModClient {
             if (entity.clip().isEmpty() || model.model().isPlaceholder()) {
                 return;
             }
+            if (entity.clip().startsWith("loop:")) {
+                model.animator().play(entity.clip().substring(5), 0, 0);
+                model.animator().apply(age(entity, partialTick), model.pose());
+                return;
+            }
             if (!entity.clip().equals("live")) {
                 AnimationClip clip = model.model().clips().get(entity.clip());
                 if (clip != null) {

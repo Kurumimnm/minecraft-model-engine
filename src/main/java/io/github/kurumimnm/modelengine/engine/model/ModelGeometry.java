@@ -2,10 +2,12 @@ package io.github.kurumimnm.modelengine.engine.model;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.joml.Matrix3f;
+import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Vector3f;
 
-/** Quads of a model in bone space, grouped by material. Built once per definition and shared. */
+/** Quads of a model in bone space, grouped by material, and its meshes. Built once per definition and shared. */
 public final class ModelGeometry {
     /** Per quad: bone, 4 corners of x y z u v, normal. */
     public static final class Batch {
@@ -35,8 +37,16 @@ public final class ModelGeometry {
     /** Per bone: min x y z, max x y z of its cuboids; null when the bone has none. */
     private final float[][] boneBounds;
     private int quadCount;
+    private final List<ModelDefinition.Mesh> meshes;
+    private final Matrix4f[] fromRest;
 
     public ModelGeometry(ModelDefinition model) {
+        meshes = model.meshes();
+        Pose rest = new Pose(model);
+        fromRest = new Matrix4f[model.bones().size()];
+        for (int i = 0; i < fromRest.length; i++) {
+            fromRest[i] = rest.matrix(i).invert(new Matrix4f());
+        }
         boneBounds = new float[model.bones().size()][];
         Vector3f v = new Vector3f();
         for (int m = 0; m < model.materials().size(); m++) {
@@ -76,6 +86,67 @@ public final class ModelGeometry {
                 quadCount += bones.size();
             }
         }
+        growMeshes();
+    }
+
+    private void growMeshes() {
+        // a vertex always lies between where its bones would carry it, so boxes per bone enclose every pose
+        Vector3f v = new Vector3f();
+        for (ModelDefinition.Mesh m : meshes) {
+            for (int k = 0; k < m.joints().length; k++) {
+                if (m.weights()[k] > 0) {
+                    int p = k / m.influences() * 3;
+                    fromRest[m.joints()[k]].transformPosition(v.set(m.positions()[p], m.positions()[p + 1], m.positions()[p + 2]));
+                    grow(m.joints()[k], v);
+                }
+            }
+        }
+    }
+
+    public List<ModelDefinition.Mesh> meshes() {
+        return meshes;
+    }
+
+    /** Per bone: from the rest pose in model space to the pose given by {@code bones}. */
+    public Matrix4f[] skin(Matrix4fc[] bones) {
+        Matrix4f[] out = new Matrix4f[bones.length];
+        for (int i = 0; i < out.length; i++) {
+            out[i] = bones[i].mul(fromRest[i], new Matrix4f());
+        }
+        return out;
+    }
+
+    /**
+     * Moves the vertices of a mesh: x y z and normal x y z for every vertex. Normals go with the blended matrix,
+     * which is exact for rigid motion and close enough where a part bends.
+     */
+    public static float[] deform(ModelDefinition.Mesh mesh, Matrix4fc[] skin) {
+        float[] out = new float[mesh.vertices() * 6];
+        Matrix4f m = new Matrix4f();
+        Matrix3f nm = new Matrix3f();
+        Vector3f v = new Vector3f();
+        int k = 0;
+        for (int i = 0; i < mesh.vertices(); i++) {
+            m.set(skin[mesh.joints()[k]]);
+            float sum = mesh.weights()[k++];
+            for (int j = 1; j < mesh.influences(); j++, k++) {
+                float w = mesh.weights()[k];
+                if (w > 0) {                        // running average, so no scaled copies are needed
+                    sum += w;
+                    m.lerp(skin[mesh.joints()[k]], w / sum);
+                }
+            }
+            m.transformPosition(v.set(mesh.positions()[i * 3], mesh.positions()[i * 3 + 1], mesh.positions()[i * 3 + 2]));
+            out[i * 6] = v.x;
+            out[i * 6 + 1] = v.y;
+            out[i * 6 + 2] = v.z;
+            m.normal(nm).transform(v.set(mesh.normals()[i * 3], mesh.normals()[i * 3 + 1], mesh.normals()[i * 3 + 2]));
+            v.normalize();
+            out[i * 6 + 3] = v.x;
+            out[i * 6 + 4] = v.y;
+            out[i * 6 + 5] = v.z;
+        }
+        return out;
     }
 
     private void grow(int bone, Vector3f v) {

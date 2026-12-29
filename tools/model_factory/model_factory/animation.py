@@ -343,7 +343,7 @@ def validate_clip(name, clip, bones):
 
 # ---------------------------------------------------------------- motion checks
 
-LIMITS = {"gap": 0.03125, "penetration": 0.15, "turn_speed": 1080.0}
+LIMITS = {"gap": 0.03125, "penetration": 0.15, "turn_speed": 1080.0, "stretch": 1.6}
 
 
 def _sat(c0, a0, h0, c1, a1, h1):
@@ -382,6 +382,22 @@ def check_motion(d, clip, fps=60, limits=LIMITS):
             jump, step = angle(q[0], q[-1]), float(np.linalg.norm(poses[0][b][0] - poses[-1][b][0]))
             if jump > 1 or step > 0.01:
                 issues.append({"kind": "loop_jump", "bone": b, "degrees": round(jump, 2), "blocks": round(step, 4)})
+
+    from .meshpart import skin
+    for m in d["meshes"]:                               # torn or squashed cloth shows as long edges
+        ix = np.array(m["indices"], int).reshape(-1, 3)
+        e = np.unique(np.sort(np.vstack([ix[:, [0, 1]], ix[:, [1, 2]], ix[:, [2, 0]]]), 1), axis=0)
+        p = np.array(m["positions"], float)
+        long = np.linalg.norm(p[e[:, 0]] - p[e[:, 1]], axis=1)
+        e, long = e[long > 1e-4], long[long > 1e-4]
+        worst = (0.0, 0.0)
+        for f, x in enumerate(mats[1:]):
+            q = skin(d, m, poses[f], x, mats[0])
+            r = float((np.linalg.norm(q[e[:, 0]] - q[e[:, 1]], axis=1) / long).max())
+            worst = max(worst, (r, float(times[f])))
+        if worst[0] > limits["stretch"]:
+            issues.append({"kind": "mesh_stretch", "part": m["part"], "factor": round(worst[0], 2),
+                           "time": round(worst[1], 3)})
 
     cubs = d["cuboids"]
     if not cubs:

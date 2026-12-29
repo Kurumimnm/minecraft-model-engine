@@ -112,10 +112,11 @@ class Atlas:
         return rgba, glow, rects
 
 
-def bake(mesh, items, cfg, seed):
+def bake(mesh, items, cfg, seed, extra=()):
     """items: list of dicts with box, bone, surface (Surface) and faces (indices into mesh for the surface).
 
-    Returns (rgba, glow, list of {face: rect|None}, list of alpha modes, list of glows, warnings).
+    extra: more (rgba, glow) images for the same atlas.
+    Returns (rgba, glow, list of {face: rect|None}, list of alpha modes, list of glows, warnings, rects of extra).
     """
     t = cfg["texture"]
     atlas = Atlas(int(t["padding"]), t["max_size"])
@@ -154,6 +155,7 @@ def bake(mesh, items, cfg, seed):
         slots.append(rec)
     if fights:
         warnings.append(f"{fights} overlapping coplanar face pairs may flicker; adjust those parts")
+    more = [atlas.add(*x) for x in extra]
     pal = None
     if atlas.items and (t["palette"] or t["palette_size"]):
         every = np.vstack([i[0].reshape(-1, 4) for i in atlas.items])
@@ -169,7 +171,7 @@ def bake(mesh, items, cfg, seed):
         glows.append(any((g > 0).any() for _, g in imgs))
     rgba, glow, rects = atlas.pack() if atlas.items else (np.zeros((16, 16, 4)), np.zeros((16, 16, 3)), [])
     uv = [{f: None if k is None else rects[k] for f, k in rec.items()} for rec in slots]
-    return rgba, glow, uv, alphas, glows, warnings
+    return rgba, glow, uv, alphas, glows, warnings, [rects[k] for k in more]
 
 
 __all__ = ["FACES", "face_quad", "face_texels", "bake", "Surface"]

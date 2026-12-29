@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import yaml
 
-from .errors import ConfigError, NotImplementedYet
+from .errors import ConfigError
 
 ID = re.compile(r"[a-z0-9_.-]+:[a-z0-9_./-]+")
 MODES = ("rigid_cuboid", "detailed_cuboid", "hybrid", "manual")
@@ -24,6 +24,9 @@ PART_DEFAULTS = {
     "symmetry": None,           # "x": fit one half and mirror it, only if the source really is symmetric
     "protect": False,           # never drop detail: thin bits count as solid from 15 % coverage
     "angle_snap": None,         # degrees; null keeps the exact fitted angle
+    "mesh": False,              # hybrid only: keep this part as a bending mesh. Never chosen automatically
+    "max_triangles": 1000,      # mesh parts
+    "smooth": False,            # mesh parts: rounded instead of flat shading
 }
 DEFAULTS = {
     "schemaVersion": 1,
@@ -40,7 +43,8 @@ DEFAULTS = {
                    "trim_start": True,          # drop the empty time before the first key
                    "position_tolerance": 0.001, "rotation_tolerance": 0.1},
     "sockets": ["socket_*", "socket.*"],      # source nodes that become attachment points
-    "motion": {"gap": 0.03125, "penetration": 0.15, "turn_speed": 1080.0},  # blocks, blocks, degrees per second
+    "motion": {"gap": 0.03125, "penetration": 0.15, "turn_speed": 1080.0,   # blocks, blocks, degrees per second
+               "stretch": 1.6},             # mesh parts: longest edge compared with the rest pose
     "quality": {"min_view_iou": 0.90, "min_part_iou": 0.75, "max_surface_error": 1.0, "refine_steps": 3,
                 "image_size": 512},
 }
@@ -74,6 +78,10 @@ def _check_part(p, where):
     _num(p["thickness"], where + "thickness", 1e-3, 16)
     _num(p["color_tolerance"], where + "color_tolerance", 0, 400, True)
     _num(p["angle_snap"], where + "angle_snap", 0.1, 90, True)
+    _num(p["max_triangles"], where + "max_triangles", 1, 65536)
+    for k in ("mesh", "smooth"):
+        if not isinstance(p[k], bool):
+            raise ConfigError(f"'{where}{k}' must be true or false")
     if p["strategy"] not in ("auto", "voxel", "oriented", "box"):
         raise ConfigError(f"'{where}strategy' must be auto, voxel, oriented or box")
     if p["symmetry"] not in (None, "x"):
@@ -92,8 +100,6 @@ def parse(data) -> dict:
         raise ConfigError(f"'id' must look like namespace:path in lower case, got {cfg['id']!r}")
     if cfg["mode"] not in MODES:
         raise ConfigError(f"'mode' must be one of {', '.join(MODES)}")
-    if cfg["mode"] == "hybrid":
-        raise NotImplementedYet("mode: hybrid keeps real meshes and belongs to stage 5; it is not implemented yet")
     i, t, q = cfg["input"], cfg["texture"], cfg["quality"]
     for k in ("up", "forward"):
         if i[k] not in ("+x", "-x", "+y", "-y", "+z", "-z"):
@@ -132,8 +138,11 @@ def parse(data) -> dict:
     _num(a["rotation_tolerance"], "animations.rotation_tolerance", 1e-4, 45)
     _num(m["gap"], "motion.gap", 0, 16)
     _num(m["penetration"], "motion.penetration", 0, 64)
+    _num(m["stretch"], "motion.stretch", 1, 100)
     _num(m["turn_speed"], "motion.turn_speed", 1, 1e6)
     _check_part(cfg["defaults"], "defaults.")
+    if cfg["defaults"]["mesh"]:
+        raise ConfigError("'defaults.mesh' is not allowed; name every part that may be a mesh")
     cfg["parts"], ids = [], set()
     if not isinstance(parts, list):
         raise ConfigError("'parts' must be a list")
@@ -151,6 +160,8 @@ def parse(data) -> dict:
             raise ConfigError(f"part '{pid}': match.box is [[x,y,z],[x,y,z]]")
         full = _merge(cfg["defaults"], p, f"parts.{pid}.")
         _check_part(full, f"parts.{pid}.")
+        if full["mesh"] and cfg["mode"] != "hybrid":
+            raise ConfigError(f"part '{pid}': mesh: true needs mode: hybrid")
         cfg["parts"].append({"id": pid, "match": match, "overrides": p, **full})
     return cfg
 
