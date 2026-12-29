@@ -20,6 +20,7 @@ from urllib.parse import unquote
 import numpy as np
 from PIL import Image
 
+from . import animation
 from .errors import ConfigError, InputError
 from .mathx import linear_to_srgb, quat_to_mat
 
@@ -60,6 +61,7 @@ class SourceMesh:
     bones: list[Bone]
     clips: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    rig: animation.Rig | None = None        # source hierarchy and clips; glTF and .blend only
 
     @property
     def tri(self):
@@ -391,8 +393,10 @@ def _load_gltf(path: Path) -> SourceMesh:
     clips = []
     for i, a in enumerate(g.list("animations")):
         clips.append(a.get("name") or f"clip_{i}")
+    rig = animation.read_gltf(g, nodes, parent, order, name, warnings)
+    rig.live = live
     return SourceMesh(np.vstack(V), np.vstack(F), np.vstack(U), np.vstack(C), np.concatenate(FM), np.concatenate(FN),
-                      np.concatenate(FB), names, mats, bones, clips, warnings)
+                      np.concatenate(FB), names, mats, bones, clips, warnings, rig)
 
 
 # ---------------------------------------------------------------- OBJ
@@ -578,4 +582,6 @@ def normalise(m: SourceMesh, cfg: dict) -> dict:
     m.vertices = m.vertices @ (r * s).T + t
     for b in m.bones:
         b.matrix = a @ b.matrix
+    if m.rig:
+        m.rig.matrix = a
     return {"matrix": a.tolist(), "scale": s, "size": size.tolist()}

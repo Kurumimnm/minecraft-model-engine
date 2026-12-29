@@ -1,4 +1,4 @@
-"""python -m model_factory inspect|convert|preview|validate|export
+"""python -m model_factory inspect|convert|preview|validate|motion|export
 
 Exit codes: 0 ok, 1 other error, 2 wrong usage, 3 bad input, 4 bad config, 5 output refused, 6 invalid asset,
 7 not implemented yet, 10 converted but below the quality thresholds.
@@ -13,7 +13,7 @@ from pathlib import Path
 
 import yaml
 
-from . import __version__, asset, bbmodel, convert
+from . import __version__, animation, asset, bbmodel, convert
 from . import config as conf
 from .errors import EXIT_NEEDS_REVIEW, FactoryError, OutputError
 from .render import VIEWS, Frame, render
@@ -64,11 +64,13 @@ def cmd_preview(a):
     root = Path(a.asset)
     d = asset.read(root)
     asset.validate(d, root)
-    s = asset.soup(d, root)
+    pose = animation.sample(d, asset.read_clip(d, root, a.clip), a.time) if a.clip else None
+    s = asset.soup(d, root, pose)
     out = Path(a.out) if a.out else root / "preview"
     frame = Frame.around(s.tri.reshape(-1, 3))
+    tail = f"_{a.clip}_{a.time:.3f}" if a.clip else ""
     for v in views:
-        p = out / f"{v}.png"
+        p = out / f"{v}{tail}.png"
         p.parent.mkdir(parents=True, exist_ok=True)
         rgb, _, _ = render(s, v, frame, a.size)
         asset.save_png(p, rgb)
@@ -85,12 +87,23 @@ def cmd_validate(a):
     return 0
 
 
+def cmd_motion(a):
+    root = Path(a.asset)
+    d = asset.read(root)
+    asset.validate(d, root)
+    found = {n: animation.check_motion(d, asset.read_clip(d, root, n), a.fps) for n in a.clip or d["animations"]}
+    print(json.dumps(found, indent=1))
+    return EXIT_NEEDS_REVIEW if any(found.values()) else 0
+
+
 def cmd_export(a):
     root = Path(a.asset)
     d = asset.read(root)
     asset.validate(d, root)
     out = Path(a.out) if a.out else root / "export" / (d["id"].split(":")[1].split("/")[-1] + ".bbmodel")
     _refuse(out, a.force)
+    if d["animations"]:
+        log.warning("animations are not part of the .bbmodel export: %s", ", ".join(d["animations"]))
     out.write_text(json.dumps(bbmodel.export(d, root), ensure_ascii=False, allow_nan=False), "utf-8", newline="\n")
     log.info("wrote %s", out)
     return 0
@@ -119,10 +132,17 @@ def main(argv=None):
     c.add_argument("--views", default=",".join(VIEWS))
     c.add_argument("--out")
     c.add_argument("--size", type=int, default=512)
+    c.add_argument("--clip", help="pose from this animation instead of the rest pose")
+    c.add_argument("--time", type=float, default=0.0, help="seconds into the clip")
     c.set_defaults(run=cmd_preview)
     c = s.add_parser("validate", help="check schema and references")
     c.add_argument("asset")
     c.set_defaults(run=cmd_validate)
+    c = s.add_parser("motion", help="check clips for parting joints, collisions, sudden turns and loop jumps")
+    c.add_argument("asset")
+    c.add_argument("--clip", action="append")
+    c.add_argument("--fps", type=int, default=60)
+    c.set_defaults(run=cmd_motion)
     c = s.add_parser("export", help="write another format")
     c.add_argument("asset")
     c.add_argument("--format", choices=["bbmodel"], required=True)

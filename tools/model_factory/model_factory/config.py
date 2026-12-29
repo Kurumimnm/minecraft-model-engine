@@ -35,6 +35,12 @@ DEFAULTS = {
     "parts": [],
     "texture": {"density": 16, "padding": 1, "max_size": 4096, "palette": None, "palette_size": None,
                 "bake_lighting": False, "cull_hidden_faces": True},
+    # clip names are source names; globs are allowed. A clip loops when its last pose equals the first, unless listed
+    "animations": {"include": ["*"], "loop": [], "once": [], "events": [],
+                   "trim_start": True,          # drop the empty time before the first key
+                   "position_tolerance": 0.001, "rotation_tolerance": 0.1},
+    "sockets": ["socket_*", "socket.*"],      # source nodes that become attachment points
+    "motion": {"gap": 0.03125, "penetration": 0.15, "turn_speed": 1080.0},  # blocks, blocks, degrees per second
     "quality": {"min_view_iou": 0.90, "min_part_iou": 0.75, "max_surface_error": 1.0, "refine_steps": 3,
                 "image_size": 512},
 }
@@ -110,6 +116,23 @@ def parse(data) -> dict:
     _num(q["max_surface_error"], "quality.max_surface_error", 0, 1000)
     _num(q["refine_steps"], "quality.refine_steps", 0, 10)
     _num(q["image_size"], "quality.image_size", 64, 4096)
+    a, m = cfg["animations"], cfg["motion"]
+    for v, n in ((cfg["sockets"], "sockets"), *((a[k], "animations." + k) for k in ("include", "loop", "once"))):
+        if not isinstance(v, list) or not all(isinstance(x, str) for x in v):
+            raise ConfigError(f"'{n}' must be a list of names")
+    if not isinstance(a["trim_start"], bool):
+        raise ConfigError("'animations.trim_start' must be true or false")
+    if not isinstance(a["events"], list) or not all(
+            isinstance(e, dict) and set(e) == {"clip", "time", "name"} and isinstance(e["clip"], str)
+            and isinstance(e["name"], str) and re.fullmatch(r"[a-z0-9_.:/-]+", e["name"]) for e in a["events"]):
+        raise ConfigError("'animations.events' must be a list of {clip, time, name}")
+    for n, e in enumerate(a["events"]):
+        _num(e["time"], f"animations.events[{n}].time", 0, 3600)
+    _num(a["position_tolerance"], "animations.position_tolerance", 1e-6, 1)
+    _num(a["rotation_tolerance"], "animations.rotation_tolerance", 1e-4, 45)
+    _num(m["gap"], "motion.gap", 0, 16)
+    _num(m["penetration"], "motion.penetration", 0, 64)
+    _num(m["turn_speed"], "motion.turn_speed", 1, 1e6)
     _check_part(cfg["defaults"], "defaults.")
     cfg["parts"], ids = [], set()
     if not isinstance(parts, list):

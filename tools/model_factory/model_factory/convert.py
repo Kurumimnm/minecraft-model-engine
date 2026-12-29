@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import copy
+import fnmatch
 import hashlib
 import logging
 import platform
+import re
 import shutil
 from pathlib import Path
 
@@ -12,7 +14,7 @@ import numpy as np
 import yaml
 from PIL import Image
 
-from . import __version__, asset, bbmodel, fit, source
+from . import __version__, animation, asset, bbmodel, fit, source
 from . import config as conf
 from . import geometry as geo
 from .bake import FACES, bake, face_quad
@@ -290,6 +292,55 @@ def _bones(mesh, used):
     return out, {i: (names[i], world[names[i]]) for i in need}
 
 
+def _sockets(mesh, cfg):
+    """[(id, bone index, model-space frame)] of source nodes that are attachment points."""
+    rig, out, seen = mesh.rig, [], set()
+    if not rig:
+        return out
+    index = {n: i for i, n in enumerate(rig.bone_nodes)}
+    a = rig.matrix
+    for n in sorted(rig.live):
+        if not any(fnmatch.fnmatchcase(rig.names[n], p) for p in cfg["sockets"]):
+            continue
+        b, moving = n, False
+        while b >= 0 and b not in index:
+            moving |= any(b in tracks for _, tracks in rig.clips)
+            b = rig.parent[b]
+        name = re.sub(r"^socket_", "", conf.slug(rig.names[n]))
+        if b < 0 or name in seen:
+            mesh.warnings.append(f"socket '{rig.names[n]}' " + ("has no bone" if b < 0 else "exists twice")
+                                 + " and was left out")
+            continue
+        if moving:
+            mesh.warnings.append(f"socket '{rig.names[n]}' moves by itself in a clip; only its bone's motion is kept")
+        seen.add(name)
+        # turned like the node, but an unturned node looks where the model looks
+        m = a @ rig.world(n) @ np.linalg.inv(a)
+        u, _, vt = np.linalg.svd(m[:3, :3])
+        f = np.eye(4)
+        f[:3, :3], f[:3, 3] = u @ vt, (a @ rig.world(n))[:3, 3]
+        out.append((name, index[b], f))
+    return out
+
+
+def _clips(mesh, bones, where, cfg):
+    if not mesh.rig:
+        return {}, {}
+    source = {name: i for i, (name, _) in where.items()}
+    canon = {b["id"]: (source.get(b["id"]), b["parent"]) for b in bones}
+    set_ = cfg["animations"]
+    clips, report = animation.convert_clips(mesh.rig, canon, asset.bone_matrices({"bones": bones}), set_, conf.slug,
+                                            mesh.warnings)
+    for e in set_["events"]:
+        hit = [k for k, r in report.items() if r["source"] == e["clip"]]
+        if not hit or e["time"] > clips[hit[0]]["duration"]:
+            raise ConfigError(f"event '{e['name']}': clip '{e['clip']}' does not exist or is shorter than {e['time']} s")
+        clips[hit[0]]["events"].append({"time": e["time"], "name": e["name"]})
+    for c in clips.values():
+        c["events"].sort(key=lambda e: e["time"])
+    return clips, report
+
+
 def depth(mesh, i):
     n = 0
     while mesh.bones[i].parent >= 0:
@@ -318,8 +369,6 @@ def convert(path, cfg, out, force=False):
             raise ConfigError("strategy 'oriented' needs mode: detailed_cuboid")
     proto = Prototype(path, cfg)
     m = proto.mesh
-    if m.clips:
-        m.warnings.append(f"{len(m.clips)} animation clips are not converted yet (stage 3): {', '.join(m.clips)}")
     parts, face_part = conf.assign_parts(m, proto.component, cfg)
     frame = Frame.around(proto.tri.reshape(-1, 3))
     notes: set[str] = set()
@@ -343,7 +392,14 @@ def convert(path, cfg, out, force=False):
         log.info("part %-20s %3d cuboids  min IoU %.3f  %s", part["id"], r["count"], r["metrics"]["min_iou"],
                  "ok" if r["ok"] else "NEEDS REVIEW")
     rgba, glow, uv, alphas, glows, warn = bake(m, items, cfg, cfg["seed"])
-    bones, where = _bones(m, sorted({i["bone"] for i in items}))
+    hooks = _sockets(m, cfg)
+    bones, where = _bones(m, sorted({i["bone"] for i in items} | {h[1] for h in hooks}))
+    sockets = []
+    for name, b, x in hooks:
+        r = np.linalg.inv(where[b][1]) @ x
+        sockets.append({"id": name, "bone": where[b][0], "translation": asset.num(r[:3, 3]),
+                        "rotation": asset.num(mat_to_quat(r[:3, :3]), 9)})
+    clips, moved = _clips(m, bones, where, cfg)
     mats, cubs, uvs = {}, [], {}
     for it, faces, a, g in zip(items, uv, alphas, glows):
         mid = a + ("_glow" if g else "")
@@ -357,11 +413,11 @@ def convert(path, cfg, out, force=False):
         uvs[it["id"]] = faces
     d = {"schemaVersion": 1, "id": cfg["id"], "unit": "block", "textureSize": [rgba.shape[1], rgba.shape[0]],
          "bones": bones, "cuboids": cubs, "meshes": [], "uvs": uvs, "materials": [mats[k] for k in sorted(mats)],
-         "sockets": [], "animations": {}}
+         "sockets": sockets, "animations": {k: f"animations/{k}.json" for k in clips}}
     files = {"textures/base.png": rgba}
     if any(glows):
         files["textures/emissive.png"] = np.dstack([glow, (glow > 0).any(2)])
-    return _write(out, d, files, path, cfg, proto, frame, report, [*m.warnings, *warn, *sorted(notes)], parts)
+    return _write(out, d, files, path, cfg, proto, frame, report, [*m.warnings, *warn, *sorted(notes)], parts, clips, moved)
 
 
 def _manual(path, cfg, out):
@@ -371,11 +427,14 @@ def _manual(path, cfg, out):
     return _write(out, d, files, path, cfg, None, None, [], warn, [])
 
 
-def _write(out, d, files, path, cfg, proto, frame, report, warnings, parts):
-    for sub in ("textures", "preview", "editable"):         # only what this tool generated earlier
+def _write(out, d, files, path, cfg, proto, frame, report, warnings, parts, clips=(), moved=None):
+    for sub in ("textures", "preview", "editable", "animations"):         # only what this tool generated earlier
         shutil.rmtree(out / sub, ignore_errors=True)
     for rel, img in files.items():
         asset.save_png(asset.safe_path(out, rel), img)
+    for k in clips:
+        (out / "animations").mkdir(exist_ok=True)
+        asset.dump(out / "animations" / f"{k}.json", clips[k])
     asset.dump(out / "model.json", d)
     warnings = [*dict.fromkeys(warnings), *asset.validate(d, out)]
     views, status, reasons = {}, "ok", []
@@ -386,6 +445,9 @@ def _write(out, d, files, path, cfg, proto, frame, report, warnings, parts):
         reasons = [f"part '{r['id']}' is below the part thresholds" for r in report if not r["ok"]]
         reasons += [f"view '{v}' IoU {x['iou']} < {cfg['quality']['min_view_iou']}" for v, x in views.items()
                     if x["iou"] < cfg["quality"]["min_view_iou"]]
+        for k, clip in dict(clips).items():
+            moved[k]["issues"] = animation.check_motion(d, clip, limits=cfg["motion"])
+            reasons += [f"clip '{k}': " + ", ".join(f"{a} {b}" for a, b in i.items()) for i in moved[k]["issues"]]
         status = "needs_review" if reasons else "ok"
         edit = copy.deepcopy(cfg)
         final = {r["id"]: r["settings"] for r in report}
@@ -402,7 +464,7 @@ def _write(out, d, files, path, cfg, proto, frame, report, warnings, parts):
            "counts": {"cuboids": len(d["cuboids"]), "bones": len(d["bones"]),
                       "faces": sum(r is not None for f in d["uvs"].values() for r in f.values()),
                       "texture": d["textureSize"]},
-           "views": views, "parts": report, "warnings": warnings,
+           "views": views, "animations": moved or {}, "parts": report, "warnings": warnings,
            "note": "ok means the numeric thresholds are met. Accepting the look is a human decision."}
     asset.dump(out / "manifest.json", man)
     log.debug("python %s numpy %s", platform.python_version(), np.__version__)

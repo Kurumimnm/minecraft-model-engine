@@ -168,6 +168,16 @@ class Glb:
         self.nodes.append(n)
         return len(self.nodes) - 1
 
+    def animate(self, name, *channels):
+        """channels: (node, path, mode, times, values); cubic values are (n, 3, c)."""
+        a = {"name": name, "samplers": [], "channels": []}
+        for node, path, mode, times, values in channels:
+            v = np.asarray(values, float)
+            a["samplers"].append({"input": self.accessor(np.asarray(times), "SCALAR"), "interpolation": mode,
+                                  "output": self.accessor(v.reshape(-1, v.shape[-1]), f"VEC{v.shape[-1]}")})
+            a["channels"].append({"sampler": len(a["samplers"]) - 1, "target": {"node": node, "path": path}})
+        self.anims.append(a)
+
     def json(self):
         kids = {c for n in self.nodes for c in n.get("children", [])}
         d = {"asset": {"version": "2.0"}, "scene": 0,
@@ -243,4 +253,69 @@ def gallery(path):
     v, f, uv = sheet(0.9, 1.8, 0.9)
     g.add("banner", v @ eul([0, 180, 180]).T + [0, 2.3, 1.0], f, cloth, uv)
     put("spike", lathe([(0, 0), (0.22, 0), (0, 0.9)], 12, (-1.2, 0.5, -0.9)), stone)
+    return g.save(path)
+
+
+def turn(axis, degrees):
+    """Quaternion x y z w."""
+    h = np.radians(degrees) / 2
+    return [*(np.array(axis, float) * np.sin(h)), np.cos(h)]
+
+
+def walker(path):
+    """An abstract machine on four two-piece struts with a chained tail and a lamp; clips idle, move and turn.
+
+    Every joint overlaps its parent, so bending must not open a gap. Faces -Z.
+    """
+    g = Glb()
+    iron = g.material("iron", texture=checker((96, 104, 122), (78, 84, 102), 16, 8))
+    gold = g.material("gold", texture=checker((196, 142, 52), (170, 116, 38), 16, 4))
+    lamp = g.material("lamp", (0.05, 0.5, 0.6, 1), emissive=(0.1, 0.8, 1.0))
+
+    def part(name, size, at, mat, pos, kids=()):
+        v, f, uv = planar_uv(*box(size, at), 1.0)
+        return g.add(name, v, f, mat, uv, translation=list(pos), children=list(kids))
+
+    legs = {}
+    for side, x in (("l", 0.62), ("r", -0.62)):
+        for end, z in (("front", -0.8), ("back", 0.8)):
+            low = part(f"shin_{end}_{side}", (0.24, 0.9, 0.24), (0, -0.35, 0), gold, (0, -0.7, 0))
+            legs[end, side] = part(f"thigh_{end}_{side}", (0.34, 0.95, 0.34), (0, -0.3, 0), iron, (x, -0.1, z), [low]), low
+    chain = []
+    for i in range(4, 0, -1):
+        w = 0.36 - 0.05 * i
+        chain.append(part(f"tail_{i}", (w, w, 0.7), (0, 0, 0.3), gold if i % 2 else iron,
+                          (0, 0.15, 1.1) if i == 1 else (0, 0, 0.55), chain[-1:]))
+    g.nodes.append({"name": "socket_lamp", "translation": [0, 0.35, 0]})
+    bulb = part("bulb", (0.42, 0.42, 0.42), (0, 0.1, 0), lamp, (0, 0.75, 0), [len(g.nodes) - 1])
+    mast = part("mast", (0.2, 0.9, 0.2), (0, 0.35, 0), gold, (0, 0.4, -0.7), [bulb])
+    body = part("body", (1.0, 0.8, 2.2), (0, 0, 0), iron, (0, 1.6, 0),
+                [n for p in legs.values() for n in p[:1]] + chain[-1:] + [mast])
+
+    t = np.linspace(0, 1, 13)
+
+    def stride(phase, swing, lift):
+        a = 2 * np.pi * (t + phase)
+        return ([turn((1, 0, 0), swing * np.sin(x)) for x in a],
+                [turn((1, 0, 0), -lift * max(np.cos(x), 0) - 4) for x in a])
+
+    def steps(swing, lift):
+        out = []
+        for (end, side), (up, low) in legs.items():
+            u, l = stride(0.0 if (end == "front") == (side == "l") else 0.5, swing, lift)
+            out += [(up, "rotation", "LINEAR", t, u), (low, "rotation", "LINEAR", t, l)]
+        return out
+
+    hub = np.array([0, 1.6, 0])
+    k = np.array([0, 0.75, 1.5, 2.25, 3.0])
+    y = np.array([0, 0.03, 0, -0.03, 0])
+    slope = np.array([0.06, 0, -0.06, 0, 0.06])
+    g.animate("idle", (body, "translation", "CUBICSPLINE", k,
+                       [[[0, m, 0], hub + [0, v, 0], [0, m, 0]] for v, m in zip(y, slope)]),
+              (mast, "rotation", "LINEAR", [0, 1.5, 3], [turn((0, 0, 1), a) for a in (-4, 4, -4)]))
+    g.animate("move", *steps(24, 40),
+              (body, "translation", "LINEAR", t, [hub + [0, 0.05 * np.cos(4 * np.pi * x), 0] for x in t]),
+              (mast, "rotation", "LINEAR", t, [turn((1, 0, 0), 6 + 3 * np.sin(4 * np.pi * x)) for x in t]))
+    g.animate("turn", *steps(8, 45),
+              (body, "rotation", "LINEAR", t, [turn((0, 0, 1), 3 * np.sin(2 * np.pi * x)) for x in t]))
     return g.save(path)

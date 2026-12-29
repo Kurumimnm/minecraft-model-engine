@@ -9,6 +9,7 @@ import numpy as np
 from jsonschema import Draft202012Validator
 from PIL import Image
 
+from .animation import validate_clip
 from .bake import FACES, face_quad
 from .errors import OutputError, ValidationError
 from .geometry import Box
@@ -18,12 +19,12 @@ from .render import Soup
 SCHEMA_VERSION = 1
 
 
-def schema():
+def schema(name="model"):
     here = Path(__file__).resolve()
-    for p in (here.parent / "model.schema.json", *(q / "schemas/model_engine/v1/model.schema.json" for q in here.parents)):
+    for p in (here.parent / f"{name}.schema.json", *(q / f"schemas/model_engine/v1/{name}.schema.json" for q in here.parents)):
         if p.is_file():
             return json.loads(p.read_text("utf-8"))
-    raise ValidationError("model.schema.json was not found next to the tool or in schemas/model_engine/v1")
+    raise ValidationError(f"{name}.schema.json was not found next to the tool or in schemas/model_engine/v1")
 
 
 def num(v, digits=6):
@@ -152,6 +153,14 @@ def validate(d, root: Path | None = None) -> list[str]:
             with Image.open(p) as im:
                 if list(im.size) != [w, h]:
                     errs.append(f"{who}: {rel} is {im.size}, expected {w}x{h}")
+    if root is not None and not errs:
+        for name in d["animations"]:
+            try:
+                clip = read_clip(d, root, name)
+            except ValidationError as e:
+                errs.append(str(e))
+                continue
+            errs += validate_clip(name, clip, bones)
     if errs:
         raise ValidationError("; ".join(errs[:20]) + (f" ... {len(errs)} problems" if len(errs) > 20 else ""))
     return warn
@@ -167,15 +176,35 @@ def read(root) -> dict:
         raise ValidationError(f"{p} is not valid JSON: {e}") from e
 
 
-def bone_matrices(d):
+def read_clip(d, root, name) -> dict:
+    """One clip, checked against its schema."""
+    if name not in d["animations"]:
+        raise ValidationError(f"no clip '{name}' (there are: {', '.join(d['animations']) or 'none'})")
+    p = safe_path(Path(root), d["animations"][name])
+    try:
+        c = json.loads(p.read_text("utf-8"))
+    except OSError as e:
+        raise ValidationError(f"cannot read {p}: {e.strerror}") from e
+    except ValueError as e:
+        raise ValidationError(f"{p} is not valid JSON: {e}") from e
+    errs = [f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:200]}"
+            for e in Draft202012Validator(schema("animation")).iter_errors(c)]
+    if errs:
+        raise ValidationError(f"clip '{name}': " + "; ".join(errs[:10]))
+    return c
+
+
+def bone_matrices(d, pose=None):
+    """Model-space matrices at rest, or for {bone: (translation, rotation, scale)}."""
     by, out = {b["id"]: b for b in d["bones"]}, {}
 
     def solve(i):
         if i not in out:
             b = by[i]
+            t, r, s = pose[i] if pose else (b["translation"], b["rotation"], b["scale"])
             m = np.eye(4)
-            m[:3, :3] = quat_to_mat(b["rotation"]) * np.array(b["scale"], float)
-            m[:3, 3] = b["translation"]
+            m[:3, :3] = quat_to_mat(r) * np.array(s, float)
+            m[:3, 3] = t
             out[i] = m if b["parent"] is None else solve(b["parent"]) @ m
         return out[i]
 
@@ -184,14 +213,14 @@ def bone_matrices(d):
     return out
 
 
-def boxes(d):
-    """Cuboids in model space at rest."""
-    m = bone_matrices(d)
+def boxes(d, pose=None):
+    """Cuboids in model space."""
+    m = bone_matrices(d, pose)
     return [Box(m[c["bone"]][:3, :3] @ c["center"] + m[c["bone"]][:3, 3], np.array(c["size"], float),
                 m[c["bone"]][:3, :3] @ quat_to_mat(c["rotation"])) for c in d["cuboids"]]
 
 
-def soup(d, root) -> Soup:
+def soup(d, root, pose=None) -> Soup:
     """Textured triangles of the asset, for previews and measurements."""
     base = {m["id"]: m for m in d["materials"]}
     imgs = {}
@@ -203,7 +232,7 @@ def soup(d, root) -> Soup:
 
     tri, uv, mat, lab = [], [], [], []
     names = list(base)
-    for n, (c, b) in enumerate(zip(d["cuboids"], boxes(d))):
+    for n, (c, b) in enumerate(zip(d["cuboids"], boxes(d, pose))):
         for f in FACES:
             r = d["uvs"][c["uvRef"]].get(f)
             if r is None:
