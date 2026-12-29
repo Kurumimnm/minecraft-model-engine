@@ -1,0 +1,76 @@
+{
+ "schemaVersion": 1,
+ "id": "example:slash",
+ "layers": [
+  {
+   "type": "trail",
+   "duration": 4,
+   "from": [
+    0,
+    -0.6,
+    -1.6
+   ],
+   "to": [
+    0,
+    -0.4,
+    -3
+   ],
+   "life": 0.35,
+   "width": [
+    [
+     0,
+     1
+    ],
+    [
+     1,
+     0.15
+    ]
+   ],
+   "color": [
+    [
+     0,
+     "#ffffffe0"
+    ],
+    [
+     0.25,
+     "#7df3ffb0"
+    ],
+    [
+     1,
+     "#2a7bff00"
+    ]
+   ]
+  },
+  {
+   "type": "emitter",
+   "duration": 4,
+   "rate": 40,
+   "life": [
+    0.2,
+    0.5
+   ],
+   "offset": [
+    0,
+    -0.4,
+    -2.9
+   ],
+   "speed": [
+    0.3,
+    1
+   ],
+   "spread": 180,
+   "size": [
+    [
+     0,
+     0.12
+    ],
+    [
+     1,
+     0
+    ]
+   ],
+   "color": "#7df3ff",
+   "spin": 300
+  }
+ ]
+}

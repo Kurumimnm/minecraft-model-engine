@@ -18,7 +18,7 @@ import net.minecraft.world.phys.Vec3;
  * Carrier for a model: {@code /summon model_engine_test:display ~ ~ ~ {model:"example:walker",size:1f}}.
  * {@code clip} with {@code time} shows one frozen moment, {@code clip:"loop:sway"} plays a clip,
  * {@code clip:"live"} animates by how the entity moves,
- * {@code patrol:1b} makes the server walk it around a square, and {@code attach} hangs a model on the socket "lamp".
+ * {@code patrol:1b} makes the server walk it around a square, {@code spin:14f} turn it by that much a tick, and {@code attach} hangs a model on the socket "lamp".
  */
 public final class TestDisplay extends Entity {
     private static final EntityDataAccessor<String> MODEL =
@@ -35,6 +35,7 @@ public final class TestDisplay extends Entity {
     private static final EntityDataAccessor<String> ATTACH =
             SynchedEntityData.defineId(TestDisplay.class, EntityDataSerializers.STRING);
 
+    private float spin;
     private boolean patrol;
     private int patrolTicks;
 
@@ -74,6 +75,9 @@ public final class TestDisplay extends Entity {
 
     @Override
     public void tick() {
+        if (!level().isClientSide() && spin != 0) {
+            setYRot(getYRot() + spin);
+        }
         if (level().isClientSide() || !patrol) {
             return;
         }
@@ -101,6 +105,7 @@ public final class TestDisplay extends Entity {
         entityData.set(CLIP, input.getStringOr("clip", ""));
         entityData.set(TIME, input.getFloatOr("time", 0));
         entityData.set(ATTACH, input.getStringOr("attach", ""));
+        spin = input.getFloatOr("spin", 0);
         patrol = input.getBooleanOr("patrol", false);
     }
 
@@ -112,6 +117,7 @@ public final class TestDisplay extends Entity {
         output.putString("clip", clip());
         output.putFloat("time", time());
         output.putString("attach", attachedModel());
+        output.putFloat("spin", spin);
         output.putBoolean("patrol", patrol);
     }
 

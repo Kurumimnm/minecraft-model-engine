@@ -4,7 +4,7 @@
 /tick unfreeze
 /fill -8 -60 -8 8 -58 8 air
 /forceload add -32 -32 32 32
-expect timelines 3
+expect timelines 4
 camera 0.5 -55.8 -10 0 20
 /summon model_engine_test:display 3.3 -60 -3 {model:"example:walker",clip:"live",patrol:1b}
 seconds 1.5

@@ -1,0 +1,13 @@
+{
+ "schemaVersion": 1,
+ "id": "example:slash",
+ "durationTicks": 80,
+ "events": [
+  {
+   "tick": 0,
+   "type": "vfx",
+   "effect": "example:slash",
+   "socket": "lamp"
+  }
+ ]
+}

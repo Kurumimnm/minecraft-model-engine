@@ -88,6 +88,11 @@ EFFECTS = {
     "trail": [
         {"type": "trail", "duration": 4, "from": [0, -0.35, 0], "to": [0, 0.35, 0], "life": 0.6,
          "width": [[0, 1], [1, 0.2]], "color": [[0, "#ffffffd0"], [0.3, CYAN + "a0"], [1, DEEP + "00"]]}],
+    "slash": [
+        {"type": "trail", "duration": 4, "from": [0, -0.6, -1.6], "to": [0, -0.4, -3], "life": 0.35,
+         "width": [[0, 1], [1, 0.15]], "color": [[0, "#ffffffe0"], [0.25, CYAN + "b0"], [1, DEEP + "00"]]},
+        {"type": "emitter", "duration": 4, "rate": 40, "life": [0.2, 0.5], "offset": [0, -0.4, -2.9], "speed": [0.3, 1],
+         "spread": 180, "size": [[0, 0.12], [1, 0]], "color": CYAN, "spin": 300}],
 }
 
 TIMELINE = {"durationTicks": 120, "events": [
@@ -115,9 +120,10 @@ lance = [{"tick": 0, "type": "vfx", "effect": "example:lance", "socket": "lamp"}
          {"tick": 5, "type": "vfx", "effect": "example:circle", "place": "target", "durationTicks": 80}]
 write(RES / "data/example/model_engine/aimed.timeline.json",
       {"schemaVersion": 1, "id": "example:aimed", "durationTicks": 60, "events": lance})
-write(RES / "data/example/model_engine/trail.timeline.json",
-      {"schemaVersion": 1, "id": "example:trail", "durationTicks": 80,
-       "events": [{"tick": 0, "type": "vfx", "effect": "example:trail", "socket": "lamp"}]})
+for name in ("trail", "slash"):
+    write(RES / f"data/example/model_engine/{name}.timeline.json",
+          {"schemaVersion": 1, "id": f"example:{name}", "durationTicks": 80,
+           "events": [{"tick": 0, "type": "vfx", "effect": f"example:{name}", "socket": "lamp"}]})
 (RES / "assets/example/textures/vfx").mkdir(parents=True, exist_ok=True)
 save_png(RES / "assets/example/textures/vfx/circle.png", circle())
 save_png(RES / "assets/example/textures/vfx/spark.png", spark())
