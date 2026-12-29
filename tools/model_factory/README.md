@@ -28,6 +28,7 @@ python -m model_factory export build/asset --format bbmodel
 |---|---|
 | `model.json` | 正式なモデルデータ（[スキーマ](../../schemas/model_engine/v1/model.schema.json)） |
 | `textures/base.png`, `emissive.png` | テクスチャアトラス、発光部分 |
+| `animations/<名前>.json` | アニメーション（[スキーマ](../../schemas/model_engine/v1/animation.schema.json)） |
 | `editable/config.yaml` | 自動調整後の設定。複製して編集し、再変換に使えます |
 | `preview/` | 方向ごとの原型、結果、比較画像 |
 | `manifest.json` | 入力のハッシュ、設定、計測値、試した調整の履歴、警告 |
@@ -58,12 +59,24 @@ parts:                       # 上から順に当てはめる。残りはノー�
     resolution: 0.0625
 texture: {density: 16, padding: 1, max_size: 4096, palette: null, palette_size: null,
           bake_lighting: false, cull_hidden_faces: true}
+animations:                  # 名前は元データのクリップ名。* が使えます
+  include: ["*"]
+  loop: []                   # 最初と最後の姿勢が同じクリップは自動でループになります
+  once: []
+  events: []                 # 例: {clip: move, time: 0.25, name: step}
+  trim_start: true           # 最初のキーより前の空き時間を除く
+  position_tolerance: 0.001
+  rotation_tolerance: 0.1
+sockets: ["socket_*", "socket.*"]
+motion: {gap: 0.03125, penetration: 0.15, turn_speed: 1080}   # 動作検査の許容値
 quality: {min_view_iou: 0.90, min_part_iou: 0.75, max_surface_error: 1.0, refine_steps: 3, image_size: 512}
 ```
 
 - `rigid_cuboid` は全部位で同じ解像度を使います。`detailed_cuboid` は部位別の解像度と `oriented` を使えます。
 - 直方体は、部位と骨の境界を越えて結合しません。
 - `manual` は既存の `.bbmodel` を形を変えずに読み込み、検証と変換だけを行います。
+
+- 動作検査だけを行う場合は `python -m model_factory motion <アセット>`、姿勢を画像で見る場合は `preview <アセット> --clip move --time 0.35` を使います。
 
 ## 終了コード
 

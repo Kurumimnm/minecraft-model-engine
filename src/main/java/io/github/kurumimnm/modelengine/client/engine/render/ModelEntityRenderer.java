@@ -2,7 +2,7 @@ package io.github.kurumimnm.modelengine.client.engine.render;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
-import io.github.kurumimnm.modelengine.engine.model.Pose;
+import io.github.kurumimnm.modelengine.engine.model.ModelDefinition;
 import java.util.Map;
 import java.util.WeakHashMap;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -17,6 +17,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -44,10 +46,43 @@ public abstract class ModelEntityRenderer<T extends Entity> extends EntityRender
     }
 
     /**
-     * Sets the local bone transforms for this moment. Called on the rest pose, possibly more than once per frame,
-     * so it must depend on the time only and not count calls.
+     * Sets the local bone transforms of {@code model.pose()} for this moment, normally with {@code model.animator()}.
+     * Called on the rest pose, possibly more than once per frame, so it must go by the time and not count calls.
      */
-    protected void animate(T entity, Pose pose, float partialTick) {
+    protected void animate(T entity, ModelInstance model, float partialTick) {
+    }
+
+    /** How far the drawn parts may reach beyond the model itself, in blocks; for attached models. */
+    protected float margin(T entity) {
+        return 0;
+    }
+
+    /** Seconds this entity has existed on this side. */
+    protected static double age(Entity entity, float partialTick) {
+        return (entity.tickCount + partialTick) / 20.0;
+    }
+
+    /** How the model is turned in the world. Entities look along +Z at yaw 0, models along -Z. */
+    protected static Quaternionf facing(Entity entity, float partialTick) {
+        return Axis.YP.rotationDegrees(180 - entity.getViewYRot(partialTick));
+    }
+
+    /** World position of a socket as it is drawn, or null without that socket. */
+    public @Nullable Vec3 socket(T entity, String name, float partialTick) {
+        ModelInstance i = posed(entity, partialTick);
+        ModelDefinition.Socket s = i.model().definition().socket(name);
+        if (s == null) {
+            return null;
+        }
+        Vector3f p = root(entity, partialTick, new Matrix4f()).mul(i.pose().socket(s, new Matrix4f()))
+                .transformPosition(new Vector3f());
+        return position(entity, partialTick).add(p.x, p.y, p.z);
+    }
+
+    /** The drawn position: old and new position blended, as in extractRenderState. */
+    private static Vec3 position(Entity entity, float partialTick) {
+        return new Vec3(Mth.lerp(partialTick, entity.xOld, entity.getX()),
+                Mth.lerp(partialTick, entity.yOld, entity.getY()), Mth.lerp(partialTick, entity.zOld, entity.getZ()));
     }
 
     /** Last changes before drawing, such as tint or overlay. */
@@ -63,14 +98,14 @@ public abstract class ModelEntityRenderer<T extends Entity> extends EntityRender
     private ModelInstance posed(T entity, float partialTick) {
         ModelInstance i = instance(entity);
         i.pose().reset();
-        animate(entity, i.pose(), partialTick);
+        animate(entity, i, partialTick);
         i.pose().update();
         return i;
     }
 
-    /** Model to entity space. Entities look along +Z at yaw 0, models along -Z. */
+    /** Model to entity space. */
     private Matrix4f root(T entity, float partialTick, Matrix4f out) {
-        return out.rotation(Axis.YP.rotationDegrees(180 - entity.getViewYRot(partialTick))).scale(scale(entity));
+        return out.rotation(facing(entity, partialTick)).scale(scale(entity));
     }
 
     @Override
@@ -85,9 +120,7 @@ public abstract class ModelEntityRenderer<T extends Entity> extends EntityRender
     protected AABB getBoundingBoxForCulling(T entity, float partialTick) {
         ModelInstance i = posed(entity, partialTick);
         float[] b = i.model().geometry().bounds(i.pose().snapshot(), root(entity, partialTick, new Matrix4f()));
-        // the drawn position: old and new position blended, as in extractRenderState
-        return new AABB(b[0], b[1], b[2], b[3], b[4], b[5]).move(Mth.lerp(partialTick, entity.xOld, entity.getX()),
-                Mth.lerp(partialTick, entity.yOld, entity.getY()), Mth.lerp(partialTick, entity.zOld, entity.getZ()));
+        return new AABB(b[0], b[1], b[2], b[3], b[4], b[5]).inflate(margin(entity)).move(position(entity, partialTick));
     }
 
     @Override

@@ -3,6 +3,8 @@ package io.github.kurumimnm.modelengine.client.engine.render;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import io.github.kurumimnm.modelengine.ModelEngine;
+import io.github.kurumimnm.modelengine.engine.animation.AnimationClip;
+import io.github.kurumimnm.modelengine.engine.animation.AnimationParser;
 import io.github.kurumimnm.modelengine.engine.model.ModelDefinition;
 import io.github.kurumimnm.modelengine.engine.model.ModelFormatException;
 import io.github.kurumimnm.modelengine.engine.model.ModelParser;
@@ -19,6 +21,7 @@ import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
+import org.jspecify.annotations.Nullable;
 
 /**
  * All models from {@code assets/<namespace>/model_engine/<path>/model.json}, known as {@code namespace:path}.
@@ -26,7 +29,11 @@ import net.minecraft.util.profiling.ProfilerFiller;
  * sees either the old models or the new ones. A broken file never stops the game: it is logged and shown as a
  * magenta cube.
  */
-public final class ModelRegistry extends SimplePreparableReloadListener<Map<Identifier, ModelDefinition>> {
+public final class ModelRegistry extends SimplePreparableReloadListener<Map<Identifier, ModelRegistry.Parsed>> {
+    /** {@code definition} is null for a broken model. */
+    protected record Parsed(@Nullable ModelDefinition definition, Map<String, AnimationClip> clips) {
+    }
+
     public static final String FOLDER = "model_engine";
     public static final ModelRegistry INSTANCE = new ModelRegistry();
     private static final String FILE = "/model.json";
@@ -43,7 +50,7 @@ public final class ModelRegistry extends SimplePreparableReloadListener<Map<Iden
         LoadedModel m = models.get(id);
         return m != null ? m : missing.computeIfAbsent(id, i -> {
             ModelEngine.LOGGER.warn("Model {} does not exist; showing the placeholder", i);
-            return new LoadedModel(i, ModelDefinition.placeholder(i.toString()), true);
+            return new LoadedModel(i, ModelDefinition.placeholder(i.toString()), Map.of(), true);
         });
     }
 
@@ -57,36 +64,53 @@ public final class ModelRegistry extends SimplePreparableReloadListener<Map<Iden
     }
 
     @Override
-    protected Map<Identifier, ModelDefinition> prepare(ResourceManager manager, ProfilerFiller profiler) {
-        Map<Identifier, ModelDefinition> out = new TreeMap<>();
+    protected Map<Identifier, Parsed> prepare(ResourceManager manager, ProfilerFiller profiler) {
+        Map<Identifier, Parsed> out = new TreeMap<>();
         manager.listResources(FOLDER, i -> i.getPath().endsWith(FILE)).forEach((file, resource) -> {
             String p = file.getPath();
             Identifier id = file.withPath(p.substring(FOLDER.length() + 1, p.length() - FILE.length()));
-            out.put(id, read(id, resource));
+            out.put(id, read(id, resource, manager));
         });
         return out;
     }
 
-    /** The model, or null as a marker for a broken one. */
-    private static ModelDefinition read(Identifier id, Resource resource) {
+    private static Parsed read(Identifier id, Resource resource, ResourceManager manager) {
+        ModelDefinition d;
         try (Reader r = resource.openAsReader()) {
-            ModelDefinition d = ModelParser.parse(JsonParser.parseReader(r));
-            if (!d.id().equals(id.toString())) {
-                ModelEngine.LOGGER.warn("Model {} calls itself {}; the folder decides", id, d.id());
-            }
-            return d;
+            d = ModelParser.parse(JsonParser.parseReader(r));
         } catch (IOException | JsonParseException | ModelFormatException e) {
             ModelEngine.LOGGER.error("Model {} from pack '{}' cannot be used: {}", id, resource.sourcePackId(), e.getMessage());
-            return null;
+            return new Parsed(null, Map.of());
         }
+        if (!d.id().equals(id.toString())) {
+            ModelEngine.LOGGER.warn("Model {} calls itself {}; the folder decides", id, d.id());
+        }
+        // a broken clip costs that clip, not the model
+        Map<String, AnimationClip> clips = new TreeMap<>();
+        d.animationPaths().forEach((name, path) -> {
+            Identifier file = id.withPath(FOLDER + "/" + id.getPath() + "/" + path);
+            Resource source = manager.getResource(file).orElse(null);
+            if (source == null) {
+                ModelEngine.LOGGER.error("Model {} needs the missing animation {}", id, file);
+                return;
+            }
+            try (Reader r = source.openAsReader()) {
+                clips.put(name, AnimationParser.parse(name, JsonParser.parseReader(r), d));
+            } catch (IOException | JsonParseException | ModelFormatException e) {
+                ModelEngine.LOGGER.error("Animation {} from pack '{}' cannot be used: {}", file, source.sourcePackId(), e.getMessage());
+            }
+        });
+        return new Parsed(d, clips);
     }
 
     @Override
-    protected void apply(Map<Identifier, ModelDefinition> parsed, ResourceManager manager, ProfilerFiller profiler) {
+    protected void apply(Map<Identifier, Parsed> parsed, ResourceManager manager, ProfilerFiller profiler) {
         Map<Identifier, LoadedModel> next = new TreeMap<>();
         Set<Identifier> used = new HashSet<>();
-        parsed.forEach((id, def) -> {
-            LoadedModel m = new LoadedModel(id, def != null ? def : ModelDefinition.placeholder(id.toString()), def == null);
+        parsed.forEach((id, p) -> {
+            boolean broken = p.definition() == null;
+            LoadedModel m = new LoadedModel(id, broken ? ModelDefinition.placeholder(id.toString()) : p.definition(),
+                    p.clips(), broken);
             for (Identifier t : m.textures()) {
                 if (manager.getResource(t).isEmpty()) {
                     ModelEngine.LOGGER.error("Model {} needs the missing texture {}", id, t);

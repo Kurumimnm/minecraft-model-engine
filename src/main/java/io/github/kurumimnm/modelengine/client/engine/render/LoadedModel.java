@@ -1,9 +1,11 @@
 package io.github.kurumimnm.modelengine.client.engine.render;
 
+import io.github.kurumimnm.modelengine.engine.animation.AnimationClip;
 import io.github.kurumimnm.modelengine.engine.model.ModelDefinition;
 import io.github.kurumimnm.modelengine.engine.model.ModelGeometry;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
@@ -25,8 +27,10 @@ public final class LoadedModel {
     private final List<Layer> layers = new ArrayList<>();
     private final List<Identifier> textures = new ArrayList<>();
     private final boolean placeholder;
+    private final Map<String, AnimationClip> clips;
 
-    LoadedModel(Identifier id, ModelDefinition definition, boolean placeholder) {
+    LoadedModel(Identifier id, ModelDefinition definition, Map<String, AnimationClip> clips, boolean placeholder) {
+        this.clips = Map.copyOf(clips);
         this.id = id;
         this.definition = definition;
         this.placeholder = placeholder;
@@ -60,6 +64,10 @@ public final class LoadedModel {
 
     public ModelGeometry geometry() {
         return geometry;
+    }
+
+    public Map<String, AnimationClip> clips() {
+        return clips;
     }
 
     /** True for the magenta cube that stands in for a missing or broken model. */

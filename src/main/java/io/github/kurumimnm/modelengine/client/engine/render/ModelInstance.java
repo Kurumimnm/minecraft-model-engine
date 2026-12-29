@@ -1,6 +1,8 @@
 package io.github.kurumimnm.modelengine.client.engine.render;
 
+import io.github.kurumimnm.modelengine.engine.animation.Animator;
 import io.github.kurumimnm.modelengine.engine.model.Pose;
+import java.util.function.Function;
 import net.minecraft.resources.Identifier;
 
 /** One visible object: its own pose on top of a shared model. Survives resource reloads. Render thread only. */
@@ -8,6 +10,8 @@ public final class ModelInstance {
     private Identifier id;
     private LoadedModel model;
     private Pose pose;
+    private Animator animator;
+    private Object controller;
     private int generation = -1;
 
     public ModelInstance(Identifier id) {
@@ -21,13 +25,15 @@ public final class ModelInstance {
         }
     }
 
-    /** The current model; after a reload the pose starts again from rest. */
+    /** The current model. After a reload the pose starts again from rest and nothing is playing. */
     public LoadedModel model() {
         ModelRegistry registry = ModelRegistry.INSTANCE;
         if (generation != registry.generation()) {
             generation = registry.generation();
             model = registry.get(id);
             pose = new Pose(model.definition());
+            animator = new Animator(model.definition(), model.clips());
+            controller = null;
         }
         return model;
     }
@@ -35,6 +41,24 @@ public final class ModelInstance {
     public Pose pose() {
         model();
         return pose;
+    }
+
+    public Animator animator() {
+        model();
+        return animator;
+    }
+
+    /**
+     * Whatever drives this object, made on first use and again after a reload, because bone numbers may change.
+     * Always pass the same kind of factory.
+     */
+    @SuppressWarnings("unchecked")
+    public <C> C controller(Function<ModelInstance, C> factory) {
+        model();
+        if (controller == null) {
+            controller = factory.apply(this);
+        }
+        return (C) controller;
     }
 
     public ModelRenderState extract() {

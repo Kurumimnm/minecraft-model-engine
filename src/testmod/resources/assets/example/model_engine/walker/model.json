@@ -1,0 +1,421 @@
+{
+ "schemaVersion": 1,
+ "id": "example:walker",
+ "unit": "block",
+ "textureSize": [128, 128],
+ "bones": [
+  {
+   "id": "body",
+   "parent": null,
+   "translation": [0.0, 1.6, 0.0],
+   "rotation": [0.0, 0.0, 0.0, 1.0],
+   "scale": [1.0, 1.0, 1.0]
+  },
+  {
+   "id": "thigh_front_l",
+   "parent": "body",
+   "translation": [0.62, -0.1, -0.8],
+   "rotation": [0.0, 0.0, 0.0, 1.0],
+   "scale": [1.0, 1.0, 1.0]
+  },
+  {
+   "id": "thigh_back_l",
+   "parent": "body",
+   "translation": [0.62, -0.1, 0.8],
+   "rotation": [0.0, 0.0, 0.0, 1.0],
+   "scale": [1.0, 1.0, 1.0]
+  },
+  {
+   "id": "thigh_front_r",
+   "parent": "body",
+   "translation": [-0.62, -0.1, -0.8],
+   "rotation": [0.0, 0.0, 0.0, 1.0],
+   "scale": [1.0, 1.0, 1.0]
+  },
+  {
+   "id": "thigh_back_r",
+   "parent": "body",
+   "translation": [-0.62, -0.1, 0.8],
+   "rotation": [0.0, 0.0, 0.0, 1.0],
+   "scale": [1.0, 1.0, 1.0]
+  },
+  {
+   "id": "tail_1",
+   "parent": "body",
+   "translation": [0.0, 0.15, 1.1],
+   "rotation": [0.0, 0.0, 0.0, 1.0],
+   "scale": [1.0, 1.0, 1.0]
+  },
+  {
+   "id": "mast",
+   "parent": "body",
+   "translation": [0.0, 0.4, -0.7],
+   "rotation": [0.0, 0.0, 0.0, 1.0],
+   "scale": [1.0, 1.0, 1.0]
+  },
+  {
+   "id": "shin_front_l",
+   "parent": "thigh_front_l",
+   "translation": [0.0, -0.7, 0.0],
+   "rotation": [0.0, 0.0, 0.0, 1.0],
+   "scale": [1.0, 1.0, 1.0]
+  },
+  {
+   "id": "shin_back_l",
+   "parent": "thigh_back_l",
+   "translation": [0.0, -0.7, 0.0],
+   "rotation": [0.0, 0.0, 0.0, 1.0],
+   "scale": [1.0, 1.0, 1.0]
+  },
+  {
+   "id": "shin_front_r",
+   "parent": "thigh_front_r",
+   "translation": [0.0, -0.7, 0.0],
+   "rotation": [0.0, 0.0, 0.0, 1.0],
+   "scale": [1.0, 1.0, 1.0]
+  },
+  {
+   "id": "shin_back_r",
+   "parent": "thigh_back_r",
+   "translation": [0.0, -0.7, 0.0],
+   "rotation": [0.0, 0.0, 0.0, 1.0],
+   "scale": [1.0, 1.0, 1.0]
+  },
+  {
+   "id": "tail_2",
+   "parent": "tail_1",
+   "translation": [0.0, 0.0, 0.55],
+   "rotation": [0.0, 0.0, 0.0, 1.0],
+   "scale": [1.0, 1.0, 1.0]
+  },
+  {
+   "id": "bulb",
+   "parent": "mast",
+   "translation": [0.0, 0.75, 0.0],
+   "rotation": [0.0, 0.0, 0.0, 1.0],
+   "scale": [1.0, 1.0, 1.0]
+  },
+  {
+   "id": "tail_3",
+   "parent": "tail_2",
+   "translation": [0.0, 0.0, 0.55],
+   "rotation": [0.0, 0.0, 0.0, 1.0],
+   "scale": [1.0, 1.0, 1.0]
+  },
+  {
+   "id": "socket_lamp",
+   "parent": "bulb",
+   "translation": [0.0, 0.35, 0.0],
+   "rotation": [0.0, 0.0, 0.0, 1.0],
+   "scale": [1.0, 1.0, 1.0]
+  },
+  {
+   "id": "tail_4",
+   "parent": "tail_3",
+   "translation": [0.0, 0.0, 0.55],
+   "rotation": [0.0, 0.0, 0.0, 1.0],
+   "scale": [1.0, 1.0, 1.0]
+  }
+ ],
+ "cuboids": [
+  {
+   "id": "shin_front_l_01",
+   "bone": "shin_front_l",
+   "part": "shin_front_l",
+   "center": [0.0, -0.35, 0.0],
+   "size": [0.24, 0.9, 0.24],
+   "rotation": [0.0, 0.0, 0.0, 1.0],
+   "material": "opaque",
+   "uvRef": "shin_front_l_01"
+  },
+  {
+   "id": "thigh_front_l_01",
+   "bone": "thigh_front_l",
+   "part": "thigh_front_l",
+   "center": [0.0, -0.3, 0.0],
+   "size": [0.34, 0.95, 0.34],
+   "rotation": [0.0, 0.0, 0.0, 1.0],
+   "material": "opaque",
+   "uvRef": "thigh_front_l_01"
+  },
+  {
+   "id": "shin_back_l_01",
+   "bone": "shin_back_l",
+   "part": "shin_back_l",
+   "center": [0.0, -0.35, 0.0],
+   "size": [0.24, 0.9, 0.24],
+   "rotation": [0.0, 0.0, 0.0, 1.0],
+   "material": "opaque",
+   "uvRef": "shin_back_l_01"
+  },
+  {
+   "id": "thigh_back_l_01",
+   "bone": "thigh_back_l",
+   "part": "thigh_back_l",
+   "center": [0.0, -0.3, 0.0],
+   "size": [0.34, 0.95, 0.34],
+   "rotation": [0.0, 0.0, 0.0, 1.0],
+   "material": "opaque",
+   "uvRef": "thigh_back_l_01"
+  },
+  {
+   "id": "shin_front_r_01",
+   "bone": "shin_front_r",
+   "part": "shin_front_r",
+   "center": [0.0, -0.35, 0.0],
+   "size": [0.24, 0.9, 0.24],
+   "rotation": [0.0, 0.0, 0.0, 1.0],
+   "material": "opaque",
+   "uvRef": "shin_front_r_01"
+  },
+  {
+   "id": "thigh_front_r_01",
+   "bone": "thigh_front_r",
+   "part": "thigh_front_r",
+   "center": [0.0, -0.3, 0.0],
+   "size": [0.34, 0.95, 0.34],
+   "rotation": [0.0, 0.0, 0.0, 1.0],
+   "material": "opaque",
+   "uvRef": "thigh_front_r_01"
+  },
+  {
+   "id": "shin_back_r_01",
+   "bone": "shin_back_r",
+   "part": "shin_back_r",
+   "center": [0.0, -0.35, 0.0],
+   "size": [0.24, 0.9, 0.24],
+   "rotation": [0.0, 0.0, 0.0, 1.0],
+   "material": "opaque",
+   "uvRef": "shin_back_r_01"
+  },
+  {
+   "id": "thigh_back_r_01",
+   "bone": "thigh_back_r",
+   "part": "thigh_back_r",
+   "center": [0.0, -0.3, 0.0],
+   "size": [0.34, 0.95, 0.34],
+   "rotation": [0.0, 0.0, 0.0, 1.0],
+   "material": "opaque",
+   "uvRef": "thigh_back_r_01"
+  },
+  {
+   "id": "tail_4_01",
+   "bone": "tail_4",
+   "part": "tail_4",
+   "center": [0.0, 0.0, 0.3],
+   "size": [0.16, 0.16, 0.7],
+   "rotation": [0.0, 0.0, 0.0, 1.0],
+   "material": "opaque",
+   "uvRef": "tail_4_01"
+  },
+  {
+   "id": "tail_3_01",
+   "bone": "tail_3",
+   "part": "tail_3",
+   "center": [0.0, 0.0, 0.3],
+   "size": [0.21, 0.21, 0.7],
+   "rotation": [0.0, 0.0, 0.0, 1.0],
+   "material": "opaque",
+   "uvRef": "tail_3_01"
+  },
+  {
+   "id": "tail_2_01",
+   "bone": "tail_2",
+   "part": "tail_2",
+   "center": [0.0, 0.0, 0.3],
+   "size": [0.26, 0.26, 0.7],
+   "rotation": [0.0, 0.0, 0.0, 1.0],
+   "material": "opaque",
+   "uvRef": "tail_2_01"
+  },
+  {
+   "id": "tail_1_01",
+   "bone": "tail_1",
+   "part": "tail_1",
+   "center": [0.0, 0.0, 0.3],
+   "size": [0.31, 0.31, 0.7],
+   "rotation": [0.0, 0.0, 0.0, 1.0],
+   "material": "opaque",
+   "uvRef": "tail_1_01"
+  },
+  {
+   "id": "bulb_01",
+   "bone": "bulb",
+   "part": "bulb",
+   "center": [0.0, 0.1, 0.0],
+   "size": [0.42, 0.42, 0.42],
+   "rotation": [0.0, 0.0, 0.0, 1.0],
+   "material": "opaque_glow",
+   "uvRef": "bulb_01"
+  },
+  {
+   "id": "mast_01",
+   "bone": "mast",
+   "part": "mast",
+   "center": [0.0, 0.35, 0.0],
+   "size": [0.2, 0.9, 0.2],
+   "rotation": [0.0, 0.0, 0.0, 1.0],
+   "material": "opaque",
+   "uvRef": "mast_01"
+  },
+  {
+   "id": "body_01",
+   "bone": "body",
+   "part": "body",
+   "center": [0.0, 0.0, 0.0],
+   "size": [1.0, 0.8, 2.2],
+   "rotation": [0.0, 0.0, 0.0, 1.0],
+   "material": "opaque",
+   "uvRef": "body_01"
+  }
+ ],
+ "meshes": [],
+ "uvs": {
+  "shin_front_l_01": {
+   "north": [22, 38, 26, 52],
+   "south": [28, 38, 32, 52],
+   "east": [34, 38, 38, 52],
+   "west": [40, 38, 44, 52],
+   "up": [90, 84, 94, 88],
+   "down": [96, 84, 100, 88]
+  },
+  "thigh_front_l_01": {
+   "north": [37, 1, 42, 16],
+   "south": [44, 1, 49, 16],
+   "east": [51, 1, 56, 16],
+   "west": [58, 1, 63, 16],
+   "up": [120, 71, 125, 76],
+   "down": [1, 84, 6, 89]
+  },
+  "shin_back_l_01": {
+   "north": [46, 38, 50, 52],
+   "south": [52, 38, 56, 52],
+   "east": [58, 38, 62, 52],
+   "west": [64, 38, 68, 52],
+   "up": [102, 84, 106, 88],
+   "down": [108, 84, 112, 88]
+  },
+  "thigh_back_l_01": {
+   "north": [65, 1, 70, 16],
+   "south": [72, 1, 77, 16],
+   "east": [79, 1, 84, 16],
+   "west": [86, 1, 91, 16],
+   "up": [8, 84, 13, 89],
+   "down": [15, 84, 20, 89]
+  },
+  "shin_front_r_01": {
+   "north": [70, 38, 74, 52],
+   "south": [76, 38, 80, 52],
+   "east": [82, 38, 86, 52],
+   "west": [88, 38, 92, 52],
+   "up": [114, 84, 118, 88],
+   "down": [120, 84, 124, 88]
+  },
+  "thigh_front_r_01": {
+   "north": [93, 1, 98, 16],
+   "south": [100, 1, 105, 16],
+   "east": [107, 1, 112, 16],
+   "west": [114, 1, 119, 16],
+   "up": [22, 84, 27, 89],
+   "down": [29, 84, 34, 89]
+  },
+  "shin_back_r_01": {
+   "north": [94, 38, 98, 52],
+   "south": [100, 38, 104, 52],
+   "east": [106, 38, 110, 52],
+   "west": [112, 38, 116, 52],
+   "up": [1, 91, 5, 95],
+   "down": [7, 91, 11, 95]
+  },
+  "thigh_back_r_01": {
+   "north": [121, 1, 126, 16],
+   "south": [1, 38, 6, 53],
+   "east": [8, 38, 13, 53],
+   "west": [15, 38, 20, 53],
+   "up": [36, 84, 41, 89],
+   "down": [43, 84, 48, 89]
+  },
+  "tail_4_01": {
+   "north": [77, 91, 80, 94],
+   "south": [82, 91, 85, 94],
+   "east": [25, 91, 36, 94],
+   "west": [38, 91, 49, 94],
+   "up": [20, 71, 23, 82],
+   "down": [25, 71, 28, 82]
+  },
+  "tail_3_01": {
+   "north": [87, 91, 90, 94],
+   "south": [92, 91, 95, 94],
+   "east": [51, 91, 62, 94],
+   "west": [64, 91, 75, 94],
+   "up": [30, 71, 33, 82],
+   "down": [35, 71, 38, 82]
+  },
+  "tail_2_01": {
+   "north": [13, 91, 17, 95],
+   "south": [19, 91, 23, 95],
+   "east": [64, 84, 75, 88],
+   "west": [77, 84, 88, 88],
+   "up": [8, 71, 12, 82],
+   "down": [14, 71, 18, 82]
+  },
+  "tail_1_01": {
+   "north": [50, 84, 55, 89],
+   "south": [57, 84, 62, 89],
+   "east": [94, 71, 105, 76],
+   "west": [107, 71, 118, 76],
+   "up": [121, 55, 126, 66],
+   "down": [1, 71, 6, 82]
+  },
+  "bulb_01": {
+   "north": [40, 71, 47, 78],
+   "south": [49, 71, 56, 78],
+   "east": [58, 71, 65, 78],
+   "west": [67, 71, 74, 78],
+   "up": [76, 71, 83, 78],
+   "down": [85, 71, 92, 78]
+  },
+  "mast_01": {
+   "north": [118, 38, 121, 52],
+   "south": [123, 38, 126, 52],
+   "east": [1, 55, 4, 69],
+   "west": [6, 55, 9, 69],
+   "up": [97, 91, 100, 94],
+   "down": [102, 91, 105, 94]
+  },
+  "body_01": {
+   "north": [85, 55, 101, 68],
+   "south": [103, 55, 119, 68],
+   "east": [11, 55, 46, 68],
+   "west": [48, 55, 83, 68],
+   "up": [1, 1, 17, 36],
+   "down": [19, 1, 35, 36]
+  }
+ },
+ "materials": [
+  {
+   "id": "opaque",
+   "baseColor": "textures/base.png",
+   "alphaMode": "opaque"
+  },
+  {
+   "id": "opaque_glow",
+   "baseColor": "textures/base.png",
+   "emissive": "textures/emissive.png",
+   "alphaMode": "opaque"
+  }
+ ],
+ "sockets": [
+  {
+   "id": "lamp",
+   "bone": "socket_lamp",
+   "translation": [0.0, 0.0, 0.0],
+   "rotation": [0.0, 0.0, 0.0, 1.0]
+  }
+ ],
+ "animations": {
+  "idle": "animations/idle.json",
+  "move": "animations/move.json",
+  "turn": "animations/turn.json"
+ }
+}

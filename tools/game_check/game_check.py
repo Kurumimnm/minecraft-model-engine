@@ -20,7 +20,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/model_factory"))
-from model_factory import asset  # noqa: E402
+from model_factory import animation, asset  # noqa: E402
 from model_factory.render import raster_screen  # noqa: E402
 
 ASSETS = ROOT / "src/testmod/resources/assets/example/model_engine"
@@ -71,6 +71,19 @@ def scenes():
         {"name": "restored", "objects": [obj("gallery")], "check": "texture",
          "cameras": {"above": orbit(c + (0, 1.2, 0), ALL["above"], 9)}},
     ]
+    for clip, times in (("move", (0.1, 0.35, 0.6, 0.85)), ("turn", (0.3, 0.8)), ("idle", (0.9,))):
+        for t in times:
+            out.append({"name": f"walker_{clip}_{int(t * 100):03d}", "check": "texture",
+                        "objects": [obj("walker", clip=clip, time=t, attach="joint" if clip == "turn" else "")],
+                        "cameras": {k: orbit(c + (0, 1.4, 0.4), ALL[k], 9) for k in ("above", "left")}})
+    out.append({"name": "walker", "objects": [obj("walker", clip="move", time=0.35, attach="joint")], "check": "texture",
+                "cameras": {k: orbit(c + (0, 2, 0.4), v, 11) for k, v in ALL.items()}})
+    for size, d in ((0.25, 4), (6.0, 60)):
+        out.append({"name": f"walker_size_{size}", "objects": [obj("walker", size=size, clip="move", time=0.6)],
+                    "check": "texture", "fog": d > 40, "cameras": {"above": orbit(c + (0, size, 0), ALL["above"], d)}})
+    # only the model on the socket is in the picture; the walker and its hitbox are below it
+    out.append({"name": "socket_only", "objects": [obj("walker", size=4.0, clip="turn", time=0.3, attach="joint")],
+                "check": "shape", "cameras": {"front": orbit(c + (0, 20.5, 0), (0, 0, 1), 14)}})
     return out
 
 
@@ -97,7 +110,7 @@ def plan(out: Path):
     packs(ROOT / "run")
     kill = f"/kill @e[type={ENTITY}]"
     s = [kill, "/gamemode spectator @a", "/time set noon", "/weather clear", "/tick freeze",
-         "/forceload add -32 -32 32 32", "frames 40", "expect models 3"]
+         "/forceload add -32 -32 32 32", "frames 40", "expect models 4"]
     data = scenes()
     for sc in data:
         cams = [(f"{sc['name']}-{k}", " ".join(f"{v:.6f}" for v in cam)) for k, cam in sc["cameras"].items()]
@@ -107,7 +120,8 @@ def plan(out: Path):
         for o in sc["objects"]:
             x, y, z = o["at"]
             s.append(f"/summon {ENTITY} {x} {y} {z} {{model:\"example:{o['model']}\",size:{o['size']}f,"
-                     f"hurt:{int(o.get('hurt', False))}b,Rotation:[{o['yaw']}f,0f]}}")
+                     f"hurt:{int(o.get('hurt', False))}b,clip:\"{o.get('clip', '')}\",time:{o.get('time', 0)}f,"
+                     f"attach:\"{'example:' + o['attach'] if o.get('attach') else ''}\",Rotation:[{o['yaw']}f,0f]}}")
         s += ["frames 10", f"expect entities {len(sc['objects'])}"]
         for n, cam in cams:
             s += [f"camera {cam}", f"shot {n}"]
@@ -116,6 +130,13 @@ def plan(out: Path):
     for i in range(64):
         s.append(f"/summon {ENTITY} {i % 8 * 4 - 14} 100 {i // 8 * 4} {{model:\"example:gallery\",size:1f}}")
     s += ["camera 0 108 -14 0 25", "frames 20", "expect entities 64", "shot many", "bench gallery64 60", kill, "frames 5"]
+    # a reload while everything moves, then many moving objects
+    s += ["/tick unfreeze"]
+    for i in range(64):
+        s.append(f"/summon {ENTITY} {i % 8 * 4 - 14} 100 {i // 8 * 4} "
+                 '{model:"example:walker",size:1f,clip:"live",patrol:1b}')
+    s += ["frames 20", "packs swapped", "frames 20", "packs", "frames 20", "expect models 4", "expect entities 64",
+          "shot crowd", "bench walker64 60", kill, "frames 5", "expect entities 0"]
     (out / "steps.txt").write_text("\n".join(s) + "\n")
     (out / "scenes.json").write_text(json.dumps(data, indent=1))
 
@@ -127,12 +148,22 @@ def expected(scene, camera, width, height):
     tris, shades, start = [], [], [0]
     for o in scene["objects"]:
         root = ASSETS / scene.get("asset", {}).get(o["model"], o["model"])
-        soup = asset.soup(asset.read(root), root)
+        d = asset.read(root)
+        pose = animation.sample(d, asset.read_clip(d, root, o["clip"]), o["time"]) if o.get("clip") else None
+        soups = [asset.soup(d, root, pose)]
+        if o.get("attach"):
+            socket = next(x for x in d["sockets"] if x["id"] == "lamp")
+            m = asset.bone_matrices(d, pose)[socket["bone"]] @ asset.bone_matrices(
+                {"bones": [{**socket, "id": "s", "parent": None, "scale": [1, 1, 1]}]})["s"]
+            other = asset.soup(asset.read(ASSETS / o["attach"]), ASSETS / o["attach"])
+            other.tri = other.tri @ m[:3, :3].T + m[:3, 3]
+            soups.append(other)
         a = math.radians(180 - o["yaw"])
         r = np.array([[math.cos(a), 0, math.sin(a)], [0, 1, 0], [-math.sin(a), 0, math.cos(a)]])
-        tris.append(soup.tri * o["size"] @ r.T + o["at"])
-        shades.append(soup.shade)
-        start.append(start[-1] + len(soup.tri))
+        for soup in soups:
+            tris.append(soup.tri * o["size"] @ r.T + o["at"])
+            shades.append(soup.shade)
+            start.append(start[-1] + len(soup.tri))
     tri = np.concatenate(tris)
     p = np.concatenate([tri - camera["position"], np.ones((*tri.shape[:2], 1))], -1) @ (proj @ view).T
     w = p[..., 3]
@@ -216,8 +247,12 @@ def check(args):
             s = ids == i
             if s.sum() < 12:
                 continue
-            k = (e[s] * g[s]).sum() / max((e[s] ** 2).sum(), 1e-9)
-            errors.append(np.abs(e[s] * k - g[s]).max(-1))
+            x, y = e[s].reshape(-1, 1), g[s].reshape(-1)
+            if scene.get("fog"):            # far away the game adds a share of the fog colour
+                x = np.c_[x, np.tile(np.eye(3), (s.sum(), 1))]
+            fit = np.linalg.lstsq(x, y, rcond=None)[0]
+            k = fit[0]
+            errors.append(np.abs(x @ fit - y).reshape(-1, 3).max(-1))
             shade[int(i)] = k
         err = np.concatenate(errors) if errors else np.array([9.0])
         row["colour_error_median"] = float(np.median(err))

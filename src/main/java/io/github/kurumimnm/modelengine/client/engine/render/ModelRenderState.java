@@ -2,8 +2,11 @@ package io.github.kurumimnm.modelengine.client.engine.render;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import io.github.kurumimnm.modelengine.engine.model.ModelDefinition;
 import io.github.kurumimnm.modelengine.engine.model.ModelGeometry;
 import io.github.kurumimnm.modelengine.engine.model.Pose;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.util.LightCoordsUtil;
@@ -16,8 +19,12 @@ import org.joml.Vector3f;
  * and draws later, so the bone matrices are copies.
  */
 public final class ModelRenderState {
+    private record Attached(Matrix4f at, ModelRenderState state) {
+    }
+
     private final LoadedModel model;
     private final Matrix4f[] bones;
+    private final List<Attached> attached = new ArrayList<>();
     public int light = LightCoordsUtil.FULL_BRIGHT;
     public int overlay = OverlayTexture.NO_OVERLAY;
     /** ARGB multiplied with the texture. */
@@ -35,9 +42,14 @@ public final class ModelRenderState {
         return model;
     }
 
-    /** min x y z, max x y z after {@code root}; for culling. */
-    public float[] bounds(Matrix4f root) {
-        return model.geometry().bounds(bones, root);
+    /** Draws another model at a socket, in the light and tint that it was given itself. False without that socket. */
+    public boolean attach(String socket, ModelRenderState other) {
+        ModelDefinition.Socket s = model.definition().socket(socket);
+        if (s == null || other == this) {
+            return false;
+        }
+        attached.add(new Attached(new Matrix4f(bones[s.bone()]).translate(s.translation()).rotate(s.rotation()), other));
+        return true;
     }
 
     /** Hands the model to Minecraft's own queue. {@code poseStack} maps model space to camera-relative space. */
@@ -49,6 +61,12 @@ public final class ModelRenderState {
                 collector.submitCustomGeometry(poseStack, layer.glow(),
                         (pose, out) -> emit(b, pose, out, LightCoordsUtil.FULL_BRIGHT, tint));
             }
+        }
+        for (Attached a : attached) {
+            poseStack.pushPose();
+            poseStack.mulPose(a.at);
+            a.state.submit(poseStack, collector);
+            poseStack.popPose();
         }
     }
 

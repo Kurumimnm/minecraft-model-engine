@@ -1,14 +1,22 @@
-"""Writes the hand-made test model `example:materials`: every alpha mode, glow and a stretched, turned bone.
+"""Writes the test assets of src/testmod, and the numbers the Java tests compare with.
+
+`example:walker` is an abstract jointed machine converted from a generated GLB with three clips.
+The rest is the hand-made test model `example:materials`: every alpha mode, glow and a stretched, turned bone.
 
 Each side of a cube has its own colour and the letter F, so a swapped, turned or mirrored side is visible at once.
 """
+import json
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "tools/model_factory"))
+sys.path[:0] = [str(ROOT / "tools/model_factory"), str(ROOT / "tools/model_factory/tests")]
+import shapes  # noqa: E402
+from model_factory import animation, asset, config, convert  # noqa: E402
 from model_factory.asset import dump, save_png, validate  # noqa: E402
 
 FACES = ["north", "south", "east", "west", "up", "down"]
@@ -29,7 +37,33 @@ def tile(rgb, alpha=255, holes=False):
     return t
 
 
-def main():
+ASSETS = ROOT / "src/testmod/resources/assets/example/model_engine"
+
+
+def walker():
+    cfg = config.parse({"id": "example:walker", "mode": "detailed_cuboid", "input": {"forward": "-z"},
+                        "animations": {"events": [{"clip": "move", "time": t, "name": "step"} for t in (0.25, 0.75)]}})
+    with tempfile.TemporaryDirectory() as td:
+        man = convert.convert(shapes.walker(Path(td, "walker.glb")), cfg, Path(td, "out"))
+        assert man["status"] == "ok", man["reasons"]
+        out = ASSETS / "walker"
+        shutil.rmtree(out, ignore_errors=True)
+        for sub in ("animations", "textures"):
+            shutil.copytree(Path(td, "out", sub), out / sub)
+        shutil.copy(Path(td, "out/model.json"), out)
+    d = asset.read(out)
+    rows = []
+    for name in d["animations"]:
+        clip = asset.read_clip(d, out, name)
+        for t in (0, 0.1, 0.333, 0.75, 0.999, 1.4, 7.77):
+            m = asset.bone_matrices(d, animation.sample(d, clip, t))
+            rows.append({"clip": name, "time": t, "bones": {b: asset.num(x[:3].T.reshape(-1)) for b, x in m.items()}})
+    p = ROOT / "src/test/resources/walker_samples.json"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(rows, separators=(",", ":")) + "\n")
+
+
+def materials():
     base, glow = np.zeros((64, 96, 4), np.uint8), np.zeros((64, 96, 4), np.uint8)
     for i, c in enumerate(COLORS):
         base[0:16, i * 16:i * 16 + 16] = tile(c)
@@ -64,7 +98,7 @@ def main():
                        {"id": "glow", "baseColor": "textures/base.png", "emissive": "textures/emissive.png",
                         "alphaMode": "opaque"}],
          "sockets": [], "animations": {}}
-    out = ROOT / "src/testmod/resources/assets/example/model_engine/materials"
+    out = ASSETS / "materials"
     (out / "textures").mkdir(parents=True, exist_ok=True)
     save_png(out / "textures/base.png", base / 255)
     save_png(out / "textures/emissive.png", glow / 255)
@@ -72,4 +106,5 @@ def main():
     dump(out / "model.json", d)
 
 
-main()
+materials()
+walker()

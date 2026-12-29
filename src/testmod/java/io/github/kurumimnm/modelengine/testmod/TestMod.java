@@ -13,7 +13,7 @@ public final class TestMod {
     public static final String MOD_ID = "model_engine_test";
     private static final DeferredRegister.Entities ENTITIES = DeferredRegister.createEntities(MOD_ID);
     public static final DeferredHolder<EntityType<?>, EntityType<TestDisplay>> DISPLAY = ENTITIES.registerEntityType(
-            "display", TestDisplay::new, MobCategory.MISC, b -> b.sized(0.5f, 0.5f).clientTrackingRange(16));
+            "display", TestDisplay::new, MobCategory.MISC, b -> b.sized(0.5f, 0.5f).clientTrackingRange(16).updateInterval(1));
 
     public TestMod(IEventBus modBus) {
         ENTITIES.register(modBus);

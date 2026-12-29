@@ -36,6 +36,7 @@ import net.neoforged.neoforge.common.NeoForge;
  * join host:port
  * expect models|entities n
  * bench name n         average time of n frames
+ * record name seconds  30 pictures a second, name-0000.png and so on
  * </pre>
  */
 final class GameCheck {
@@ -47,6 +48,11 @@ final class GameCheck {
     private CameraRenderState seen;
     private boolean busy;
     private int missed;
+    private String record;
+    private int recordLeft;
+    private int recordCount;
+    private long recordStart;
+    private final StringBuilder recordTimes = new StringBuilder();
     private String bench;
     private int benchLeft;
     private int benchCount;
@@ -91,6 +97,23 @@ final class GameCheck {
         }
         mc.player.snapTo(camera[0], camera[1] - mc.player.getEyeHeight(), camera[2], (float) camera[3], (float) camera[4]);
         mc.player.setDeltaMovement(0, 0, 0);
+        if (recordLeft > 0) {
+            if ((System.nanoTime() - recordStart) * 30 / 1_000_000_000L >= recordCount) {
+                String file = String.format(java.util.Locale.ROOT, "%s-%04d.png", record, recordCount++);
+                Screenshot.grab(mc.gameDirectory, file, mc.gameRenderer.mainRenderTarget(), 1, m -> { });
+                recordTimes.append((System.nanoTime() - recordStart) / 1e9).append('\n');
+                if (--recordLeft == 0) {
+                    try {
+                        Files.writeString(out.resolve(record + "-times.txt"), recordTimes);
+                    } catch (IOException e) {
+                        throw new java.io.UncheckedIOException(e);
+                    }
+                    ModelEngine.LOGGER.info("CHECK recorded {} pictures in {} s", recordCount,
+                            (System.nanoTime() - recordStart) / 1e9);
+                }
+            }
+            return;
+        }
         if (benchLeft > 0) {
             if (--benchLeft == 0) {
                 ModelEngine.LOGGER.info("CHECK bench {} {} ms per frame", bench,
@@ -144,6 +167,13 @@ final class GameCheck {
                 bench = a[1];
                 benchLeft = benchCount = Integer.parseInt(a[2]);
                 benchStart = System.nanoTime();
+            }
+            case "record" -> {
+                record = a[1];
+                recordLeft = Math.round(Float.parseFloat(a[2]) * 30);
+                recordCount = 0;
+                recordTimes.setLength(0);
+                recordStart = System.nanoTime();
             }
             case "leave" -> mc.disconnect(new TitleScreen(), false);
             case "packs" -> packs(mc, List.of(a).subList(1, a.length));
