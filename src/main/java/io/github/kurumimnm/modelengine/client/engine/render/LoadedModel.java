@@ -82,7 +82,7 @@ public final class LoadedModel {
     }
 
     /** The version to draw at a level of detail; level 0 is this model. */
-    LoadedModel atLevel(int level) {
+    public LoadedModel atLevel(int level) {
         LoadedModel m = level == 0 ? this : lods.get(level - 1);
         return m == null ? this : m;
     }

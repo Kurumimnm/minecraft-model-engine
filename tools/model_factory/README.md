@@ -69,6 +69,8 @@ animations:                  # 名前は元データのクリップ名。* が�
   rotation_tolerance: 0.1
 sockets: ["socket_*", "socket.*"]
 motion: {gap: 0.03125, penetration: 0.15, turn_speed: 1080, stretch: 1.6}   # 動作検査の許容値
+lods: []                     # 遠景用の粗い版。例: [{pixels: 160, detail: 2}, {pixels: 60, detail: 4}]
+                             # 画面上の高さがpixels未満なら、detail倍の粗さで作った版を表示。最大4つ、manualでは不可
 quality: {min_view_iou: 0.90, min_part_iou: 0.75, max_surface_error: 1.0, refine_steps: 3, image_size: 512}
 ```
 

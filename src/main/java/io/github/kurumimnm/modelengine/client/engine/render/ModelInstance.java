@@ -72,4 +72,9 @@ public final class ModelInstance {
         level = model().definition().level(pixels, level);
         return new ModelRenderState(model(), pose, model().atLevel(level));
     }
+
+    /** With one fixed level of detail; 0 is the full model. */
+    public ModelRenderState extractLevel(int level) {
+        return new ModelRenderState(model(), pose, model().atLevel(level));
+    }
 }

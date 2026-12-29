@@ -1,0 +1,36 @@
+# the viewer through its real buttons (English)
+/time set noon
+camera 0.5 -50 -14 180 15
+client modelviewer example:gallery
+seconds 0.3
+press Bounds
+shot v-gallery
+packs
+seconds 0.3
+shot v-reloaded
+client modelviewer example:walker
+press Motion
+press Motion
+press Bones
+press Sockets
+seconds 0.4
+shot v-walker
+press GIF 360
+seconds 10
+client modelviewer example:fine
+press Light
+shot v-dark
+press Glow
+press Light
+press Detail
+press Detail
+press Backdrop
+shot v-low
+press Picture
+press Detail
+press GIF 360
+seconds 0.3
+close
+seconds 0.3
+shot v-cancelled
+close

@@ -1,0 +1,133 @@
+/kill @e[type=!player]
+/gamemode spectator @a
+/time set noon
+/tick freeze
+/forceload add -32 -32 32 90
+expect models 8
+option lod 1
+camera 0.5 -56 -10 0 5
+/summon model_engine_test:display -4 -60 2 {model:"example:fine"}
+/summon model_engine_test:display 2 -60 22 {model:"example:fine"}
+/summon model_engine_test:display -6 -60 50 {model:"example:fine"}
+seconds 1.5
+shot lod-on
+option lod 0
+seconds 0.3
+shot lod-off
+/kill @e[type=!player]
+seconds 0.3
+/summon model_engine_test:display -28 -60 8 {model:"example:fine"}
+/summon model_engine_test:display -21 -60 8 {model:"example:fine"}
+/summon model_engine_test:display -14 -60 8 {model:"example:fine"}
+/summon model_engine_test:display -7 -60 8 {model:"example:fine"}
+/summon model_engine_test:display 0 -60 8 {model:"example:fine"}
+/summon model_engine_test:display 7 -60 8 {model:"example:fine"}
+/summon model_engine_test:display 14 -60 8 {model:"example:fine"}
+/summon model_engine_test:display 21 -60 8 {model:"example:fine"}
+/summon model_engine_test:display -28 -60 15 {model:"example:fine"}
+/summon model_engine_test:display -21 -60 15 {model:"example:fine"}
+/summon model_engine_test:display -14 -60 15 {model:"example:fine"}
+/summon model_engine_test:display -7 -60 15 {model:"example:fine"}
+/summon model_engine_test:display 0 -60 15 {model:"example:fine"}
+/summon model_engine_test:display 7 -60 15 {model:"example:fine"}
+/summon model_engine_test:display 14 -60 15 {model:"example:fine"}
+/summon model_engine_test:display 21 -60 15 {model:"example:fine"}
+/summon model_engine_test:display -28 -60 22 {model:"example:fine"}
+/summon model_engine_test:display -21 -60 22 {model:"example:fine"}
+/summon model_engine_test:display -14 -60 22 {model:"example:fine"}
+/summon model_engine_test:display -7 -60 22 {model:"example:fine"}
+/summon model_engine_test:display 0 -60 22 {model:"example:fine"}
+/summon model_engine_test:display 7 -60 22 {model:"example:fine"}
+/summon model_engine_test:display 14 -60 22 {model:"example:fine"}
+/summon model_engine_test:display 21 -60 22 {model:"example:fine"}
+/summon model_engine_test:display -28 -60 29 {model:"example:fine"}
+/summon model_engine_test:display -21 -60 29 {model:"example:fine"}
+/summon model_engine_test:display -14 -60 29 {model:"example:fine"}
+/summon model_engine_test:display -7 -60 29 {model:"example:fine"}
+/summon model_engine_test:display 0 -60 29 {model:"example:fine"}
+/summon model_engine_test:display 7 -60 29 {model:"example:fine"}
+/summon model_engine_test:display 14 -60 29 {model:"example:fine"}
+/summon model_engine_test:display 21 -60 29 {model:"example:fine"}
+/summon model_engine_test:display -28 -60 36 {model:"example:fine"}
+/summon model_engine_test:display -21 -60 36 {model:"example:fine"}
+/summon model_engine_test:display -14 -60 36 {model:"example:fine"}
+/summon model_engine_test:display -7 -60 36 {model:"example:fine"}
+/summon model_engine_test:display 0 -60 36 {model:"example:fine"}
+/summon model_engine_test:display 7 -60 36 {model:"example:fine"}
+/summon model_engine_test:display 14 -60 36 {model:"example:fine"}
+/summon model_engine_test:display 21 -60 36 {model:"example:fine"}
+/summon model_engine_test:display -28 -60 43 {model:"example:fine"}
+/summon model_engine_test:display -21 -60 43 {model:"example:fine"}
+/summon model_engine_test:display -14 -60 43 {model:"example:fine"}
+/summon model_engine_test:display -7 -60 43 {model:"example:fine"}
+/summon model_engine_test:display 0 -60 43 {model:"example:fine"}
+/summon model_engine_test:display 7 -60 43 {model:"example:fine"}
+/summon model_engine_test:display 14 -60 43 {model:"example:fine"}
+/summon model_engine_test:display 21 -60 43 {model:"example:fine"}
+/summon model_engine_test:display -28 -60 50 {model:"example:fine"}
+/summon model_engine_test:display -21 -60 50 {model:"example:fine"}
+/summon model_engine_test:display -14 -60 50 {model:"example:fine"}
+/summon model_engine_test:display -7 -60 50 {model:"example:fine"}
+/summon model_engine_test:display 0 -60 50 {model:"example:fine"}
+/summon model_engine_test:display 7 -60 50 {model:"example:fine"}
+/summon model_engine_test:display 14 -60 50 {model:"example:fine"}
+/summon model_engine_test:display 21 -60 50 {model:"example:fine"}
+/summon model_engine_test:display -28 -60 57 {model:"example:fine"}
+/summon model_engine_test:display -21 -60 57 {model:"example:fine"}
+/summon model_engine_test:display -14 -60 57 {model:"example:fine"}
+/summon model_engine_test:display -7 -60 57 {model:"example:fine"}
+/summon model_engine_test:display 0 -60 57 {model:"example:fine"}
+/summon model_engine_test:display 7 -60 57 {model:"example:fine"}
+/summon model_engine_test:display 14 -60 57 {model:"example:fine"}
+/summon model_engine_test:display 21 -60 57 {model:"example:fine"}
+camera 0.5 -50 -14 0 15
+seconds 2
+bench fine64-full 100
+option lod 1
+seconds 0.5
+bench fine64-lod 100
+shot lod-crowd
+option lod 0
+seconds 0.3
+shot lod-crowd-full
+option lod 1
+/kill @e[type=!player]
+/tick unfreeze
+/mtest play example:circle -12 -52 -8 0 160 0 0
+/mtest play example:circle -4 -52 -8 0 160 1 0
+/mtest play example:circle 4 -52 -8 0 160 2 0
+/mtest play example:circle 12 -52 -8 0 160 3 0
+/mtest play example:circle -12 -52 0 0 160 4 0
+/mtest play example:circle -4 -52 0 0 160 5 0
+/mtest play example:circle 4 -52 0 0 160 6 0
+/mtest play example:circle 12 -52 0 0 160 7 0
+/mtest play example:circle -12 -52 8 0 160 8 0
+/mtest play example:circle -4 -52 8 0 160 9 0
+/mtest play example:circle 4 -52 8 0 160 10 0
+/mtest play example:circle 12 -52 8 0 160 11 0
+/mtest play example:circle -12 -52 16 0 160 12 0
+/mtest play example:circle -4 -52 16 0 160 13 0
+/mtest play example:circle 4 -52 16 0 160 14 0
+/mtest play example:circle 12 -52 16 0 160 15 0
+/mtest play example:gather -12 -50 -8 0 160 0 0
+/mtest play example:gather -4 -50 -8 0 160 1 0
+/mtest play example:gather 4 -50 -8 0 160 2 0
+/mtest play example:gather 12 -50 -8 0 160 3 0
+/mtest play example:gather -12 -50 0 0 160 4 0
+/mtest play example:gather -4 -50 0 0 160 5 0
+/mtest play example:gather 4 -50 0 0 160 6 0
+/mtest play example:gather 12 -50 0 0 160 7 0
+/mtest play example:gather -12 -50 8 0 160 8 0
+/mtest play example:gather -4 -50 8 0 160 9 0
+/mtest play example:gather 4 -50 8 0 160 10 0
+/mtest play example:gather 12 -50 8 0 160 11 0
+/mtest play example:gather -12 -50 16 0 160 12 0
+/mtest play example:gather -4 -50 16 0 160 13 0
+/mtest play example:gather 4 -50 16 0 160 14 0
+/mtest play example:gather 12 -50 16 0 160 15 0
+seconds 0.5
+bench effects32 30
+camera 0.5 -50 -14 180 15
+seconds 0.2
+expect performances 32
+bench effects32-behind 60

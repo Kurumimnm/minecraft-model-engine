@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.util.ARGB;
 import net.minecraft.util.LightCoordsUtil;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
@@ -32,6 +33,10 @@ public final class ModelRenderState {
     public int overlay = OverlayTexture.NO_OVERLAY;
     /** ARGB multiplied with the texture. */
     public int tint = -1;
+    /** False leaves out the parts that shine by themselves. */
+    public boolean glow = true;
+    /** Darkens what does not shine by itself, for pictures in the GUI, where Minecraft ignores {@link #light}. */
+    public float exposure = 1;
 
     public ModelRenderState(LoadedModel model, Pose pose) {
         this(model, pose, model);
@@ -64,15 +69,25 @@ public final class ModelRenderState {
 
     /** Hands the model to Minecraft's own queue. {@code poseStack} maps model space to camera-relative space. */
     public void submit(PoseStack poseStack, SubmitNodeCollector collector) {
+        submit(poseStack, collector, false);
+    }
+
+    /** For a {@code PictureInPictureRenderer}, whose projection turns the picture round once more. */
+    public void submitToPicture(PoseStack poseStack, SubmitNodeCollector collector) {
+        submit(poseStack, collector, true);
+    }
+
+    private void submit(PoseStack poseStack, SubmitNodeCollector collector, boolean mirrored) {
         RenderStats.count(1, 0, 0);
+        int dimmed = exposure == 1 ? tint : ARGB.scaleRGB(tint, exposure);
         for (ModelGeometry.Batch b : drawn.geometry().batches()) {
             LoadedModel.Layer layer = drawn.layer(b.material);
             // cutout sides are drawn from behind as well, but the glow layer is not, so it needs both windings
             boolean open = drawn.definition().materials().get(b.material).alphaMode() == AlphaMode.CUTOUT;
-            collector.submitCustomGeometry(poseStack, layer.base(), (pose, out) -> emit(b, pose, out, light, tint, false));
-            if (layer.glow() != null) {
+            collector.submitCustomGeometry(poseStack, layer.base(), (pose, out) -> emit(b, pose, out, light, dimmed, false, mirrored));
+            if (glow && layer.glow() != null) {
                 collector.submitCustomGeometry(poseStack, layer.glow(),
-                        (pose, out) -> emit(b, pose, out, LightCoordsUtil.FULL_BRIGHT, tint, open));
+                        (pose, out) -> emit(b, pose, out, LightCoordsUtil.FULL_BRIGHT, tint, open, mirrored));
             }
         }
         if (!drawn.geometry().meshes().isEmpty()) {
@@ -86,22 +101,23 @@ public final class ModelRenderState {
                 float[] moved = ModelGeometry.deform(m, skin);
                 RenderStats.end(RenderStats.Phase.EXTRACT, begin);
                 collector.submitCustomGeometry(poseStack, layer.base(),
-                        (pose, out) -> emit(m, moved, pose, out, light, tint, alpha == AlphaMode.TRANSLUCENT));
-                if (layer.glow() != null) {
+                        (pose, out) -> emit(m, moved, pose, out, light, dimmed, alpha == AlphaMode.TRANSLUCENT, mirrored));
+                if (glow && layer.glow() != null) {
                     collector.submitCustomGeometry(poseStack, layer.glow(),
-                            (pose, out) -> emit(m, moved, pose, out, LightCoordsUtil.FULL_BRIGHT, tint, alpha != AlphaMode.OPAQUE));
+                            (pose, out) -> emit(m, moved, pose, out, LightCoordsUtil.FULL_BRIGHT, tint, alpha != AlphaMode.OPAQUE, mirrored));
                 }
             }
         }
         for (Attached a : attached) {
             poseStack.pushPose();
             poseStack.mulPose(a.at);
-            a.state.submit(poseStack, collector);
+            a.state.submit(poseStack, collector, mirrored);
             poseStack.popPose();
         }
     }
 
-    private void emit(ModelGeometry.Batch b, PoseStack.Pose root, VertexConsumer out, int light, int tint, boolean bothSides) {
+    private void emit(ModelGeometry.Batch b, PoseStack.Pose root, VertexConsumer out, int light, int tint, boolean bothSides,
+                      boolean mirrored) {
         long begin = RenderStats.begin();
         Matrix4f m = new Matrix4f();
         Matrix3f nm = new Matrix3f();
@@ -115,7 +131,7 @@ public final class ModelRenderState {
                 root.pose().mul(bones[bone], m);
                 m.normal(nm);
                 // a mirrored bone turns the winding round; swap it back so culling keeps the outside
-                flip = m.determinant3x3() < 0;
+                flip = m.determinant3x3() < 0 != mirrored;
             }
             nm.transform(n.set(b.normals[q * 3], b.normals[q * 3 + 1], b.normals[q * 3 + 2])).normalize();
             for (int side = 0; side < (bothSides ? 2 : 1); side++) {
@@ -133,11 +149,11 @@ public final class ModelRenderState {
 
     /** Minecraft draws entities as quads, so a triangle becomes a quad whose last corner is doubled. */
     private void emit(ModelDefinition.Mesh mesh, float[] moved, PoseStack.Pose root, VertexConsumer out, int light, int tint,
-                      boolean bothSides) {
+                      boolean bothSides, boolean mirrored) {
         long begin = RenderStats.begin();
         Matrix4f m = root.pose();
         Matrix3f nm = m.normal(new Matrix3f());
-        boolean flip = m.determinant3x3() < 0;
+        boolean flip = m.determinant3x3() < 0 != mirrored;
         Vector3f[] p = {new Vector3f(), new Vector3f(), new Vector3f()};
         Vector3f[] n = {new Vector3f(), new Vector3f(), new Vector3f()};
         Vector3f a = new Vector3f();

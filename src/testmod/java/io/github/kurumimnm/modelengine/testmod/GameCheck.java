@@ -2,6 +2,7 @@ package io.github.kurumimnm.modelengine.testmod;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.mojang.blaze3d.platform.InputConstants;
 import io.github.kurumimnm.modelengine.ModelEngine;
 import io.github.kurumimnm.modelengine.client.ClientConfig;
 import io.github.kurumimnm.modelengine.client.engine.render.ModelRegistry;
@@ -17,8 +18,13 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
@@ -42,6 +48,11 @@ import net.neoforged.neoforge.common.NeoForge;
  * join host:port
  * expect models|entities|effects|timelines|performances n
  * option shake|flash|particles|lod value
+ * client command       as if typed into the chat
+ * press text           click the button of the open screen with this text
+ * drag x y dx dy n     with mouse button n, in GUI pixels
+ * scroll x y n
+ * close                Escape
  * bench name n         average time of n frames
  * record name seconds  30 pictures a second, name-0000.png and so on
  * </pre>
@@ -190,6 +201,38 @@ final class GameCheck {
                 recordTimes.setLength(0);
                 recordStart = System.nanoTime();
             }
+            case "client" -> {
+                mc.player.connection.sendCommand(step.substring(7));
+                wait = 3;
+            }
+            case "press" -> {
+                AbstractWidget w = null;
+                for (GuiEventListener c : mc.gui.screen().children()) {
+                    if (c instanceof AbstractWidget x && x.active && x.getMessage().getString().contains(step.substring(6))) {
+                        w = x;
+                    }
+                }
+                if (w == null) {
+                    throw new IllegalStateException("no such button");
+                }
+                MouseButtonEvent e = mouse(w.getX() + w.getWidth() / 2.0, w.getY() + w.getHeight() / 2.0, 1);
+                mc.gui.screen().mouseClicked(e, false);
+                mc.gui.screen().mouseReleased(e);
+                wait = 2;
+            }
+            case "drag" -> {
+                double x = Double.parseDouble(a[1]);
+                double y = Double.parseDouble(a[2]);
+                double dx = Double.parseDouble(a[3]);
+                double dy = Double.parseDouble(a[4]);
+                int button = Integer.parseInt(a[5]);
+                mc.gui.screen().mouseClicked(mouse(x, y, button), false);
+                mc.gui.screen().mouseDragged(mouse(x + dx, y + dy, button), dx, dy);
+                mc.gui.screen().mouseReleased(mouse(x + dx, y + dy, button));
+                wait = 2;
+            }
+            case "scroll" -> mc.gui.screen().mouseScrolled(Double.parseDouble(a[1]), Double.parseDouble(a[2]), 0, Double.parseDouble(a[3]));
+            case "close" -> mc.gui.screen().keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 0, 0));
             case "leave" -> mc.disconnect(new TitleScreen(), false);
             case "packs" -> packs(mc, List.of(a).subList(1, a.length));
             case "option" -> (switch (a[1]) {
@@ -213,6 +256,10 @@ final class GameCheck {
                 wait = 2;
             }
         }
+    }
+
+    private static MouseButtonEvent mouse(double x, double y, int button) {
+        return new MouseButtonEvent(x, y, new MouseButtonInfo(button, 0));
     }
 
     private void packs(Minecraft mc, List<String> names) {
