@@ -91,3 +91,5 @@ cd tools/model_factory && python -m pytest
 ```
 
 Blockbench本体での確認方法は [blockbench_check](../blockbench_check/README.md) にあります。
+
+`validate` は `.vfx.json` と `.timeline.json` も検査できます。モデルのフォルダーの代わりにファイルを指定します。

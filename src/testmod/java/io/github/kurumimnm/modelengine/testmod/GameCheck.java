@@ -4,6 +4,10 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import io.github.kurumimnm.modelengine.ModelEngine;
 import io.github.kurumimnm.modelengine.client.engine.render.ModelRegistry;
+import io.github.kurumimnm.modelengine.client.engine.vfx.EffectRegistry;
+import io.github.kurumimnm.modelengine.client.engine.vfx.Performances;
+import io.github.kurumimnm.modelengine.client.engine.vfx.VfxConfig;
+import io.github.kurumimnm.modelengine.engine.combat.TimelineRegistry;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -30,11 +34,13 @@ import net.neoforged.neoforge.common.NeoForge;
  * /command             run on the server
  * camera x y z yaw pitch
  * frames n             wait
+ * seconds n            wait
  * shot name
  * packs [name ...]     enable exactly these folders of resourcepacks/, and reload
  * leave                disconnect
  * join host:port
- * expect models|entities n
+ * expect models|entities|effects|timelines|performances n
+ * option shake|flash|particles value
  * bench name n         average time of n frames
  * record name seconds  30 pictures a second, name-0000.png and so on
  * </pre>
@@ -43,6 +49,7 @@ final class GameCheck {
     private final ArrayDeque<String> steps = new ArrayDeque<>();
     private final Path out = Path.of("screenshots");
     private int wait = 60;
+    private long waitUntil = Long.MIN_VALUE;
     private boolean started;
     private double[] camera = {0, 0, 0, 0, 0};
     private CameraRenderState seen;
@@ -121,8 +128,8 @@ final class GameCheck {
             }
             return;
         }
-        if (wait > 0) {
-            wait--;
+        if (wait > 0 || System.nanoTime() < waitUntil) {
+            wait = Math.max(0, wait - 1);
             return;
         }
         String step = steps.poll();
@@ -149,6 +156,7 @@ final class GameCheck {
                 wait = 3;
             }
             case "frames" -> wait = Integer.parseInt(a[1]);
+            case "seconds" -> waitUntil = System.nanoTime() + (long) (Double.parseDouble(a[1]) * 1e9);
             case "shot" -> {
                 // a server may put the player back for a moment; never photograph from the wrong place
                 if (seen.pos.distanceToSqr(camera[0], camera[1], camera[2]) > 1e-4) {
@@ -177,12 +185,22 @@ final class GameCheck {
             }
             case "leave" -> mc.disconnect(new TitleScreen(), false);
             case "packs" -> packs(mc, List.of(a).subList(1, a.length));
+            case "option" -> (switch (a[1]) {
+                case "shake" -> VfxConfig.CAMERA_SHAKE;
+                case "flash" -> VfxConfig.FLASH;
+                default -> VfxConfig.PARTICLES;
+            }).set(Double.parseDouble(a[2]));
             case "expect" -> expect(mc, a[1], Integer.parseInt(a[2]));
             default -> {
                 if (!step.startsWith("/")) {
                     throw new IllegalArgumentException("unknown step");
                 }
                 var server = mc.getSingleplayerServer();
+                if (server == null) {
+                    mc.player.connection.sendCommand(step.substring(1));
+                    wait = 2;
+                    return;
+                }
                 server.execute(() -> server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), step));
                 wait = 2;
             }
@@ -212,6 +230,9 @@ final class GameCheck {
     private void expect(Minecraft mc, String what, int count) {
         int found = switch (what) {
             case "models" -> ModelRegistry.INSTANCE.ids().size();
+            case "effects" -> EffectRegistry.INSTANCE.ids().size();
+            case "timelines" -> TimelineRegistry.INSTANCE.ids().size();
+            case "performances" -> Performances.count();
             case "entities" -> {
                 int n = 0;
                 for (Entity e : mc.level.entitiesForRendering()) {

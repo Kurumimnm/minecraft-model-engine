@@ -1,0 +1,20 @@
+{
+ "schemaVersion": 1,
+ "id": "example:aimed",
+ "durationTicks": 60,
+ "events": [
+  {
+   "tick": 0,
+   "type": "vfx",
+   "effect": "example:lance",
+   "socket": "lamp"
+  },
+  {
+   "tick": 5,
+   "type": "vfx",
+   "effect": "example:circle",
+   "place": "target",
+   "durationTicks": 80
+  }
+ ]
+}

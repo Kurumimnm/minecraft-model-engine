@@ -2,7 +2,9 @@ package io.github.kurumimnm.modelengine.client.engine.render;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import io.github.kurumimnm.modelengine.client.engine.vfx.Performances;
 import io.github.kurumimnm.modelengine.engine.model.ModelDefinition;
+import io.github.kurumimnm.modelengine.engine.vfx.Anchor;
 import java.util.Map;
 import java.util.WeakHashMap;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -69,14 +71,22 @@ public abstract class ModelEntityRenderer<T extends Entity> extends EntityRender
 
     /** World position of a socket as it is drawn, or null without that socket. */
     public @Nullable Vec3 socket(T entity, String name, float partialTick) {
+        Anchor a = anchor(entity, name, partialTick);
+        return a == null ? null : new Vec3(a.x(), a.y(), a.z());
+    }
+
+    /** Place, rotation and size of a socket as it is drawn, or null without that socket. */
+    public @Nullable Anchor anchor(T entity, String name, float partialTick) {
         ModelInstance i = posed(entity, partialTick);
         ModelDefinition.Socket s = i.model().definition().socket(name);
         if (s == null) {
             return null;
         }
-        Vector3f p = root(entity, partialTick, new Matrix4f()).mul(i.pose().socket(s, new Matrix4f()))
-                .transformPosition(new Vector3f());
-        return position(entity, partialTick).add(p.x, p.y, p.z);
+        Matrix4f m = root(entity, partialTick, new Matrix4f()).mul(i.pose().socket(s, new Matrix4f()));
+        Vector3f p = m.getTranslation(new Vector3f());
+        Vec3 at = position(entity, partialTick);
+        return new Anchor(at.x + p.x, at.y + p.y, at.z + p.z, m.getUnnormalizedRotation(new Quaternionf()).normalize(),
+                (float) Math.cbrt(Math.abs(m.determinant3x3())));
     }
 
     /** The drawn position: old and new position blended, as in extractRenderState. */
@@ -99,6 +109,7 @@ public abstract class ModelEntityRenderer<T extends Entity> extends EntityRender
         ModelInstance i = instance(entity);
         i.pose().reset();
         animate(entity, i, partialTick);
+        Performances.animate(entity, i, partialTick);
         i.pose().update();
         return i;
     }

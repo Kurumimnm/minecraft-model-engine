@@ -1,0 +1,39 @@
+{
+ "schemaVersion": 1,
+ "id": "example:lightning",
+ "layers": [
+  {
+   "type": "lightning",
+   "duration": 3,
+   "direction": [
+    0,
+    0,
+    -1
+   ],
+   "length": 9,
+   "color": "#d9c6ff",
+   "width": 0.09,
+   "segments": 14,
+   "branches": 4,
+   "jitter": 0.14,
+   "rate": 10
+  },
+  {
+   "type": "lightning",
+   "duration": 3,
+   "direction": [
+    0,
+    0,
+    -1
+   ],
+   "length": 9,
+   "color": "#b06bff70",
+   "width": 0.26,
+   "segments": 14,
+   "branches": 4,
+   "jitter": 0.14,
+   "rate": 10,
+   "variation": 0
+  }
+ ]
+}

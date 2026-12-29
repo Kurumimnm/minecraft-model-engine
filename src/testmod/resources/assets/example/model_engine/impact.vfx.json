@@ -1,0 +1,180 @@
+{
+ "schemaVersion": 1,
+ "id": "example:impact",
+ "layers": [
+  {
+   "type": "shockwave",
+   "duration": 0.7,
+   "radius": {
+    "keys": [
+     [
+      0,
+      0.3
+     ],
+     [
+      1,
+      5
+     ]
+    ],
+    "ease": "smooth"
+   },
+   "height": [
+    [
+     0,
+     1.2
+    ],
+    [
+     1,
+     0.3
+    ]
+   ],
+   "lean": 0.5,
+   "color": [
+    [
+     0,
+     "#ffb35c"
+    ],
+    [
+     1,
+     "#ffb35c00"
+    ]
+   ],
+   "segments": 32
+  },
+  {
+   "type": "ring",
+   "duration": 0.5,
+   "offset": [
+    0,
+    0.05,
+    0
+   ],
+   "radius": [
+    [
+     0,
+     0.3
+    ],
+    [
+     1,
+     4
+    ]
+   ],
+   "width": [
+    [
+     0,
+     0.5
+    ],
+    [
+     1,
+     0.1
+    ]
+   ],
+   "color": [
+    [
+     0,
+     "#ffffff"
+    ],
+    [
+     1,
+     "#ffb35c00"
+    ]
+   ],
+   "segments": 32
+  },
+  {
+   "type": "emitter",
+   "duration": 0.1,
+   "burst": 50,
+   "life": [
+    0.5,
+    1
+   ],
+   "direction": [
+    0,
+    1,
+    0
+   ],
+   "spread": 70,
+   "speed": [
+    3,
+    8
+   ],
+   "gravity": 14,
+   "size": [
+    [
+     0,
+     0.2
+    ],
+    [
+     0.7,
+     0.16
+    ],
+    [
+     1,
+     0
+    ]
+   ],
+   "color": "#6b5d52",
+   "spin": 400,
+   "blend": "translucent"
+  },
+  {
+   "type": "emitter",
+   "duration": 0.1,
+   "burst": 24,
+   "life": [
+    0.3,
+    0.6
+   ],
+   "motion": "outward",
+   "speed": [
+    4,
+    9
+   ],
+   "drag": 4,
+   "particle": "sprite",
+   "texture": "example:textures/vfx/spark.png",
+   "size": [
+    [
+     0,
+     0.5
+    ],
+    [
+     1,
+     0
+    ]
+   ],
+   "color": "#ffb35c"
+  },
+  {
+   "type": "flash",
+   "duration": 0.25,
+   "color": [
+    [
+     0,
+     "#fff0d050"
+    ],
+    [
+     1,
+     "#fff0d000"
+    ]
+   ],
+   "radius": 24
+  },
+  {
+   "type": "camera_shake",
+   "duration": 0.6,
+   "strength": [
+    [
+     0,
+     2
+    ],
+    [
+     1,
+     0
+    ]
+   ],
+   "radius": 24
+  }
+ ]
+}

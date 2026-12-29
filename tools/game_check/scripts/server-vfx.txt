@@ -1,0 +1,86 @@
+option shake 0
+camera 0.5 104 -9 0 22
+/tp @s 0.5 102.4 -9
+frames 60
+/kill @e[type=model_engine_test:display]
+/fill -8 99 -8 8 99 8 stone
+/tick unfreeze
+/time set noon
+/summon model_engine_test:display 0.5 100 0.5 {model:"example:walker",clip:"live",Rotation:[250f,0f]}
+frames 30
+/mtest start @e[type=model_engine_test:display,limit=1] example:show 56
+seconds 4
+expect performances 2
+shot sv-seen
+/mtest again @e[type=model_engine_test:display,limit=1]
+/mtest again @e[type=model_engine_test:display,limit=1]
+frames 20
+expect performances 2
+shot sv-twice
+leave
+join localhost:25599
+option shake 0
+camera 0.5 104 -9 0 22
+frames 60
+expect performances 2
+shot sv-late
+/tick unfreeze
+frames 3
+/mtest stop @e[type=model_engine_test:display,limit=1]
+seconds 0.7
+expect performances 0
+/mtest again @e[type=model_engine_test:display,limit=1]
+frames 10
+expect performances 0
+/mtest start @e[type=model_engine_test:display,limit=1] example:show 0
+frames 20
+expect performances 2
+camera 900 104 900 0 0
+/tp @s 900 102.4 900
+seconds 1
+expect performances 1
+camera 0.5 104 -9 0 22
+/tp @s 0.5 102.4 -9
+seconds 0.7
+expect entities 1
+expect performances 2
+seconds 0.8
+expect entities 1
+expect performances 2
+/execute in minecraft:the_nether run tp @s 0.5 102.4 -9
+seconds 1.5
+expect performances 0
+/execute in minecraft:overworld run tp @s 0.5 102.4 -9
+seconds 1.5
+/mtest start @e[type=model_engine_test:display,limit=1] example:show 0
+frames 20
+expect performances 2
+/execute in minecraft:the_nether run tp @e[type=model_engine_test:display] 0 100 0
+seconds 1
+expect performances 0
+/summon minecraft:cow 0.5 100 0.5 {NoAI:1b}
+frames 10
+/mtest start @e[type=minecraft:cow,limit=1] example:show 0
+frames 20
+expect performances 2
+/damage @e[type=minecraft:cow,limit=1] 1000
+seconds 0.8
+/kill @e[type=!player]
+seconds 1.2
+expect performances 0
+/mtest play example:circle 0.5 100 0.5 30 100 5 40
+seconds 3
+shot sv-direct
+/tick unfreeze
+seconds 5
+leave
+join localhost:25600
+option shake 0
+camera 0.5 104 -9 0 22
+seconds 2.5
+expect performances 0
+/mtest play example:circle 0.5 100 0.5 30 100 5 40
+seconds 4
+shot sv-slow
+/tick unfreeze
+frames 5

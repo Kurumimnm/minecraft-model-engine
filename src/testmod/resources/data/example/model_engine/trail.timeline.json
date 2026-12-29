@@ -1,0 +1,13 @@
+{
+ "schemaVersion": 1,
+ "id": "example:trail",
+ "durationTicks": 80,
+ "events": [
+  {
+   "tick": 0,
+   "type": "vfx",
+   "effect": "example:trail",
+   "socket": "lamp"
+  }
+ ]
+}

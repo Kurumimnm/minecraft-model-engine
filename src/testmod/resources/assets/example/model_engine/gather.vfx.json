@@ -1,0 +1,87 @@
+{
+ "schemaVersion": 1,
+ "id": "example:gather",
+ "layers": [
+  {
+   "type": "emitter",
+   "duration": 2,
+   "rate": 60,
+   "life": [
+    0.5,
+    0.9
+   ],
+   "shape": "sphere",
+   "extent": [
+    2.2,
+    2.2,
+    2.2
+   ],
+   "motion": "inward",
+   "space": "anchor",
+   "size": [
+    [
+     0,
+     0
+    ],
+    [
+     0.3,
+     0.14
+    ],
+    [
+     1,
+     0.04
+    ]
+   ],
+   "color": [
+    [
+     0,
+     "#2a7bff"
+    ],
+    [
+     1,
+     "#7df3ff"
+    ]
+   ],
+   "spin": 240
+  },
+  {
+   "type": "ring",
+   "duration": 2.4,
+   "radius": {
+    "keys": [
+     [
+      0,
+      2.2
+     ],
+     [
+      1,
+      0.3
+     ]
+    ],
+    "ease": "smooth"
+   },
+   "width": 0.08,
+   "color": [
+    [
+     0,
+     "#7df3ff00"
+    ],
+    [
+     0.15,
+     "#7df3ffff"
+    ],
+    [
+     0.7,
+     "#7df3ffff"
+    ],
+    [
+     1,
+     "#7df3ff00"
+    ]
+   ],
+   "segments": 16,
+   "spin": 180,
+   "align": "world"
+  }
+ ]
+}

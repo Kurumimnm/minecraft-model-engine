@@ -1,0 +1,57 @@
+{
+ "schemaVersion": 1,
+ "id": "example:show",
+ "durationTicks": 120,
+ "events": [
+  {
+   "tick": 0,
+   "type": "animation",
+   "clip": "turn"
+  },
+  {
+   "tick": 0,
+   "type": "vfx",
+   "effect": "example:circle",
+   "place": "self",
+   "durationTicks": 80
+  },
+  {
+   "tick": 0,
+   "type": "vfx",
+   "effect": "example:gather",
+   "socket": "lamp"
+  },
+  {
+   "tick": 0,
+   "type": "vfx",
+   "effect": "example:trail",
+   "socket": "lamp"
+  },
+  {
+   "tick": 48,
+   "type": "vfx",
+   "effect": "example:beam",
+   "socket": "lamp"
+  },
+  {
+   "tick": 50,
+   "type": "damage_window_start"
+  },
+  {
+   "tick": 60,
+   "type": "marker",
+   "name": "peak"
+  },
+  {
+   "tick": 80,
+   "type": "damage_window_end"
+  },
+  {
+   "tick": 84,
+   "type": "vfx",
+   "effect": "example:impact",
+   "place": "self",
+   "durationTicks": 30
+  }
+ ]
+}

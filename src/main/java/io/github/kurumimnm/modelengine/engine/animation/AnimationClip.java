@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.function.Consumer;
 import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * Immutable motion of one model: absolute local transforms over time. Bones without a track keep whatever the pose
@@ -44,7 +45,13 @@ public record AnimationClip(String name, float duration, boolean loop, List<Trac
     }
 
     public void sample(double time, Pose pose) {
+        sample(time, 1, pose);
+    }
+
+    /** Moves the pose towards this clip; at weight 1 it is the clip, for the channels that have tracks. */
+    public void sample(double time, float weight, Pose pose) {
         float t = local(time);
+        Quaternionf value = new Quaternionf();
         Quaternionf other = new Quaternionf();
         for (Track k : tracks) {
             int n = k.times.length;
@@ -63,13 +70,25 @@ public record AnimationClip(String name, float duration, boolean loop, List<Trac
             float[] v = k.values;
             switch (k.channel) {
                 // JOML's slerp goes the shorter way round
-                case ROTATION -> pose.rotation[k.bone].set(v[a], v[a + 1], v[a + 2], v[a + 3])
-                        .slerp(other.set(v[b], v[b + 1], v[b + 2], v[b + 3]), s).normalize();
-                case TRANSLATION -> pose.translation[k.bone].set(v[a] + (v[b] - v[a]) * s,
-                        v[a + 1] + (v[b + 1] - v[a + 1]) * s, v[a + 2] + (v[b + 2] - v[a + 2]) * s);
-                case SCALE -> pose.scale[k.bone].set(v[a] + (v[b] - v[a]) * s,
-                        v[a + 1] + (v[b + 1] - v[a + 1]) * s, v[a + 2] + (v[b + 2] - v[a + 2]) * s);
+                case ROTATION -> {
+                    value.set(v[a], v[a + 1], v[a + 2], v[a + 3]).slerp(other.set(v[b], v[b + 1], v[b + 2], v[b + 3]), s);
+                    Quaternionf out = pose.rotation[k.bone];
+                    (weight >= 1 ? out.set(value) : out.slerp(value, weight)).normalize();
+                }
+                case TRANSLATION -> toward(pose.translation[k.bone], v, a, b, s, weight);
+                case SCALE -> toward(pose.scale[k.bone], v, a, b, s, weight);
             }
+        }
+    }
+
+    private static void toward(Vector3f out, float[] v, int a, int b, float s, float weight) {
+        float x = v[a] + (v[b] - v[a]) * s;
+        float y = v[a + 1] + (v[b + 1] - v[a + 1]) * s;
+        float z = v[a + 2] + (v[b + 2] - v[a + 2]) * s;
+        if (weight >= 1) {
+            out.set(x, y, z);
+        } else {
+            out.add((x - out.x) * weight, (y - out.y) * weight, (z - out.z) * weight);
         }
     }
 

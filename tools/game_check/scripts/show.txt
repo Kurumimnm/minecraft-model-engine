@@ -1,0 +1,63 @@
+/kill @e[type=model_engine_test:display]
+/kill @e[type=minecraft:armor_stand]
+/gamemode spectator @a
+/time set 14500
+/weather clear
+/tick unfreeze
+/forceload add -32 -32 32 32
+/fill -8 -60 -8 8 -58 8 air
+/fill -8 -61 -8 8 -61 8 stone
+/fill 1 -60 0 2 -60 2 stone_slab
+option shake 0
+option flash 1
+camera 0.5 -55.5 -11 0 22
+frames 60
+/mtest play example:lightning -4 -57.5 0.5 270 80 5 16
+frames 60
+shot show-lightning
+/tick unfreeze
+/summon model_engine_test:display 0.5 -60 0.5 {model:"example:walker",clip:"live",Rotation:[250f,0f]}
+/summon minecraft:armor_stand 6 -60 6 {NoGravity:1b}
+frames 90
+/mtest start @e[type=model_engine_test:display,limit=1] example:show 30
+seconds 2.5
+shot show-30
+/tick unfreeze
+frames 5
+/tick freeze
+seconds 2.5
+/tick unfreeze
+/mtest start @e[type=model_engine_test:display,limit=1] example:show 56
+seconds 4
+shot show-56
+/tick unfreeze
+/mtest start @e[type=model_engine_test:display,limit=1] example:show 89
+seconds 5.5
+shot show-89
+/tick unfreeze
+/mtest start @e[type=model_engine_test:display,limit=1] example:aimed 12 @e[type=minecraft:armor_stand,limit=1]
+seconds 2.5
+shot show-aimed
+/tick unfreeze
+seconds 6
+expect performances 0
+/kill @e[type=model_engine_test:display]
+option flash 0
+/mtest play example:impact 0.5 -60 0.5 0 40 5 3
+seconds 1.5
+shot opt-none
+/tick unfreeze
+seconds 2
+option flash 1
+/mtest play example:impact 0.5 -60 0.5 0 40 5 3
+seconds 1.5
+shot opt-flash
+/tick unfreeze
+seconds 2
+option flash 0
+option shake 1
+/mtest play example:impact 0.5 -60 0.5 0 40 5 3
+seconds 1.5
+shot opt-shake
+/tick unfreeze
+option flash 1

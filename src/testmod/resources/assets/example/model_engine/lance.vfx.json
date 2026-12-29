@@ -1,0 +1,41 @@
+{
+ "schemaVersion": 1,
+ "id": "example:lance",
+ "layers": [
+  {
+   "type": "beam",
+   "duration": 2,
+   "aim": "target",
+   "length": 40,
+   "color": [
+    [
+     0,
+     "#b06bff00"
+    ],
+    [
+     0.15,
+     "#b06bffff"
+    ],
+    [
+     0.7,
+     "#b06bffff"
+    ],
+    [
+     1,
+     "#b06bff00"
+    ]
+   ],
+   "width": 0.1
+  },
+  {
+   "type": "lightning",
+   "duration": 2,
+   "aim": "target",
+   "length": 40,
+   "color": "#b06bff",
+   "width": 0.06,
+   "branches": 4,
+   "segments": 16
+  }
+ ]
+}

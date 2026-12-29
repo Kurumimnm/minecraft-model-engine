@@ -13,7 +13,7 @@ from pathlib import Path
 
 import yaml
 
-from . import __version__, animation, asset, bbmodel, convert
+from . import __version__, animation, asset, bbmodel, convert, performance
 from . import config as conf
 from .errors import EXIT_NEEDS_REVIEW, FactoryError, OutputError
 from .render import VIEWS, Frame, render
@@ -80,6 +80,10 @@ def cmd_preview(a):
 
 def cmd_validate(a):
     root = Path(a.asset)
+    if root.name.endswith((".vfx.json", ".timeline.json")):
+        performance.validate(root)
+        log.info("valid")
+        return 0
     d = asset.read(root)
     for w in asset.validate(d, root):
         log.warning("%s", w)
@@ -136,7 +140,7 @@ def main(argv=None):
     c.add_argument("--time", type=float, default=0.0, help="seconds into the clip")
     c.set_defaults(run=cmd_preview)
     c = s.add_parser("validate", help="check schema and references")
-    c.add_argument("asset")
+    c.add_argument("asset", help="folder of a model, or a .vfx.json or .timeline.json file")
     c.set_defaults(run=cmd_validate)
     c = s.add_parser("motion", help="check clips for parting joints, collisions, sudden turns and loop jumps")
     c.add_argument("asset")

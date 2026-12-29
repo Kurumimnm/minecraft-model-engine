@@ -17,5 +17,6 @@ public final class TestMod {
 
     public TestMod(IEventBus modBus) {
         ENTITIES.register(modBus);
+        TestCommand.register();
     }
 }
