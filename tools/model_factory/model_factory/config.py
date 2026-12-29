@@ -1,0 +1,195 @@
+"""Conversion config: defaults, strict parsing and part assignment rules."""
+from __future__ import annotations
+
+import copy
+import fnmatch
+import re
+from pathlib import Path
+
+import numpy as np
+import yaml
+
+from .errors import ConfigError, NotImplementedYet
+
+ID = re.compile(r"[a-z0-9_.-]+:[a-z0-9_./-]+")
+MODES = ("rigid_cuboid", "detailed_cuboid", "hybrid", "manual")
+
+PART_DEFAULTS = {
+    "resolution": 0.125,        # block; cell size of the voxel strategy and smallest detail kept
+    "strategy": "auto",         # auto | voxel | oriented | box
+    "max_cuboids": 48,          # per connected region
+    "cuboid_cost": 0.006,       # oriented: another cuboid must remove this share of the volume error. lower = finer
+    "thickness": 0.0625,        # block; given to open sheets (cloth, plates without volume)
+    "color_tolerance": 40.0,    # CIE76; the voxel strategy will not merge cells further apart. null = off
+    "symmetry": None,           # "x": fit one half and mirror it, only if the source really is symmetric
+    "protect": False,           # never drop detail: thin bits count as solid from 15 % coverage
+    "angle_snap": None,         # degrees; null keeps the exact fitted angle
+}
+DEFAULTS = {
+    "schemaVersion": 1,
+    "id": "example:asset",
+    "mode": "rigid_cuboid",
+    "seed": 0,
+    "input": {"up": "+y", "forward": "+z", "scale": 1.0, "target_height": None, "origin": "keep", "max_size": 512.0},
+    "defaults": PART_DEFAULTS,
+    "parts": [],
+    "texture": {"density": 16, "padding": 1, "max_size": 4096, "palette": None, "palette_size": None,
+                "bake_lighting": False, "cull_hidden_faces": True},
+    "quality": {"min_view_iou": 0.90, "min_part_iou": 0.75, "max_surface_error": 1.0, "refine_steps": 3,
+                "image_size": 512},
+}
+_MATCH = {"nodes", "materials", "bones", "components", "box"}
+
+
+def _merge(base, over, where):
+    out = copy.deepcopy(base)
+    for k, v in (over or {}).items():
+        if k not in base:
+            raise ConfigError(f"unknown setting '{where}{k}' (known: {', '.join(base)})")
+        if isinstance(base[k], dict):
+            if not isinstance(v, dict):
+                raise ConfigError(f"'{where}{k}' must be a mapping")
+            v = _merge(base[k], v, f"{where}{k}.")
+        out[k] = v
+    return out
+
+
+def _num(v, name, lo, hi, allow_none=False):
+    if v is None and allow_none:
+        return
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not lo <= v <= hi:
+        raise ConfigError(f"'{name}' must be a number from {lo} to {hi}, got {v!r}")
+
+
+def _check_part(p, where):
+    _num(p["resolution"], where + "resolution", 1e-3, 64)
+    _num(p["max_cuboids"], where + "max_cuboids", 1, 4096)
+    _num(p["cuboid_cost"], where + "cuboid_cost", 1e-5, 1)
+    _num(p["thickness"], where + "thickness", 1e-3, 16)
+    _num(p["color_tolerance"], where + "color_tolerance", 0, 400, True)
+    _num(p["angle_snap"], where + "angle_snap", 0.1, 90, True)
+    if p["strategy"] not in ("auto", "voxel", "oriented", "box"):
+        raise ConfigError(f"'{where}strategy' must be auto, voxel, oriented or box")
+    if p["symmetry"] not in (None, "x"):
+        raise ConfigError(f"'{where}symmetry' must be null or x")
+
+
+def parse(data) -> dict:
+    if data is not None and not isinstance(data, dict):
+        raise ConfigError("the config must be a mapping")
+    data = dict(data or {})
+    parts = data.pop("parts", []) or []
+    if data.get("schemaVersion", 1) != 1:
+        raise ConfigError(f"unknown config schemaVersion {data['schemaVersion']!r}; this tool reads version 1")
+    cfg = _merge({k: v for k, v in DEFAULTS.items() if k != "parts"}, data, "")
+    if not isinstance(cfg["id"], str) or not ID.fullmatch(cfg["id"]) or ".." in cfg["id"]:
+        raise ConfigError(f"'id' must look like namespace:path in lower case, got {cfg['id']!r}")
+    if cfg["mode"] not in MODES:
+        raise ConfigError(f"'mode' must be one of {', '.join(MODES)}")
+    if cfg["mode"] == "hybrid":
+        raise NotImplementedYet("mode: hybrid keeps real meshes and belongs to stage 5; it is not implemented yet")
+    i, t, q = cfg["input"], cfg["texture"], cfg["quality"]
+    for k in ("up", "forward"):
+        if i[k] not in ("+x", "-x", "+y", "-y", "+z", "-z"):
+            raise ConfigError(f"'input.{k}' must be an axis such as +y")
+    if i["origin"] not in ("keep", "bottom_center"):
+        raise ConfigError("'input.origin' must be keep or bottom_center")
+    _num(i["scale"], "input.scale", 1e-6, 1e6)
+    _num(i["target_height"], "input.target_height", 0.01, 4096, True)
+    _num(i["max_size"], "input.max_size", 0.1, 4096)
+    _num(cfg["seed"], "seed", 0, 2 ** 32 - 1)
+    _num(t["density"], "texture.density", 1, 256)
+    _num(t["padding"], "texture.padding", 0, 16)
+    _num(t["max_size"], "texture.max_size", 16, 16384)
+    _num(t["palette_size"], "texture.palette_size", 2, 256, True)
+    if t["palette"] is not None and not (isinstance(t["palette"], list) and t["palette"] and all(
+            isinstance(c, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", c) for c in t["palette"])):
+        raise ConfigError("'texture.palette' must be a list of '#rrggbb'")
+    _num(q["min_view_iou"], "quality.min_view_iou", 0, 1)
+    _num(q["min_part_iou"], "quality.min_part_iou", 0, 1)
+    _num(q["max_surface_error"], "quality.max_surface_error", 0, 1000)
+    _num(q["refine_steps"], "quality.refine_steps", 0, 10)
+    _num(q["image_size"], "quality.image_size", 64, 4096)
+    _check_part(cfg["defaults"], "defaults.")
+    cfg["parts"], ids = [], set()
+    if not isinstance(parts, list):
+        raise ConfigError("'parts' must be a list")
+    for n, p in enumerate(parts):
+        if not isinstance(p, dict) or not isinstance(p.get("id"), str) or not re.fullmatch(r"[a-z0-9_]+", p["id"]):
+            raise ConfigError(f"parts[{n}] needs an 'id' of a-z, 0-9 and _")
+        if p["id"] in ids:
+            raise ConfigError(f"part id '{p['id']}' is used twice")
+        ids.add(p["id"])
+        p = dict(p)
+        pid, match = p.pop("id"), p.pop("match", None)
+        if not isinstance(match, dict) or not match or set(match) - _MATCH:
+            raise ConfigError(f"part '{pid}' needs a 'match' with any of {', '.join(sorted(_MATCH))}")
+        if "box" in match and np.shape(match["box"]) != (2, 3):
+            raise ConfigError(f"part '{pid}': match.box is [[x,y,z],[x,y,z]]")
+        full = _merge(cfg["defaults"], p, f"parts.{pid}.")
+        _check_part(full, f"parts.{pid}.")
+        cfg["parts"].append({"id": pid, "match": match, "overrides": p, **full})
+    return cfg
+
+
+def load(path) -> dict:
+    if path is None:
+        return parse({})
+    try:
+        return parse(yaml.safe_load(Path(path).read_text("utf-8")))
+    except OSError as e:
+        raise ConfigError(f"cannot read config: {e}") from e
+    except yaml.YAMLError as e:
+        raise ConfigError(f"config is not valid YAML: {e}") from e
+
+
+def slug(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", s.lower()).strip("_") or "part"
+
+
+def assign_parts(mesh, component, cfg):
+    """Part index for every face. First matching rule wins; the rest become one part per source node.
+
+    Returns (parts, face_part), parts being setting dicts with an id.
+    """
+    m = len(mesh.faces)
+    face_part = np.full(m, -1)
+    parts = []
+    centre = mesh.tri.mean(1)
+
+    def names_mask(names, idx, pats):
+        pats = [pats] if isinstance(pats, str) else pats
+        hit = np.array([any(fnmatch.fnmatchcase(n, str(p)) for p in pats) for n in names] or [False])
+        return hit[idx]
+
+    for p in cfg["parts"]:
+        ok = face_part < 0
+        mt = p["match"]
+        if "nodes" in mt:
+            ok &= names_mask(mesh.node_names, mesh.face_node, mt["nodes"])
+        if "materials" in mt:
+            ok &= names_mask([x.name for x in mesh.materials], mesh.face_material, mt["materials"])
+        if "bones" in mt:
+            ok &= names_mask([b.name for b in mesh.bones], mesh.face_bone, mt["bones"])
+        if "components" in mt:
+            ok &= np.isin(component, mt["components"])
+        if "box" in mt:
+            lo, hi = np.array(mt["box"], float)
+            ok &= ((centre >= lo) & (centre <= hi)).all(1)
+        if not ok.any():
+            raise ConfigError(f"part '{p['id']}' matches nothing in the model")
+        face_part[ok] = len(parts)
+        parts.append(p)
+    used = {p["id"] for p in parts}
+    for n, name in enumerate(mesh.node_names):
+        ok = (face_part < 0) & (mesh.face_node == n)
+        if not ok.any():
+            continue
+        base = pid = slug(name)
+        k = 2
+        while pid in used:
+            pid, k = f"{base}_{k}", k + 1
+        used.add(pid)
+        face_part[ok] = len(parts)
+        parts.append({"id": pid, "match": {"nodes": [name]}, "overrides": {}, "auto": True, **cfg["defaults"]})
+    return parts, face_part

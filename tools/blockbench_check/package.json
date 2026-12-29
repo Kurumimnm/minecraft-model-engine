@@ -1,0 +1,7 @@
+{
+ "name": "blockbench-check",
+ "private": true,
+ "type": "module",
+ "description": "Opens an exported .bbmodel in the real Blockbench web app and compares it with the asset",
+ "dependencies": {"puppeteer-core": "^24.0.0"}
+}

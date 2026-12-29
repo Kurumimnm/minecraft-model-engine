@@ -1,0 +1,256 @@
+"""The canonical asset: writing, reading, validating, and turning it back into triangles."""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import numpy as np
+from jsonschema import Draft202012Validator
+from PIL import Image
+
+from .bake import FACES, face_quad
+from .errors import OutputError, ValidationError
+from .geometry import Box
+from .mathx import quat_to_mat
+from .render import Soup
+
+SCHEMA_VERSION = 1
+
+
+def schema():
+    here = Path(__file__).resolve()
+    for p in (here.parent / "model.schema.json", *(q / "schemas/model_engine/v1/model.schema.json" for q in here.parents)):
+        if p.is_file():
+            return json.loads(p.read_text("utf-8"))
+    raise ValidationError("model.schema.json was not found next to the tool or in schemas/model_engine/v1")
+
+
+def num(v, digits=6):
+    """Rounded plain lists, without -0.0, so files diff cleanly and repeat exactly."""
+    return (np.round(np.asarray(v, float), digits) + 0.0).tolist()
+
+
+def dump(path: Path, data):
+    text = json.dumps(data, ensure_ascii=False, indent=1, allow_nan=False)
+    # keep short number lists on one line
+    text = re.sub(r"\[\s+([-\d.e+,\s]+?)\s+\]", lambda m: "[" + re.sub(r"\s+", " ", m[1]) + "]", text)
+    path.write_text(text + "\n", "utf-8", newline="\n")
+
+
+def safe_path(root: Path, rel: str) -> Path:
+    if not re.fullmatch(r"[a-z0-9_./-]+", rel) or rel.startswith("/") or ".." in rel.split("/"):
+        raise ValidationError(f"resource path is not allowed: {rel!r}")
+    p = (root / rel).resolve()
+    if not p.is_relative_to(root.resolve()):
+        raise ValidationError(f"resource path leaves the asset: {rel!r}")
+    return p
+
+
+def save_png(path: Path, rgba):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(np.round(np.clip(rgba, 0, 1) * 255).astype(np.uint8)).save(path, optimize=False)
+
+
+def validate(d, root: Path | None = None) -> list[str]:
+    """Raises ValidationError listing every problem; returns warnings."""
+    if not isinstance(d, dict):
+        raise ValidationError("the model must be a JSON object")
+    if d.get("schemaVersion") != SCHEMA_VERSION:
+        raise ValidationError(f"unknown schemaVersion {d.get('schemaVersion')!r}; this tool reads {SCHEMA_VERSION}")
+    errs = [f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:200]}"
+            for e in Draft202012Validator(schema()).iter_errors(d)]
+    if errs:
+        raise ValidationError("schema: " + "; ".join(errs[:10]))
+    warn = []
+
+    def ids(key):
+        seen = set()
+        for x in d[key]:
+            if x["id"] in seen:
+                errs.append(f"{key}: duplicate id '{x['id']}'")
+            seen.add(x["id"])
+        return seen
+
+    def finite(v, what):
+        if not np.isfinite(np.asarray(v, float)).all():
+            errs.append(f"{what}: not finite")
+
+    bones, mats, _ = ids("bones"), ids("materials"), ids("cuboids")
+    ids("sockets")
+    ids("meshes")
+    parent = {b["id"]: b["parent"] for b in d["bones"]}
+    for b, p in parent.items():
+        if p is not None and p not in bones:
+            errs.append(f"bone '{b}': unknown parent '{p}'")
+    for b in parent:
+        seen, x = set(), b
+        while x is not None and x in parent:
+            if x in seen:
+                errs.append(f"bone '{b}': cycle in the skeleton")
+                break
+            seen.add(x)
+            x = parent[x]
+    if bones and None not in parent.values():
+        errs.append("no root bone")
+    for key in ("bones", "cuboids"):
+        for x in d[key]:
+            finite([*x["rotation"], *x.get("center", [0]), *x.get("size", [0]), *x.get("translation", [0])],
+                   f"{key} '{x['id']}'")
+            if abs(np.linalg.norm(x["rotation"]) - 1) > 1e-4:
+                errs.append(f"{key} '{x['id']}': rotation is not a unit quaternion")
+    w, h = d["textureSize"]
+    used = set()
+    for c in d["cuboids"]:
+        for k, pool in (("bone", bones), ("material", mats), ("uvRef", d["uvs"])):
+            if c[k] not in pool:
+                errs.append(f"cuboid '{c['id']}': unknown {k} '{c[k]}'")
+        used.add(c["uvRef"])
+        if min(c["size"]) < 1e-4:
+            errs.append(f"cuboid '{c['id']}': size must be positive")
+    for k, faces in d["uvs"].items():
+        for f, r in faces.items():
+            if r is not None and not (0 <= min(r[0], r[2]) and max(r[0], r[2]) <= w
+                                      and 0 <= min(r[1], r[3]) and max(r[1], r[3]) <= h):
+                errs.append(f"uv '{k}.{f}' is outside the {w}x{h} texture")
+    for k in d["uvs"].keys() - used:
+        warn.append(f"uv '{k}' is not used")
+    for s in d["sockets"]:
+        if s["bone"] not in bones:
+            errs.append(f"socket '{s['id']}': unknown bone '{s['bone']}'")
+    for m in d["meshes"]:
+        n = len(m["positions"])
+        if m["bones"] and set(m["bones"]) - bones:
+            errs.append(f"mesh '{m['id']}': unknown bones")
+        if m["material"] not in mats:
+            errs.append(f"mesh '{m['id']}': unknown material")
+        ix = np.array(m["indices"], int)
+        if len(ix) % 3 or (len(ix) and (ix.min() < 0 or ix.max() >= n)):
+            errs.append(f"mesh '{m['id']}': invalid indices")
+        if len(m["uvs"]) != n or len(m["weights"]) != n or len(m["joints"]) != n:
+            errs.append(f"mesh '{m['id']}': attribute counts differ")
+        else:
+            wt = np.array(m["weights"], float).reshape(n, -1)
+            jo = np.array(m["joints"], int).reshape(n, -1)
+            if (wt < 0).any() or (np.abs(wt.sum(1) - 1) > 1e-3).any():
+                errs.append(f"mesh '{m['id']}': weights must be positive and sum to 1")
+            if jo.min() < 0 or jo.max() >= max(len(m["bones"]), 1):
+                errs.append(f"mesh '{m['id']}': joint index out of range")
+    refs = [(m["id"], m[k]) for m in d["materials"] for k in ("baseColor", "emissive") if m.get(k)]
+    refs += [("animations", p) for p in d["animations"].values()]
+    for who, rel in refs:
+        try:
+            p = safe_path(root or Path("."), rel)
+        except ValidationError as e:
+            errs.append(f"{who}: {e}")
+            continue
+        if root is None:
+            continue
+        if not p.is_file():
+            errs.append(f"{who}: missing file {rel}")
+        elif p.suffix == ".png":
+            with Image.open(p) as im:
+                if list(im.size) != [w, h]:
+                    errs.append(f"{who}: {rel} is {im.size}, expected {w}x{h}")
+    if errs:
+        raise ValidationError("; ".join(errs[:20]) + (f" ... {len(errs)} problems" if len(errs) > 20 else ""))
+    return warn
+
+
+def read(root) -> dict:
+    p = Path(root) / "model.json"
+    try:
+        return json.loads(p.read_text("utf-8"))
+    except OSError as e:
+        raise ValidationError(f"cannot read {p}: {e.strerror}") from e
+    except ValueError as e:
+        raise ValidationError(f"{p} is not valid JSON: {e}") from e
+
+
+def bone_matrices(d):
+    by, out = {b["id"]: b for b in d["bones"]}, {}
+
+    def solve(i):
+        if i not in out:
+            b = by[i]
+            m = np.eye(4)
+            m[:3, :3] = quat_to_mat(b["rotation"]) * np.array(b["scale"], float)
+            m[:3, 3] = b["translation"]
+            out[i] = m if b["parent"] is None else solve(b["parent"]) @ m
+        return out[i]
+
+    for i in by:
+        solve(i)
+    return out
+
+
+def boxes(d):
+    """Cuboids in model space at rest."""
+    m = bone_matrices(d)
+    return [Box(m[c["bone"]][:3, :3] @ c["center"] + m[c["bone"]][:3, 3], np.array(c["size"], float),
+                m[c["bone"]][:3, :3] @ quat_to_mat(c["rotation"])) for c in d["cuboids"]]
+
+
+def soup(d, root) -> Soup:
+    """Textured triangles of the asset, for previews and measurements."""
+    base = {m["id"]: m for m in d["materials"]}
+    imgs = {}
+
+    def img(rel):
+        if rel not in imgs:
+            imgs[rel] = np.asarray(Image.open(safe_path(Path(root), rel)).convert("RGBA")) / 255.0
+        return imgs[rel]
+
+    tri, uv, mat, lab = [], [], [], []
+    names = list(base)
+    for n, (c, b) in enumerate(zip(d["cuboids"], boxes(d))):
+        for f in FACES:
+            r = d["uvs"][c["uvRef"]].get(f)
+            if r is None:
+                continue
+            q = face_quad(b, f)
+            u = np.array([[r[0], r[1]], [r[0], r[3]], [r[2], r[3]], [r[2], r[1]]], float)
+            for t in ((0, 1, 2), (0, 2, 3)):
+                tri.append(q[list(t)])
+                uv.append(u[list(t)])
+                mat.append(names.index(c["material"]))
+                lab.append(n)
+    if not tri:
+        raise ValidationError("the asset has no visible faces")
+    tri, uv, mat = np.array(tri), np.array(uv), np.array(mat)
+    w, h = d["textureSize"]
+
+    def shade(face, bary):
+        p = np.einsum("ij,ijk->ik", bary, uv[face])
+        x, y = np.floor(p[:, 0]).astype(int).clip(0, w - 1), np.floor(p[:, 1]).astype(int).clip(0, h - 1)
+        rgba, glow = np.zeros((len(face), 4)), np.zeros((len(face), 3))
+        for k, name in enumerate(names):
+            s = mat[face] == k
+            if s.any():
+                m = base[name]
+                rgba[s] = img(m["baseColor"])[y[s], x[s]]
+                if m["alphaMode"] == "opaque":
+                    rgba[s, 3] = 1
+                if m.get("emissive"):
+                    glow[s] = img(m["emissive"])[y[s], x[s], :3]
+        return rgba, glow
+
+    return Soup(tri, shade, np.array(lab))
+
+
+def prepare_output(out: Path, force: bool):
+    """Only ever writes into a new, empty, or previously generated directory."""
+    out = Path(out)
+    if out.exists():
+        if not out.is_dir():
+            raise OutputError(f"{out} exists and is not a directory")
+        if any(out.iterdir()):
+            if not (out / "manifest.json").is_file():
+                raise OutputError(f"{out} is not empty and was not made by this tool; choose another directory")
+            if not force:
+                raise OutputError(f"{out} already holds a converted asset; pass --force to replace it")
+    try:
+        out.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        raise OutputError(f"cannot create {out}: {e}") from e
+    return out

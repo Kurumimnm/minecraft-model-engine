@@ -1,0 +1,451 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "model_engine/v1/model.schema.json",
+ "title": "Model engine canonical asset",
+ "description": "Right-handed, Y-up, 1 unit = 1 block, the model faces -Z. Quaternions are [x,y,z,w]. Cuboid centers and rotations are local to their bone at rest. UV rectangles are [u0,v0,u1,v1] in texels from the top left.",
+ "type": "object",
+ "properties": {
+  "schemaVersion": {
+   "const": 1
+  },
+  "id": {
+   "type": "string",
+   "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$"
+  },
+  "unit": {
+   "const": "block"
+  },
+  "textureSize": {
+   "type": "array",
+   "items": {
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 16384
+   },
+   "minItems": 2,
+   "maxItems": 2
+  },
+  "bones": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+     },
+     "parent": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "translation": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+     },
+     "rotation": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 4,
+      "maxItems": 4
+     },
+     "scale": {
+      "type": "array",
+      "items": {
+       "type": "number",
+       "exclusiveMinimum": 0
+      },
+      "minItems": 3,
+      "maxItems": 3
+     }
+    },
+    "required": [
+     "id",
+     "parent",
+     "translation",
+     "rotation",
+     "scale"
+    ],
+    "additionalProperties": false
+   },
+   "minItems": 1
+  },
+  "cuboids": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+     },
+     "bone": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+     },
+     "part": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+     },
+     "center": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+     },
+     "size": {
+      "type": "array",
+      "items": {
+       "type": "number",
+       "exclusiveMinimum": 0
+      },
+      "minItems": 3,
+      "maxItems": 3
+     },
+     "rotation": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 4,
+      "maxItems": 4
+     },
+     "material": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+     },
+     "uvRef": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+     }
+    },
+    "required": [
+     "id",
+     "bone",
+     "part",
+     "center",
+     "size",
+     "rotation",
+     "material",
+     "uvRef"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "meshes": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+     },
+     "part": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+     },
+     "material": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+     },
+     "bones": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 128
+      }
+     },
+     "positions": {
+      "type": "array",
+      "items": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       },
+       "minItems": 3,
+       "maxItems": 3
+      }
+     },
+     "normals": {
+      "type": "array",
+      "items": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       },
+       "minItems": 3,
+       "maxItems": 3
+      }
+     },
+     "uvs": {
+      "type": "array",
+      "items": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       },
+       "minItems": 2,
+       "maxItems": 2
+      }
+     },
+     "indices": {
+      "type": "array",
+      "items": {
+       "type": "integer"
+      }
+     },
+     "joints": {
+      "type": "array",
+      "items": {
+       "type": "array",
+       "items": {
+        "type": "integer"
+       }
+      }
+     },
+     "weights": {
+      "type": "array",
+      "items": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       }
+      }
+     }
+    },
+    "required": [
+     "id",
+     "part",
+     "material",
+     "bones",
+     "positions",
+     "normals",
+     "uvs",
+     "indices",
+     "joints",
+     "weights"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "uvs": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "object",
+    "properties": {
+     "north": {
+      "oneOf": [
+       {
+        "type": "null"
+       },
+       {
+        "type": "array",
+        "items": {
+         "type": "number"
+        },
+        "minItems": 4,
+        "maxItems": 4
+       }
+      ]
+     },
+     "south": {
+      "oneOf": [
+       {
+        "type": "null"
+       },
+       {
+        "type": "array",
+        "items": {
+         "type": "number"
+        },
+        "minItems": 4,
+        "maxItems": 4
+       }
+      ]
+     },
+     "east": {
+      "oneOf": [
+       {
+        "type": "null"
+       },
+       {
+        "type": "array",
+        "items": {
+         "type": "number"
+        },
+        "minItems": 4,
+        "maxItems": 4
+       }
+      ]
+     },
+     "west": {
+      "oneOf": [
+       {
+        "type": "null"
+       },
+       {
+        "type": "array",
+        "items": {
+         "type": "number"
+        },
+        "minItems": 4,
+        "maxItems": 4
+       }
+      ]
+     },
+     "up": {
+      "oneOf": [
+       {
+        "type": "null"
+       },
+       {
+        "type": "array",
+        "items": {
+         "type": "number"
+        },
+        "minItems": 4,
+        "maxItems": 4
+       }
+      ]
+     },
+     "down": {
+      "oneOf": [
+       {
+        "type": "null"
+       },
+       {
+        "type": "array",
+        "items": {
+         "type": "number"
+        },
+        "minItems": 4,
+        "maxItems": 4
+       }
+      ]
+     }
+    },
+    "required": [
+     "north",
+     "south",
+     "east",
+     "west",
+     "up",
+     "down"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "materials": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+     },
+     "baseColor": {
+      "type": "string"
+     },
+     "emissive": {
+      "type": "string"
+     },
+     "alphaMode": {
+      "enum": [
+       "opaque",
+       "cutout",
+       "translucent"
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "baseColor",
+     "alphaMode"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "sockets": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+     },
+     "bone": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+     },
+     "translation": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+     },
+     "rotation": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 4,
+      "maxItems": 4
+     }
+    },
+    "required": [
+     "id",
+     "bone",
+     "translation"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "animations": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "string"
+   }
+  }
+ },
+ "required": [
+  "schemaVersion",
+  "id",
+  "unit",
+  "textureSize",
+  "bones",
+  "cuboids",
+  "meshes",
+  "uvs",
+  "materials",
+  "sockets",
+  "animations"
+ ],
+ "additionalProperties": false
+}
