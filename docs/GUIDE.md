@@ -1,7 +1,7 @@
 # 使い方ガイド
 
 自分のモデルを用意し、変換してゲーム内で確認し、自分のMODから使うまでの手順です。
-手順は2026-12-30に、同梱の見本 [examples/mymod](../examples/mymod) を使ってLinuxで確かめました。コマンドはMacとLinux用です。Windowsでは `./gradlew` を `gradlew.bat`、`source venv/bin/activate` を `venv\Scripts\activate` に読み替えてください（未確認）。
+手順は2026-12-30に、同梱の見本 [examples/mymod](../examples/mymod) を使ってLinuxで確かめました。コマンドはMacとLinux用です。Windowsでは `./gradlew` を `gradlew.bat`、`source .venv/bin/activate` を `.venv\Scripts\activate` に読み替えてください（未確認）。
 
 ```
 原型（.glb） → 変換 → リソースパックで確認 → 自分のMODに入れる → 動き・エフェクトをつなぐ
@@ -15,12 +15,12 @@
 リポジトリのフォルダーで、変換ツールを1回だけ入れます。
 
 ```
-python3 -m venv venv
-source venv/bin/activate
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -e tools/model_factory
 ```
 
-新しいターミナルを開いたときは、`source venv/bin/activate` だけをもう一度実行します。
+新しいターミナルを開いたときは、`source .venv/bin/activate` だけをもう一度実行します。
 
 ## 1. 原型を用意する
 
