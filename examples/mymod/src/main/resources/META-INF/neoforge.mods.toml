@@ -1,0 +1,13 @@
+license="All Rights Reserved"
+
+[[mods]]
+modId="mymod"
+version="1.0.0"
+displayName="My Mod"
+
+[[dependencies.mymod]]
+modId="model_engine"
+type="required"
+versionRange="[0.1.0,)"
+ordering="AFTER"
+side="BOTH"

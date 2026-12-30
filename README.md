@@ -9,6 +9,7 @@ Minecraftのキューブ造形を保ったまま、高品質なモデル、ア�
 | Hybrid Model Runtime | 描画（段階2）、アニメーション（段階3）、統合確認（段階4）、部分メッシュ（段階5）、LODとモデルビューア（段階7、`/modelviewer`）を実装済み |
 | Combat VFX Runtime | エフェクトと時間軸（段階6）を実装済み |
 
+- **使い方: [docs/GUIDE.md](docs/GUIDE.md)**（見本MOD: [examples/mymod](examples/mymod)）
 - 仕様書: [docs/SPEC.md](docs/SPEC.md)
 - 段階0の調査と計画: [docs/stage-0-survey.md](docs/stage-0-survey.md)
 - 段階1の結果: [docs/stage-1-report.md](docs/stage-1-report.md)

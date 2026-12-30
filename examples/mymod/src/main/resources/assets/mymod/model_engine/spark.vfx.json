@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "mymod:spark",
+  "layers": [
+    {"type": "emitter", "duration": 1.5, "blend": "translucent", "rate": 40, "life": [0.4, 0.8], "motion": "outward", "shape": "sphere",
+     "extent": [0.3, 0.3, 0.3], "speed": [1, 3], "gravity": 6, "size": [[0, 0.12], [1, 0]], "color": [[0, "#fff2a0"], [1, "#ff7a00"]]},
+    {"type": "ring", "duration": 0.6, "blend": "translucent", "align": "world", "radius": [[0, 0.3], [1, 3]], "width": [[0, 0.4], [1, 0.05]],
+     "color": [[0, "#ffffff"], [1, "#ff7a0000"]], "segments": 32}
+  ]
+}

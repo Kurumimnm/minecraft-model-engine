@@ -1,0 +1,86 @@
+# Automatic part split. Edit match rules and add per-part settings; see tools/model_factory/README.md
+schemaVersion: 1
+id: mymod:robot
+mode: detailed_cuboid
+seed: 0
+input:
+  up: +y
+  forward: -z
+  scale: 1.0
+  target_height: null
+  origin: keep
+  max_size: 512.0
+defaults:
+  resolution: 0.125
+  strategy: auto
+  max_cuboids: 48
+  cuboid_cost: 0.006
+  thickness: 0.0625
+  color_tolerance: 40.0
+  symmetry: null
+  protect: false
+  angle_snap: null
+  mesh: false
+  max_triangles: 1000
+  smooth: false
+parts:
+- id: shin_front_l
+  match:
+    nodes:
+    - shin_front_l
+- id: thigh_front_l
+  match:
+    nodes:
+    - thigh_front_l
+- id: shin_back_l
+  match:
+    nodes:
+    - shin_back_l
+- id: thigh_back_l
+  match:
+    nodes:
+    - thigh_back_l
+- id: shin_front_r
+  match:
+    nodes:
+    - shin_front_r
+- id: thigh_front_r
+  match:
+    nodes:
+    - thigh_front_r
+- id: shin_back_r
+  match:
+    nodes:
+    - shin_back_r
+- id: thigh_back_r
+  match:
+    nodes:
+    - thigh_back_r
+- id: tail_4
+  match:
+    nodes:
+    - tail_4
+- id: tail_3
+  match:
+    nodes:
+    - tail_3
+- id: tail_2
+  match:
+    nodes:
+    - tail_2
+- id: tail_1
+  match:
+    nodes:
+    - tail_1
+- id: bulb
+  match:
+    nodes:
+    - bulb
+- id: mast
+  match:
+    nodes:
+    - mast
+- id: body
+  match:
+    nodes:
+    - body

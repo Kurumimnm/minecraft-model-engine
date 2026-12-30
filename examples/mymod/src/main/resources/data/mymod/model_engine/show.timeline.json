@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "mymod:show",
+  "durationTicks": 60,
+  "events": [
+    {"tick": 0, "type": "animation", "clip": "turn"},
+    {"tick": 10, "type": "vfx", "effect": "mymod:spark", "socket": "lamp"},
+    {"tick": 12, "type": "damage_window_start"},
+    {"tick": 30, "type": "damage_window_end"}
+  ]
+}
