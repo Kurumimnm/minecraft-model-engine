@@ -11,6 +11,7 @@ from scipy.spatial import ConvexHull, QhullError, cKDTree
 from .errors import InputError
 from .mathx import axis_angle, near_identity
 
+BATCH = 200_000             # points looked up at once
 MAX_CELLS = 24_000_000      # dense cells of one region; regions are local, never the whole model
 
 
@@ -279,12 +280,24 @@ def closest_on_triangles(p, tri):
     return out, bary
 
 
-class Surface:
+class Faces:
+    """Triangles with their normals and a ball around each, to find the ones near a place quickly."""
+
+    def __init__(self, tri):
+        self.tri = tri
+        self.normal, self.area = normals(tri)
+        self.middle = tri.mean(1)
+        self.reach = np.sqrt(((tri - self.middle[:, None]) ** 2).sum(2).max(1))
+
+    def near(self, p, r):
+        return np.flatnonzero(((self.middle - p) ** 2).sum(1) <= (self.reach + r) ** 2)
+
+
+class Surface(Faces):
     """Sampled triangles with a KD-tree: finds the nearest surface point, optionally facing a direction."""
 
     def __init__(self, tri, spacing, max_samples=1_500_000):
-        self.tri = tri
-        self.normal, self.area = normals(tri)
+        super().__init__(tri)
         edge = np.linalg.norm(tri - np.roll(tri, 1, 1), axis=2).max(1)
         k = np.maximum(np.ceil(edge / spacing).astype(int), 1)
         total = (k * (k + 1) // 2).sum()
@@ -306,6 +319,9 @@ class Surface:
     def nearest(self, p, direction=None, k=12, outer=False):
         """(face, point, barycentric, distance). With `direction`, faces looking that way are preferred; with
         `outer`, layers further out win over the ones they cover."""
+        if direction is None and len(p) > BATCH:        # every point stands alone here, so memory need not grow
+            return tuple(np.concatenate(x) for x in zip(*(self.nearest(p[s:s + BATCH], k=k)
+                                                          for s in range(0, len(p), BATCH))))
         k = min(k, len(self.points))
         _, ix = self.tree.query(p, k=k)
         ix = ix.reshape(len(p), k)
@@ -456,3 +472,20 @@ class Box:
     def mirrored_x(self):
         m = np.diag([-1.0, 1, 1])
         return Box(m @ self.center, self.size.copy(), m @ self.rot @ m)
+
+
+def inside_any(p, boxes, eps=0.0):
+    """Which points lie in at least one box."""
+    out = np.zeros(len(p), bool)
+    if len(boxes) < 12 or len(p) < 200:
+        for b in boxes:
+            out |= b.contains(p, eps)
+        return out
+    reach = np.array([np.linalg.norm(b.size) / 2 for b in boxes]) + max(eps, 0) * 2 + 1e-9
+    near = cKDTree(p).query_ball_point(np.array([b.center for b in boxes]), reach * (1 + 1e-9), return_sorted=False)
+    for b, i in zip(boxes, near):
+        i = np.asarray(i, int)
+        i = i[~out[i]]
+        if len(i):
+            out[i] = b.contains(p[i], eps)
+    return out

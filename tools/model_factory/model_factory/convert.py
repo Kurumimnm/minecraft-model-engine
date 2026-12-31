@@ -9,6 +9,7 @@ import platform
 import re
 import shutil
 from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from functools import cached_property
 from pathlib import Path
 
@@ -20,7 +21,7 @@ from . import __version__, animation, asset, bbmodel, edit, evaluate, fit, meshp
 from . import config as conf
 from . import geometry as geo
 from .bake import FACES, bake, face_quad
-from .errors import ConfigError, InputError
+from .errors import ConfigError, InputError, ResourceError
 from .mathx import mat_to_quat, srgb_to_lab
 from .measure import part_metrics, view_metrics
 from .render import Frame, Soup
@@ -163,7 +164,7 @@ def is_symmetric(tri, tol):
     return bool(np.quantile(d, 0.98) <= tol * 1.6)
 
 
-def fit_label(lb: Label, part, allow_oriented, seed, notes):
+def fit_label(lb: Label, part, allow_oriented, seed, notes, fineness=1.0):
     """All cuboids of a label: [(box, info)]."""
     pr, out, infos = lb.proto, [], []
     comp_of = pr.component[lb.faces]
@@ -221,7 +222,7 @@ def fit_label(lb: Label, part, allow_oriented, seed, notes):
                                                             sheets=thin)
             if full is not None:
                 lb.cut[c] = full
-        boxes, info = fit.fit_region(region, part, allow_oriented, rng_seed(seed, part["id"], lb.bone, c))
+        boxes, info = fit.fit_region(region, part, allow_oriented, rng_seed(seed, part["id"], lb.bone, c), fineness)
         if half:
             res = []
             for b in boxes:
@@ -247,16 +248,17 @@ def box_tris(boxes):
     return q[:, [[0, 1, 2], [0, 2, 3]]].reshape(-1, 3, 3)
 
 
-def _worth(t):
+def _worth(t, fine=1.0):
     """Closeness minus a price for pieces: refinement must not trade a clean shape for a pile of chips."""
     m = t["metrics"]
-    return - 0.05 * np.log2(t["count"]) - 0.15 * max(np.log2(t["count"] / t["room"]), 0) + m["min_iou"] + m["mean_iou"] - 0.25 * min(m["surface_p95_cells"], 4) * 0.1 - 2 * m["lost_surface"]
+    return - 0.05 / fine * np.log2(t["count"]) - 0.15 * max(np.log2(t["count"] / t["room"]), 0) + m["min_iou"] + m["mean_iou"] - 0.25 * min(m["surface_p95_cells"] / fine, 4) * 0.1 - 2 * m["lost_surface"]
 
 
 def fit_part(labels, part, cfg, notes):
     """Fit a part; if it misses the thresholds, try other settings and keep whatever measures best."""
     oriented = cfg["mode"] != "rigid_cuboid"
     q = cfg["quality"]
+    fine = q["fineness"]
     base_res = part["resolution"]
     pr = labels[0].proto
     src = np.vstack([l.tri for l in labels])
@@ -288,7 +290,7 @@ def fit_part(labels, part, cfg, notes):
     def attempt(p):
         fitted, info = [], []
         for l in labels:
-            b, i = fit_label(l, p, oriented, cfg["seed"], notes)
+            b, i = fit_label(l, p, oriented, cfg["seed"], notes, fine)
             fitted.append(b)
             info += [{"bone": l.bone, **x} for x in i]
         every = [b for f in fitted for b in f]
@@ -300,7 +302,7 @@ def fit_part(labels, part, cfg, notes):
                 "room": 1.5 * part["max_cuboids"] * len(info)}
 
     def ok(m):
-        return (m["min_iou"] >= q["min_part_iou"] and m["surface_p95_cells"] <= q["max_surface_error"]
+        return (m["min_iou"] >= q["min_part_iou"] and m["surface_p95_cells"] <= q["max_surface_error"] * fine
                 and m["lost_surface"] <= (0.009 if part["protect"] else 0.02))
 
     best = attempt(part)
@@ -324,7 +326,7 @@ def fit_part(labels, part, cfg, notes):
                 history.append({"change": name, "error": str(e)})
                 continue
             history.append({"change": name, **change, "cuboids": t["count"], **t["metrics"]})
-            if _worth(t) > _worth(found or best) + 0.004:
+            if _worth(t, fine) > _worth(found or best, fine) + 0.004:
                 found = t
         if found is None:
             break
@@ -532,8 +534,19 @@ def _fit_all(proto, parts, face_part, cfg, which, jobs):
     if jobs < 2 or len(first) < 4:
         done = {i: _fit_job(proto, parts[i], np.flatnonzero(face_part == i), cfg) for i in first}
     else:
-        with ProcessPoolExecutor(min(jobs, len(first)), initializer=_worker, initargs=(proto, parts, face_part, cfg)) as ex:
-            done = dict(zip(first, ex.map(_worker_job, first)))
+        done, jobs = {}, min(jobs, len(first))
+        while len(done) < len(first):
+            left = [i for i in first if i not in done]
+            try:
+                with ProcessPoolExecutor(min(jobs, len(left)), initializer=_worker, initargs=(proto, parts, face_part, cfg)) as ex:
+                    for i, r in zip(left, ex.map(_worker_job, left)):
+                        done[i] = r
+            except (BrokenProcessPool, MemoryError) as e:
+                if jobs == 1:
+                    raise ResourceError("not enough memory for this model at this fineness; close other programs, "
+                                        "or choose a lower quality") from e
+                jobs = max(1, jobs // 4)
+                log.warning("a helper process ran out of memory; continuing with %d. This is slower but changes nothing else", jobs)
     flip = _mirror_bones(proto.mesh)
     for i in which:
         if parts[i]["mirror"]:
@@ -607,7 +620,7 @@ def _build(path, cfg, also=frozenset(), jobs=1):
     solid = [i for i, p in enumerate(parts) if not p["mesh"] and p["id"] not in kept.parts]
     parts = [{**p, "mirror": None} if p["mirror"] in kept.parts else p for p in parts]
     every = np.flatnonzero(np.isin(face_part, solid))
-    around = every, proto.tri[every]
+    around = every, geo.Faces(proto.tri[every])
     wide = {}                               # bone -> surface of everything on it, for the visible-colour lookup
     for i, (r, more) in _fit_all(proto, parts, face_part, cfg, solid, jobs):
         part, mine = parts[i], np.flatnonzero(face_part == i)
@@ -710,6 +723,8 @@ def _manual(path, cfg, out):
 def _write(out, d, files, path, cfg, proto, frame, report, warnings, parts, clips=(), moved=None, lods=(), where=None, extra=None):
     for sub in ("textures", "preview", "editable", "animations"):         # only what this tool generated earlier
         shutil.rmtree(out / sub, ignore_errors=True)
+    # a run that is interrupted from here on leaves a folder the next one may replace
+    asset.dump(out / "manifest.json", {"tool": "model_factory", "status": "unfinished"})
     for rel, img in files.items():
         asset.save_png(asset.safe_path(out, rel), img)
     for k in clips:

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from .geometry import Surface
+from .geometry import Surface, inside_any
 from .mathx import srgb_to_lab
 from .render import VIEWS, render, silhouette
 
@@ -47,9 +47,7 @@ def part_metrics(src_tri, surface: Surface, boxes, tri, frame, size, resolution,
     d_src, _ = back.tree.query(p)
     # result surface to prototype; faces buried between cuboids are skipped
     q = back.points + back.normal[back.owner] * 1e-4
-    buried = np.zeros(len(q), bool)
-    for b in boxes:
-        buried |= b.contains(q, -1e-6)
+    buried = inside_any(q, boxes, -1e-6)
     d_res, _ = (whole or surface).tree.query(back.points[~buried]) if (~buried).any() else (np.zeros(1), 0)
     p95 = float(max(np.quantile(d_src, 0.95), np.quantile(d_res, 0.95)))
     return {"view_iou": {k: round(v, 4) for k, v in views.items()}, "min_iou": round(min(views.values()), 4),

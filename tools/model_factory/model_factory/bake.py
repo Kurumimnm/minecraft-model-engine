@@ -4,7 +4,7 @@ from __future__ import annotations
 import numpy as np
 
 from .errors import FactoryError
-from .geometry import Box, Surface, normals
+from .geometry import Box, Surface
 from .mathx import srgb_to_lab
 from .render import raster_screen
 from .shading import sample
@@ -113,15 +113,16 @@ class Atlas:
         return rgba, glow, rects
 
 
-def _straight_on(tri, box, shape, u, v, corner, nrm):
+def _straight_on(faces, box, shape, u, v, corner, nrm):
     """(triangle or -1, barycentric) met first when looking squarely at a grid of points on a box face. Only what lies
     about where the face is counts; anything else is left to the nearest surface."""
     h, w = shape
     lu, lv = np.linalg.norm(u), np.linalg.norm(v)
     cell = max(lu / w, lv / h) * 3
-    q = tri - corner
-    x, y, out = q @ u / lu ** 2 * w - 0.5, q @ v / lv ** 2 * h - 0.5, q @ nrm
     deep = max(2 * cell, 0.35 * float(np.abs(box.rot.T @ nrm) @ box.size))
+    mine = faces.near(corner + (u + v) / 2, np.hypot(lu, lv) * 0.6 + 3 * cell + deep)      # generous; sorted out below
+    q = faces.tri[mine] - corner
+    x, y, out = q @ u / lu ** 2 * w - 0.5, q @ v / lv ** 2 * h - 0.5, q @ nrm
     ok = ((x.max(1) > -1) & (x.min(1) < w) & (y.max(1) > -1) & (y.min(1) < h)
           & (out.min(1) < 1.5 * cell) & (out.max(1) > -deep))
     hit, bar = np.full(shape, -1), np.zeros((h, w, 3))
@@ -129,9 +130,9 @@ def _straight_on(tri, box, shape, u, v, corner, nrm):
     if len(ix):
         f, b = raster_screen(x[ix], y[ix], -out[ix], None, w, h)
         t = ix[f]
-        n, _ = normals(tri[t.reshape(-1)])
         far = np.einsum("hwk,hwk->hw", b, out[t])
-        good = (f >= 0) & (n.reshape(h, w, 3) @ nrm > 0.1) & (far > -deep) & (far < 1.5 * cell)
+        t = mine[t]
+        good = (f >= 0) & (faces.normal[t] @ nrm > 0.1) & (far > -deep) & (far < 1.5 * cell)
         hit[good], bar[good] = t[good], b[good]
     return hit.reshape(-1), bar.reshape(-1, 3)
 
@@ -145,7 +146,7 @@ def _dominant(mesh, it, box, face, shape, nrm, n=3):
     corner, uu, vv = box.center + box.rot @ (c * box.size / 2), box.rot @ (u * box.size), box.rot @ (v * box.size)
     p = c * box.size / 2 + a[None, :, None] * (u * box.size) + b[:, None, None] * (v * box.size)
     p = (box.center + p @ box.rot.T).reshape(-1, 3)
-    f, bary = _straight_on(it["surface"].tri, box, (h * n, w * n), uu, vv, corner, nrm)
+    f, bary = _straight_on(it["surface"], box, (h * n, w * n), uu, vv, corner, nrm)
     f = np.where(f < 0, -1, it["faces"][f])
     if (f < 0).any() and "around" in it:            # a trim may hang on the neighbouring bone
         g, other = _straight_on(it["around"][1], box, (h * n, w * n), uu, vv, corner, nrm)

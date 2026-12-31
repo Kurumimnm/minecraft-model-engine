@@ -181,27 +181,26 @@ def overlap(region: Region, boxes, rng, limit=30_000):
     p = region.points()
     if len(p) > limit:
         p = p[np.sort(rng.choice(len(p), limit, replace=False))]
-    covered = np.zeros(len(p), bool)
-    for b in boxes:
-        covered |= b.contains(p, 1e-9)
+    covered = geo.inside_any(p, boxes, 1e-9)
     inter = region.volume * covered.mean()
     # volume of the union of boxes: lattice points in each box, weighted by how many boxes share them
     total = sum(b.volume for b in boxes)
     union = 0.0
-    for b in boxes:
+    centre, reach = np.array([b.center for b in boxes]), np.array([np.linalg.norm(b.size) / 2 for b in boxes])
+    for b, r in zip(boxes, reach):
         k = max(4, int(round((limit * b.volume / total) ** (1 / 3))))
         g = (np.indices((k, k, k)).reshape(3, -1).T + 0.5) / k - 0.5
         q = b.center + (g * b.size) @ b.rot.T
         mult = np.zeros(len(q))
-        for o in boxes:
-            if np.linalg.norm(o.center - b.center) <= (np.linalg.norm(o.size) + np.linalg.norm(b.size)) / 2:
-                mult += o.contains(q, 1e-9)
+        away = centre - b.center                # thousands of boxes: only look at the ones that can touch
+        for o in np.flatnonzero(np.einsum("ij,ij->i", away, away) <= (reach + r + 1e-6) ** 2):
+            mult += boxes[o].contains(q, 1e-9)
         union += b.volume * float((1 / np.maximum(mult, 1)).mean())
     return float(inter / max(region.volume + union - inter, 1e-12))
 
 
-def score(iou, n):
-    return iou - COUNT_PENALTY * np.log2(max(n, 1))
+def score(iou, n, fineness=1.0):
+    return iou - COUNT_PENALTY / fineness * np.log2(max(n, 1))
 
 
 # ---------------------------------------------------------------- strategies
@@ -449,7 +448,7 @@ def _split(x: _Leaf, pads, small, rng):
 
 # ---------------------------------------------------------------- entry point
 
-def fit_region(region: Region, part, allow_oriented: bool, seed: int):
+def fit_region(region: Region, part, allow_oriented: bool, seed: int, fineness=1.0):
     """Returns (boxes, info)."""
     rng = np.random.default_rng(seed)
     want = part["strategy"]
@@ -466,7 +465,7 @@ def fit_region(region: Region, part, allow_oriented: bool, seed: int):
     best = None
     for name, boxes in tries.items():
         iou = overlap(region, boxes, np.random.default_rng(seed))
-        s = score(iou, len(boxes))
+        s = score(iou, len(boxes), fineness)
         if len(boxes) > part["max_cuboids"] and len(tries) > 1:
             s -= 0.1 * (len(boxes) / part["max_cuboids"] - 1)
         if best is None or s > best[0]:

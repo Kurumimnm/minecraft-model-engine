@@ -60,8 +60,13 @@ DEFAULTS = {
     # coarser versions for far away, most detailed first: {pixels: 120, detail: 2}. Used below that height on the screen
     "lods": [],
     "quality": {"min_view_iou": 0.90, "min_part_iou": 0.75, "max_surface_error": 1.0, "refine_steps": 3,
+                # 2: half the usual cell was asked for, so cuboids may cost half as much and distances are
+                # still judged by the usual cell. Set by --quality together with auto.detail
+                "fineness": 1.0,
                 "image_size": 512, "evaluate": True},
 }
+# how fine an automatic split is made. Chosen by a person, never by the computer it runs on
+QUALITY = {"standard": {}, "high": {"detail": 2.0, "max_density": 4}, "max": {"detail": 4.0, "max_density": 4}}
 _MATCH = {"nodes", "materials", "bones", "components", "box", "detail"}
 
 
@@ -137,6 +142,7 @@ def parse(data) -> dict:
     if t["sampling"] not in ("point", "dominant"):
         raise ConfigError("'texture.sampling' must be point or dominant")
     _num(cfg["auto"]["detail"], "auto.detail", 0.1, 10)
+    _num(cfg["quality"]["fineness"], "quality.fineness", 1, 8)
     _num(cfg["auto"]["max_density"], "auto.max_density", 1, 8)
     for v, n in ((cfg["auto"]["split"], "auto.split"), (cfg["joints"]["fill"], "joints.fill"),
                  (cfg["joints"]["regroup"], "joints.regroup")):

@@ -234,7 +234,7 @@ def test_a_recessed_slit_is_painted_across(tmp_path):
     every = np.arange(len(p.tri))
     own = np.flatnonzero(p.tri[:, :, 0].max(1) > 0.2)               # the strip may belong to another bone
     for faces in (every, own):
-        it = {"surface": geo.Surface(p.tri[faces], 0.02), "faces": faces, "around": (every, p.tri)}
+        it = {"surface": geo.Surface(p.tri[faces], 0.02), "faces": faces, "around": (every, geo.Faces(p.tri))}
         rgba, _ = bake._dominant(p.mesh, it, helmet, "north", (23, 16), np.array([0, 0, -1.0]))
         black = rgba[:, :3].max(1).reshape(23, 16) < 0.25
         assert black[:, 2:-2].all(1).sum() in (1, 2) and black.any(1).sum() <= 2

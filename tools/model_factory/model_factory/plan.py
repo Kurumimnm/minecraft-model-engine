@@ -206,6 +206,9 @@ def suggest(proto, cfg, rest=None):
                     s = {"max_cuboids": 160 if whole else 24, "cuboid_cost": 0.002 if whole else 0.02}
                     if whole:               # steps of a slanted grid look ragged on something this large
                         s["angle_snap"] = 90
+                if auto["detail"] > 1:      # half the cell means four times as many on the surface
+                    more = auto["detail"] ** 2
+                    s["max_cuboids"], s["cuboid_cost"] = min(round(s["max_cuboids"] * more), 4096), s["cuboid_cost"] / more
                 s["resolution"] = _snap(res / auto["detail"])
                 if proto.sheet[f].any():
                     s["thickness"] = min(d["thickness"], s["resolution"])

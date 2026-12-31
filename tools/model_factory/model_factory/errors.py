@@ -25,6 +25,10 @@ class ValidationError(FactoryError):
     exit_code = 6
 
 
+class ResourceError(FactoryError):
+    """This computer cannot finish the job, though the input is fine."""
+
+
 class NotImplementedYet(FactoryError):
     """The spec asks for it, but a later stage delivers it."""
     exit_code = 7
