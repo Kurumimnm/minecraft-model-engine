@@ -51,6 +51,51 @@ def components(vertices, faces):
     return comp, closed
 
 
+def orient(vertices, faces):
+    """Turn faces so neighbours agree, across edges shared by exactly two faces. Returns the faces to flip.
+
+    Sculpting tools and AI generators often leave single triangles inside out. One of them is enough to make a
+    solid body look open. Patches are finally turned so that they enclose a positive volume.
+    """
+    size = float(np.ptp(vertices[np.unique(faces)], axis=0).max())
+    f = weld(vertices, faces, max(size * 1e-6, 1e-9))
+    m = len(f)
+    e = np.vstack([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])
+    own = np.tile(np.arange(m), 3)
+    up = e[:, 0] < e[:, 1]
+    key = np.sort(e, 1)
+    order = np.lexsort((key[:, 1], key[:, 0]))
+    k, own, up = key[order], own[order], up[order]
+    start = np.flatnonzero(np.r_[True, (k[1:] != k[:-1]).any(1)])
+    two = start[np.diff(np.r_[start, len(k)]) == 2]
+    a, b, differ = own[two], own[two + 1], up[two] == up[two + 1]      # same direction = one of them is turned
+    links = [[] for _ in range(m)]
+    for x, y, d in zip(a.tolist(), b.tolist(), differ.tolist()):
+        links[x].append((y, d))
+        links[y].append((x, d))
+    flip, seen = np.zeros(m, bool), np.zeros(m, bool)
+    for s in range(m):
+        if seen[s]:
+            continue
+        seen[s], patch, todo = True, [s], [s]
+        while todo:
+            x = todo.pop()
+            for y, d in links[x]:
+                if not seen[y]:
+                    seen[y], flip[y] = True, flip[x] ^ d
+                    patch.append(y)
+                    todo.append(y)
+        t = vertices[faces[patch]]
+        w = flip[patch]
+        t[w] = t[w][:, ::-1]
+        # strips and sheets have no inside: keep the way most of their faces look (a ball encloses 0.094 area^1.5)
+        round_ = (np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1).sum() / 2) ** 1.5
+        v = signed_volume(t)
+        if v < -0.01 * round_ or (v <= 0.01 * round_ and w.sum() * 2 > len(patch)):
+            flip[patch] = ~w
+    return flip
+
+
 def signed_volume(tri):
     c = tri.mean((0, 1))
     t = tri - c
@@ -61,6 +106,50 @@ def normals(tri):
     n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
     a = np.linalg.norm(n, axis=1)
     return n / np.maximum(a, 1e-300)[:, None], a / 2
+
+
+def rings(welded, tri, one, two):
+    """Outlines where the faces `one` meet the faces `two`: [(centre, frame with the axis first, extents)]."""
+    def edges(mask):
+        f = welded[mask]
+        return np.sort(np.vstack([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), 1)
+
+    a, b, n = edges(one), edges(two), int(welded.max()) + 1
+    cut = np.intersect1d(a[:, 0] * n + a[:, 1], b[:, 0] * n + b[:, 1])
+    if len(cut) < 3:
+        return []
+    ends, idx = np.unique(np.r_[cut // n, cut % n], return_inverse=True)
+    k = len(cut)
+    _, lab = connected_components(coo_matrix((np.ones(k), (idx[:k], idx[k:])), (len(ends), len(ends))), False)
+    at = np.zeros((n, 3))
+    at[welded[one].reshape(-1)] = tri[one].reshape(-1, 3)
+    out = []
+    for c in range(lab.max() + 1):
+        p = at[ends[lab == c]]
+        if len(p) < 4:
+            continue
+        r = pca_frame(p)[:, ::-1]                   # the thinnest direction is the axis of the ring
+        if np.linalg.det(r) < 0:
+            r[:, 2] *= -1
+        lo, hi = box_in(p, r)
+        out.append((r @ ((lo + hi) / 2), r, hi - lo))
+    return out
+
+
+def grid_shell(solid, lo, cell, rot):
+    """Outside faces of the occupied cells as triangles in model space."""
+    out = []
+    pad = np.pad(solid, 1)
+    for ax in range(3):
+        for side in (0, 1):
+            ix = np.argwhere(pad & ~np.roll(pad, 1 - 2 * side, ax)) - 1
+            u, v = np.eye(3, dtype=int)[(ax + 1) % 3], np.eye(3, dtype=int)[(ax + 2) % 3]
+            if not side:
+                u, v = v, u
+            a = ix + side * np.eye(3, dtype=int)[ax]
+            q = (lo + np.stack([a, a + u, a + u + v, a + v], 1) * cell) @ rot.T
+            out += [q[:, [0, 1, 2]], q[:, [0, 2, 3]]]
+    return np.vstack(out)
 
 
 def thicken(tri, t):
@@ -78,8 +167,8 @@ def _expand(counts):
     return owner, np.arange(len(owner)) - np.repeat(np.cumsum(counts) - counts, counts)
 
 
-def solid_grid(tri, lo, cell, dims):
-    """Inside test at the cell centres: signed crossings along Z, so nested/overlapping shells stay solid."""
+def _crossings(tri, lo, cell, dims):
+    """Signed surface crossings along Z on the lines through the cell centres; entry k lies just below cell k."""
     nx, ny, nz = dims
     if nx * ny * nz > MAX_CELLS:
         raise InputError(f"a region needs {nx}x{ny}x{nz} cells; raise 'resolution' or split the part")
@@ -105,9 +194,49 @@ def solid_grid(tri, lo, cell, dims):
         # cells with index < z are below the hit
         top = np.clip(np.ceil(z).astype(int), 0, nz)
         np.add.at(w, (i, j, top), np.where(det[o] > 0, 1, -1).astype(np.int32))
+    return w
+
+
+def solid_grid(tri, lo, cell, dims):
+    """Inside test at the cell centres: signed crossings along Z, so nested/overlapping shells stay solid."""
+    w = _crossings(tri, lo, cell, dims)
     # winding(k) = sum of signs of hits above k; a hit at 'top' is above cells 0..top-1
     total = w.sum(2, keepdims=True)
-    return (total - np.cumsum(w, 2)[..., :nz]) > 0
+    return (total - np.cumsum(w, 2)[..., :dims[2]]) > 0
+
+
+def vote_grid(tri, lo, cell, dims):
+    """Inside test for surfaces with holes: look along all six directions and let the majority decide."""
+    votes = np.zeros(dims, np.int8)
+    for ax in range(3):
+        o = [(ax + 1) % 3, (ax + 2) % 3, ax]        # cyclic, so orientation is kept
+        w = _crossings(tri[..., o], lo[o], cell[o], [dims[i] for i in o])
+        below = np.cumsum(w, 2)[..., :dims[ax]]
+        above = w.sum(2, keepdims=True) - below
+        v = (above > 0).astype(np.int8) + (below < 0)
+        votes += np.moveaxis(v, [0, 1, 2], o)
+    return votes >= 4
+
+
+def sheet_faces(tri, closed, cells=72):
+    """Which faces of a component are thin sheets, with nothing solid behind them."""
+    if closed:
+        return np.zeros(len(tri), bool)
+    lo, hi = tri.min((0, 1)), tri.max((0, 1))
+    c = max(float((hi - lo).max()) / cells, 1e-6)
+    lo = lo - 2 * c
+    dims = np.ceil((hi - lo) / c).astype(int) + 2
+    solid = vote_grid(tri, lo, np.full(3, c), dims)
+    if not solid.any():
+        return np.ones(len(tri), bool)
+    n, _ = normals(tri)
+    b = np.array([[1, 1, 1], [4, 1, 1], [1, 4, 1], [1, 1, 4]]) / np.array([3, 6, 6, 6])[:, None]
+    hit = np.zeros(len(tri))
+    for depth in (0.8, 1.6):                        # tapers: the first step may miss the middle of a cell
+        p = np.einsum("sb,fbk->fsk", b, tri) - n[:, None] * c * depth
+        ix = np.clip(np.floor((p - lo) / c).astype(int), 0, dims - 1)
+        hit = np.maximum(hit, solid[ix[..., 0], ix[..., 1], ix[..., 2]].mean(1))
+    return hit < 0.5
 
 
 def _chunks(counts, limit):
@@ -174,8 +303,9 @@ class Surface:
         self.points, self.owner, self.weight = np.vstack(pts), np.concatenate(own), np.concatenate(wt)
         self.tree = cKDTree(self.points)
 
-    def nearest(self, p, direction=None, k=12):
-        """(face, point, barycentric, distance). With `direction`, faces looking that way are preferred."""
+    def nearest(self, p, direction=None, k=12, outer=False):
+        """(face, point, barycentric, distance). With `direction`, faces looking that way are preferred; with
+        `outer`, layers further out win over the ones they cover."""
         k = min(k, len(self.points))
         _, ix = self.tree.query(p, k=k)
         ix = ix.reshape(len(p), k)
@@ -184,10 +314,15 @@ class Surface:
         q, b = closest_on_triangles(np.repeat(p, k, 0), self.tri[face.reshape(-1)])
         d = np.linalg.norm(q - np.repeat(p, k, 0), axis=1).reshape(n, k)
         cost = d
+        if outer:
+            off = q.reshape(n, k, 3) - p[:, None]
+            up = np.einsum("nkj,nj->nk", off, direction)
+            side = np.linalg.norm(off - up[..., None] * direction[:, None], axis=2)
+            cost = 3 * side + np.where(up > 0, 0.3 * up, -up)      # what the eye meets looking straight at the spot
         if direction is not None:
             dot = np.einsum("nkj,nj->nk", self.normal[face], direction)
             scale = d.min(1, keepdims=True) + 1e-6 + np.median(d) * 0.05
-            cost = d + scale * np.where(dot > 0.2, 0, 1.5 - dot)
+            cost = cost + scale * np.where(dot > 0.2, 0, 1.5 - dot)
         pick = cost.argmin(1)
         r = np.arange(n)
         return face[r, pick], q.reshape(n, k, 3)[r, pick], b.reshape(n, k, 3)[r, pick], d[r, pick]

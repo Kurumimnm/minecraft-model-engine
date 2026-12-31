@@ -18,6 +18,7 @@ from .mathx import mat_to_quat, quat_to_mat
 REST = {"translation": (0.0, 0.0, 0.0), "rotation": (0.0, 0.0, 0.0, 1.0), "scale": (1.0, 1.0, 1.0)}
 JUMP = 1e-4                                 # seconds; a step next to smooth curves becomes a very fast change
 MIN_STEP = 1 / 480
+PAIRS = 60_000                              # cuboid pairs measured at once
 
 
 @dataclass
@@ -419,19 +420,40 @@ def check_motion(d, clip, fps=60, limits=LIMITS):
 
     def distances(f, sel):
         a, b = i[sel], j[sel]
+        if len(a) > PAIRS:
+            return np.concatenate([_dist(f, a[k:k + PAIRS], b[k:k + PAIRS]) for k in range(0, len(a), PAIRS)])
+        return _dist(f, a, b)
+
+    def _dist(f, a, b):
         return _sat(centre[f, a], axes[f, a], half[f, a], centre[f, b], axes[f, b], half[f, b])
 
+    # only pairs whose surrounding spheres ever meet can touch; first whole bones, then their cuboids
+    reach = np.linalg.norm(half, axis=2) + 0.011
+    names = sorted(set(bone))
+    of = np.array([names.index(b) for b in bone])
+    ball = np.stack([centre[:, of == b].mean(1) for b in range(len(names))], 1)
+    size = np.stack([(np.linalg.norm(centre[:, of == b] - ball[:, b, None], axis=2) + reach[:, of == b]).max(1)
+                     for b in range(len(names))], 1)
+    meet = (np.linalg.norm(ball[:, :, None] - ball[:, None], axis=3) < size[:, :, None] + size[:, None]).any(0)
+    keep = meet[of[i], of[j]]
+    i, j = i[keep], j[keep]
+    near = np.zeros(len(i), bool)
+    left = np.arange(len(i))
+    for f in range(len(mats)):                          # frame by frame: all pairs at once would need gigabytes
+        hit = ((centre[f, i[left]] - centre[f, j[left]]) ** 2).sum(1) < (reach[f, i[left]] + reach[f, j[left]]) ** 2
+        near[left[hit]] = True
+        left = left[~hit]
+    i, j = i[near], j[near]
+    if not len(i):
+        return issues
     rest = distances(0, slice(None))
-    # only pairs whose surrounding spheres ever meet can touch
-    reach = np.linalg.norm(half, axis=2)
-    near = (np.linalg.norm(centre[:, i] - centre[:, j], axis=2) < reach[:, i] + reach[:, j]).any(0)
     joint: dict = {}
     for k in np.flatnonzero(rest < 0.02):
         a, b = bone[i[k]], bone[j[k]]
         if parent[a] == b or parent[b] == a:
             joint.setdefault((a, b) if parent[a] == b else (b, a), []).append(k)
     linked = {k for v in joint.values() for k in v}
-    free = np.array([k for k in np.flatnonzero(near) if k not in linked and parent[bone[i[k]]] != bone[j[k]]
+    free = np.array([k for k in range(len(i)) if k not in linked and parent[bone[i[k]]] != bone[j[k]]
                      and parent[bone[j[k]]] != bone[i[k]]], int)
     gap = {k: (0.0, 0.0) for k in joint}
     deep: dict = {}
@@ -440,11 +462,14 @@ def check_motion(d, clip, fps=60, limits=LIMITS):
             g = float(distances(f, np.array(pairs)).min())
             if g > gap[key][0]:
                 gap[key] = (g, float(times[f - 1]))
-        if len(free):
-            depth = -distances(f, free)
-            extra = depth - np.maximum(-rest[free], 0)
+        # deeper than allowed is impossible while the surrounding spheres overlap less than that
+        now = free[np.linalg.norm(centre[f, i[free]] - centre[f, j[free]], axis=1)
+                   < reach[f, i[free]] + reach[f, j[free]] - limits["penetration"]] if len(free) else free
+        if len(now):
+            depth = -distances(f, now)
+            extra = depth - np.maximum(-rest[now], 0)
             for k in np.flatnonzero((depth > 0) & (extra > limits["penetration"])):
-                key = (cubs[i[free[k]]]["part"], cubs[j[free[k]]]["part"])
+                key = (cubs[i[now[k]]]["part"], cubs[j[now[k]]]["part"])
                 if extra[k] > deep.get(key, (0, 0))[0]:
                     deep[key] = (float(extra[k]), float(times[f - 1]))
     issues += [{"kind": "joint_gap", "bone": a, "parent": b, "blocks": round(g, 4), "time": round(t, 3)}

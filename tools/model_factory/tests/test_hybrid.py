@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 import shapes
 from model_factory import animation, asset, bbmodel, config, convert, meshpart, source
-from model_factory.errors import InputError, NotImplementedYet, ValidationError
+from model_factory.errors import InputError, ValidationError
 
 
 @pytest.fixture(scope="module")
@@ -29,8 +29,8 @@ def test_only_named_parts_are_meshes(pennant):
     assert man["counts"]["triangles"] == 96 + len(hose["indices"]) // 3
     assert man["animations"]["sway"]["issues"] == []
     assert asset.validate(d, out) == []
-    with pytest.raises(NotImplementedYet):
-        bbmodel.export(d, out)
+    kinds = [e["type"] for e in bbmodel.export(d, out)["elements"]]
+    assert kinds.count("mesh") == 2 and kinds.count("cube") == len(d["cuboids"])
 
 
 def test_colours_and_texel_size_match_the_source(pennant):

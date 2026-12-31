@@ -1,0 +1,424 @@
+limit 0
+/kill @e[type=model_engine_test:display]
+/gamemode spectator @a
+/time set noon
+/weather clear
+/tick freeze
+/forceload add -32 -32 32 32
+seconds 5
+expect models 8
+frames 10
+camera 0.500000 101.200000 -8.500000 -0.000000 -0.000000
+shot gallery-front-empty
+camera 0.500000 101.200000 9.500000 -180.000000 -0.000000
+shot gallery-back-empty
+camera -8.500000 101.200000 0.500000 -90.000000 -0.000000
+shot gallery-left-empty
+camera 9.500000 101.200000 0.500000 90.000000 -0.000000
+shot gallery-right-empty
+camera 0.500000 110.199996 0.491000 -0.000000 89.942704
+shot gallery-top-empty
+camera 0.500000 92.200004 0.491000 -0.000000 -89.942704
+shot gallery-bottom-empty
+camera -4.660476 104.695807 -5.992212 -38.480198 22.856407
+shot gallery-above-empty
+camera 6.506814 96.909418 5.648698 130.601295 -28.472134
+shot gallery-below-empty
+/summon model_engine_test:display 0.5 100.0 0.5 {model:"example:gallery",size:1.0f,hurt:0b,clip:"",time:0f,attach:"",Rotation:[180.0f,0f]}
+frames 10
+expect entities 1
+camera 0.500000 101.200000 -8.500000 -0.000000 -0.000000
+shot gallery-front
+camera 0.500000 101.200000 9.500000 -180.000000 -0.000000
+shot gallery-back
+camera -8.500000 101.200000 0.500000 -90.000000 -0.000000
+shot gallery-left
+camera 9.500000 101.200000 0.500000 90.000000 -0.000000
+shot gallery-right
+camera 0.500000 110.199996 0.491000 -0.000000 89.942704
+shot gallery-top
+camera 0.500000 92.200004 0.491000 -0.000000 -89.942704
+shot gallery-bottom
+camera -4.660476 104.695807 -5.992212 -38.480198 22.856407
+shot gallery-above
+camera 6.506814 96.909418 5.648698 130.601295 -28.472134
+shot gallery-below
+/kill @e[type=model_engine_test:display]
+frames 5
+expect entities 0
+frames 10
+camera 0.000000 100.600000 -8.500000 -0.000000 -0.000000
+shot materials-front-empty
+camera 0.000000 100.600000 9.500000 -180.000000 -0.000000
+shot materials-back-empty
+camera -9.000000 100.600000 0.500000 -90.000000 -0.000000
+shot materials-left-empty
+camera 9.000000 100.600000 0.500000 90.000000 -0.000000
+shot materials-right-empty
+camera 0.000000 109.599996 0.491000 -0.000000 89.942704
+shot materials-top-empty
+camera 0.000000 91.600004 0.491000 -0.000000 -89.942704
+shot materials-bottom-empty
+camera -5.160476 104.095807 -5.992212 -38.480198 22.856407
+shot materials-above-empty
+camera 6.006814 96.309418 5.648698 130.601295 -28.472134
+shot materials-below-empty
+/summon model_engine_test:display 0.5 100.0 0.5 {model:"example:materials",size:1.0f,hurt:0b,clip:"",time:0f,attach:"",Rotation:[180.0f,0f]}
+frames 10
+expect entities 1
+camera 0.000000 100.600000 -8.500000 -0.000000 -0.000000
+shot materials-front
+camera 0.000000 100.600000 9.500000 -180.000000 -0.000000
+shot materials-back
+camera -9.000000 100.600000 0.500000 -90.000000 -0.000000
+shot materials-left
+camera 9.000000 100.600000 0.500000 90.000000 -0.000000
+shot materials-right
+camera 0.000000 109.599996 0.491000 -0.000000 89.942704
+shot materials-top
+camera 0.000000 91.600004 0.491000 -0.000000 -89.942704
+shot materials-bottom
+camera -5.160476 104.095807 -5.992212 -38.480198 22.856407
+shot materials-above
+camera 6.006814 96.309418 5.648698 130.601295 -28.472134
+shot materials-below
+/kill @e[type=model_engine_test:display]
+frames 5
+expect entities 0
+frames 10
+camera -4.160476 102.895807 -5.992212 -38.480198 22.856407
+shot mirrored-above-empty
+camera 7.006814 95.109418 5.648698 130.601295 -28.472134
+shot mirrored-below-empty
+/summon model_engine_test:display 0.5 100.0 0.5 {model:"example:materials",size:-1.0f,hurt:0b,clip:"",time:0f,attach:"",Rotation:[180.0f,0f]}
+frames 10
+expect entities 1
+camera -4.160476 102.895807 -5.992212 -38.480198 22.856407
+shot mirrored-above
+camera 7.006814 95.109418 5.648698 130.601295 -28.472134
+shot mirrored-below
+/kill @e[type=model_engine_test:display]
+frames 5
+expect entities 0
+frames 10
+camera -5.160476 104.095807 -5.992212 -38.480198 22.856407
+shot hurt-above-empty
+/summon model_engine_test:display 0.5 100.0 0.5 {model:"example:materials",size:1.0f,hurt:1b,clip:"",time:0f,attach:"",Rotation:[180.0f,0f]}
+frames 10
+expect entities 1
+camera -5.160476 104.095807 -5.992212 -38.480198 22.856407
+shot hurt-above
+/kill @e[type=model_engine_test:display]
+frames 5
+expect entities 0
+/time set midnight
+frames 10
+camera 0.000000 100.600000 9.500000 -180.000000 -0.000000
+shot night-back-empty
+camera 6.006814 96.309418 5.648698 130.601295 -28.472134
+shot night-below-empty
+/summon model_engine_test:display 0.5 100.0 0.5 {model:"example:materials",size:1.0f,hurt:0b,clip:"",time:0f,attach:"",Rotation:[180.0f,0f]}
+frames 10
+expect entities 1
+camera 0.000000 100.600000 9.500000 -180.000000 -0.000000
+shot night-back
+camera 6.006814 96.309418 5.648698 130.601295 -28.472134
+shot night-below
+/kill @e[type=model_engine_test:display]
+/time set noon
+frames 5
+expect entities 0
+frames 10
+camera -4.660476 104.895807 -5.592212 -38.480198 22.856407
+shot walker_move_035-above-empty
+camera -8.500000 101.400000 0.900000 -90.000000 -0.000000
+shot walker_move_035-left-empty
+/summon model_engine_test:display 0.5 100.0 0.5 {model:"example:walker",size:1.0f,hurt:0b,clip:"move",time:0.35f,attach:"",Rotation:[180.0f,0f]}
+frames 10
+expect entities 1
+camera -4.660476 104.895807 -5.592212 -38.480198 22.856407
+shot walker_move_035-above
+camera -8.500000 101.400000 0.900000 -90.000000 -0.000000
+shot walker_move_035-left
+/kill @e[type=model_engine_test:display]
+frames 5
+expect entities 0
+frames 10
+camera 0.500000 102.000000 -10.100000 -0.000000 -0.000000
+shot walker-front-empty
+camera 0.500000 102.000000 11.900000 -180.000000 -0.000000
+shot walker-back-empty
+camera -10.500000 102.000000 0.900000 -90.000000 -0.000000
+shot walker-left-empty
+camera 11.500000 102.000000 0.900000 90.000000 -0.000000
+shot walker-right-empty
+camera 0.500000 112.999995 0.889000 -0.000000 89.942704
+shot walker-top-empty
+camera 0.500000 91.000005 0.889000 -0.000000 -89.942704
+shot walker-bottom-empty
+camera -5.807249 106.272652 -7.034926 -38.480198 22.856407
+shot walker-above-empty
+camera 7.841662 96.755956 7.192853 130.601295 -28.472134
+shot walker-below-empty
+/summon model_engine_test:display 0.5 100.0 0.5 {model:"example:walker",size:1.0f,hurt:0b,clip:"move",time:0.35f,attach:"example:joint",Rotation:[180.0f,0f]}
+frames 10
+expect entities 1
+camera 0.500000 102.000000 -10.100000 -0.000000 -0.000000
+shot walker-front
+camera 0.500000 102.000000 11.900000 -180.000000 -0.000000
+shot walker-back
+camera -10.500000 102.000000 0.900000 -90.000000 -0.000000
+shot walker-left
+camera 11.500000 102.000000 0.900000 90.000000 -0.000000
+shot walker-right
+camera 0.500000 112.999995 0.889000 -0.000000 89.942704
+shot walker-top
+camera 0.500000 91.000005 0.889000 -0.000000 -89.942704
+shot walker-bottom
+camera -5.807249 106.272652 -7.034926 -38.480198 22.856407
+shot walker-above
+camera 7.841662 96.755956 7.192853 130.601295 -28.472134
+shot walker-below
+/kill @e[type=model_engine_test:display]
+frames 5
+expect entities 0
+frames 10
+camera -33.903176 129.305377 -42.781415 -38.480198 22.856407
+shot walker_size_6.0-above-empty
+/summon model_engine_test:display 0.5 100.0 0.5 {model:"example:walker",size:6.0f,hurt:0b,clip:"move",time:0.6f,attach:"",Rotation:[180.0f,0f]}
+frames 10
+expect entities 1
+camera -33.903176 129.305377 -42.781415 -38.480198 22.856407
+shot walker_size_6.0-above
+/kill @e[type=model_engine_test:display]
+frames 5
+expect entities 0
+frames 10
+camera 0.800000 101.600000 -7.500000 -0.000000 -0.000000
+shot pennant-front-empty
+camera 0.800000 101.600000 8.500000 -180.000000 -0.000000
+shot pennant-back-empty
+camera -7.200000 101.600000 0.500000 -90.000000 -0.000000
+shot pennant-left-empty
+camera 8.800000 101.600000 0.500000 90.000000 -0.000000
+shot pennant-right-empty
+camera 0.800000 109.599996 0.492000 -0.000000 89.942704
+shot pennant-top-empty
+camera 0.800000 93.600004 0.492000 -0.000000 -89.942704
+shot pennant-bottom-empty
+camera -3.787090 104.707384 -5.270855 -38.480198 22.856407
+shot pennant-above-empty
+camera 6.139390 97.786150 5.076620 130.601295 -28.472134
+shot pennant-below-empty
+/summon model_engine_test:display 0.5 100.0 0.5 {model:"example:pennant",size:1.0f,hurt:0b,clip:"sway",time:0.45f,attach:"",Rotation:[180.0f,0f]}
+frames 10
+expect entities 1
+camera 0.800000 101.600000 -7.500000 -0.000000 -0.000000
+shot pennant-front
+camera 0.800000 101.600000 8.500000 -180.000000 -0.000000
+shot pennant-back
+camera -7.200000 101.600000 0.500000 -90.000000 -0.000000
+shot pennant-left
+camera 8.800000 101.600000 0.500000 90.000000 -0.000000
+shot pennant-right
+camera 0.800000 109.599996 0.492000 -0.000000 89.942704
+shot pennant-top
+camera 0.800000 93.600004 0.492000 -0.000000 -89.942704
+shot pennant-bottom
+camera -3.787090 104.707384 -5.270855 -38.480198 22.856407
+shot pennant-above
+camera 6.139390 97.786150 5.076620 130.601295 -28.472134
+shot pennant-below
+/kill @e[type=model_engine_test:display]
+frames 5
+expect entities 0
+frames 10
+camera -3.787090 104.707384 -5.270855 -38.480198 22.856407
+shot pennant_bent-above-empty
+camera 6.139390 97.786150 5.076620 130.601295 -28.472134
+shot pennant_bent-below-empty
+camera -7.200000 101.600000 0.500000 -90.000000 -0.000000
+shot pennant_bent-left-empty
+/summon model_engine_test:display 0.5 100.0 0.5 {model:"example:pennant",size:1.0f,hurt:0b,clip:"sway",time:1.4f,attach:"",Rotation:[180.0f,0f]}
+frames 10
+expect entities 1
+camera -3.787090 104.707384 -5.270855 -38.480198 22.856407
+shot pennant_bent-above
+camera 6.139390 97.786150 5.076620 130.601295 -28.472134
+shot pennant_bent-below
+camera -7.200000 101.600000 0.500000 -90.000000 -0.000000
+shot pennant_bent-left
+/kill @e[type=model_engine_test:display]
+frames 5
+expect entities 0
+frames 10
+camera 0.500000 120.500000 -13.500000 -0.000000 -0.000000
+shot socket_only-front-empty
+/summon model_engine_test:display 0.5 100.0 0.5 {model:"example:walker",size:4.0f,hurt:0b,clip:"turn",time:0.3f,attach:"example:joint",Rotation:[180.0f,0f]}
+frames 10
+expect entities 1
+camera 0.500000 120.500000 -13.500000 -0.000000 -0.000000
+shot socket_only-front
+/kill @e[type=model_engine_test:display]
+frames 5
+expect entities 0
+camera 0 108 -14 0 25
+seconds 2
+bench empty 600
+/summon model_engine_test:display -14 100 0 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/tick unfreeze
+seconds 2
+expect entities 1
+bench walkers_1 600
+/summon model_engine_test:display -10 100 0 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display -6 100 0 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display -2 100 0 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display 2 100 0 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display 6 100 0 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display 10 100 0 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display 14 100 0 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display -14 100 4 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display -10 100 4 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display -6 100 4 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display -2 100 4 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display 2 100 4 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display 6 100 4 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display 10 100 4 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display 14 100 4 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/tick unfreeze
+seconds 2
+expect entities 16
+bench walkers_16 600
+/summon model_engine_test:display -14 100 8 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display -10 100 8 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display -6 100 8 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display -2 100 8 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display 2 100 8 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display 6 100 8 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display 10 100 8 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display 14 100 8 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display -14 100 12 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display -10 100 12 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display -6 100 12 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display -2 100 12 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display 2 100 12 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display 6 100 12 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display 10 100 12 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display 14 100 12 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display -14 100 16 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display -10 100 16 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display -6 100 16 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display -2 100 16 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display 2 100 16 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display 6 100 16 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display 10 100 16 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display 14 100 16 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display -14 100 20 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display -10 100 20 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display -6 100 20 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display -2 100 20 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display 2 100 20 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display 6 100 20 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display 10 100 20 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display 14 100 20 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display -14 100 24 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display -10 100 24 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display -6 100 24 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display -2 100 24 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display 2 100 24 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display 6 100 24 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display 10 100 24 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display 14 100 24 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display -14 100 28 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display -10 100 28 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display -6 100 28 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display -2 100 28 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display 2 100 28 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display 6 100 28 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display 10 100 28 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/summon model_engine_test:display 14 100 28 {model:"example:walker",size:1f,clip:"live",patrol:1b}
+/tick unfreeze
+seconds 2
+expect entities 64
+bench walkers_64 600
+shot crowd
+limit 120
+seconds 1
+bench walkers_64_limit_120 600
+limit 0
+/kill @e[type=model_engine_test:display]
+seconds 1
+/summon model_engine_test:display -14 100 0 {model:"example:fine",size:1f}
+/summon model_engine_test:display -10 100 0 {model:"example:fine",size:1f}
+/summon model_engine_test:display -6 100 0 {model:"example:fine",size:1f}
+/summon model_engine_test:display -2 100 0 {model:"example:fine",size:1f}
+/summon model_engine_test:display 2 100 0 {model:"example:fine",size:1f}
+/summon model_engine_test:display 6 100 0 {model:"example:fine",size:1f}
+/summon model_engine_test:display 10 100 0 {model:"example:fine",size:1f}
+/summon model_engine_test:display 14 100 0 {model:"example:fine",size:1f}
+/summon model_engine_test:display -14 100 4 {model:"example:fine",size:1f}
+/summon model_engine_test:display -10 100 4 {model:"example:fine",size:1f}
+/summon model_engine_test:display -6 100 4 {model:"example:fine",size:1f}
+/summon model_engine_test:display -2 100 4 {model:"example:fine",size:1f}
+/summon model_engine_test:display 2 100 4 {model:"example:fine",size:1f}
+/summon model_engine_test:display 6 100 4 {model:"example:fine",size:1f}
+/summon model_engine_test:display 10 100 4 {model:"example:fine",size:1f}
+/summon model_engine_test:display 14 100 4 {model:"example:fine",size:1f}
+/summon model_engine_test:display -14 100 8 {model:"example:fine",size:1f}
+/summon model_engine_test:display -10 100 8 {model:"example:fine",size:1f}
+/summon model_engine_test:display -6 100 8 {model:"example:fine",size:1f}
+/summon model_engine_test:display -2 100 8 {model:"example:fine",size:1f}
+/summon model_engine_test:display 2 100 8 {model:"example:fine",size:1f}
+/summon model_engine_test:display 6 100 8 {model:"example:fine",size:1f}
+/summon model_engine_test:display 10 100 8 {model:"example:fine",size:1f}
+/summon model_engine_test:display 14 100 8 {model:"example:fine",size:1f}
+/summon model_engine_test:display -14 100 12 {model:"example:fine",size:1f}
+/summon model_engine_test:display -10 100 12 {model:"example:fine",size:1f}
+/summon model_engine_test:display -6 100 12 {model:"example:fine",size:1f}
+/summon model_engine_test:display -2 100 12 {model:"example:fine",size:1f}
+/summon model_engine_test:display 2 100 12 {model:"example:fine",size:1f}
+/summon model_engine_test:display 6 100 12 {model:"example:fine",size:1f}
+/summon model_engine_test:display 10 100 12 {model:"example:fine",size:1f}
+/summon model_engine_test:display 14 100 12 {model:"example:fine",size:1f}
+/summon model_engine_test:display -14 100 16 {model:"example:fine",size:1f}
+/summon model_engine_test:display -10 100 16 {model:"example:fine",size:1f}
+/summon model_engine_test:display -6 100 16 {model:"example:fine",size:1f}
+/summon model_engine_test:display -2 100 16 {model:"example:fine",size:1f}
+/summon model_engine_test:display 2 100 16 {model:"example:fine",size:1f}
+/summon model_engine_test:display 6 100 16 {model:"example:fine",size:1f}
+/summon model_engine_test:display 10 100 16 {model:"example:fine",size:1f}
+/summon model_engine_test:display 14 100 16 {model:"example:fine",size:1f}
+/summon model_engine_test:display -14 100 20 {model:"example:fine",size:1f}
+/summon model_engine_test:display -10 100 20 {model:"example:fine",size:1f}
+/summon model_engine_test:display -6 100 20 {model:"example:fine",size:1f}
+/summon model_engine_test:display -2 100 20 {model:"example:fine",size:1f}
+/summon model_engine_test:display 2 100 20 {model:"example:fine",size:1f}
+/summon model_engine_test:display 6 100 20 {model:"example:fine",size:1f}
+/summon model_engine_test:display 10 100 20 {model:"example:fine",size:1f}
+/summon model_engine_test:display 14 100 20 {model:"example:fine",size:1f}
+/summon model_engine_test:display -14 100 24 {model:"example:fine",size:1f}
+/summon model_engine_test:display -10 100 24 {model:"example:fine",size:1f}
+/summon model_engine_test:display -6 100 24 {model:"example:fine",size:1f}
+/summon model_engine_test:display -2 100 24 {model:"example:fine",size:1f}
+/summon model_engine_test:display 2 100 24 {model:"example:fine",size:1f}
+/summon model_engine_test:display 6 100 24 {model:"example:fine",size:1f}
+/summon model_engine_test:display 10 100 24 {model:"example:fine",size:1f}
+/summon model_engine_test:display 14 100 24 {model:"example:fine",size:1f}
+/summon model_engine_test:display -14 100 28 {model:"example:fine",size:1f}
+/summon model_engine_test:display -10 100 28 {model:"example:fine",size:1f}
+/summon model_engine_test:display -6 100 28 {model:"example:fine",size:1f}
+/summon model_engine_test:display -2 100 28 {model:"example:fine",size:1f}
+/summon model_engine_test:display 2 100 28 {model:"example:fine",size:1f}
+/summon model_engine_test:display 6 100 28 {model:"example:fine",size:1f}
+/summon model_engine_test:display 10 100 28 {model:"example:fine",size:1f}
+/summon model_engine_test:display 14 100 28 {model:"example:fine",size:1f}
+seconds 2
+expect entities 64
+option lod 0
+bench fine_64_full 600
+option lod 1
+bench fine_64_lod 600
+shot many
+/kill @e[type=model_engine_test:display]
+seconds 1
+expect entities 0

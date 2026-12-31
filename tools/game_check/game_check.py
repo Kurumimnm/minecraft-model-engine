@@ -3,6 +3,12 @@
     python game_check.py plan run/check            writes run/check/steps.txt and scenes.json
     ./gradlew runClient -Pworld=flat -PgameCheck=run/check/steps.txt
     python game_check.py compare run/check run/screenshots
+    python game_check.py gpu                       writes scripts/gpu.txt and gpu.json for `gradlew gpuCheck`
+
+    python game_check.py models run/check knight=build/knight ...   the same check for converted assets of your own,
+                                                   at rest and at four moments of every clip
+
+compare also takes an unpacked build/gpu-check.zip: compare <folder> <folder>/screenshots
 
 For every camera the game takes a picture with and without the objects; the difference is where the model is.
 The expected picture uses the camera matrices reported by the game and nothing else from the engine.
@@ -26,6 +32,8 @@ from model_factory.render import raster_screen  # noqa: E402
 ASSETS = ROOT / "src/testmod/resources/assets/example/model_engine"
 CENTER = np.array([0.5, 100.0, 0.5])
 ENTITY = "model_engine_test:display"
+META = {"pack": {"description": "model engine check", "min_format": 1, "max_format": 9999, "pack_format": 100,
+                 "supported_formats": [1, 9999]}}
 
 
 def orbit(target, direction, distance):
@@ -96,19 +104,37 @@ def scenes():
 def packs(run: Path):
     """Resource packs that break one model and replace another."""
     import shutil
-    meta = {"pack": {"description": "model engine check", "min_format": 1, "max_format": 9999, "pack_format": 100,
-                     "supported_formats": [1, 9999]}}
     for name in ("damaged", "swapped"):
         root = run / "resourcepacks" / name
         shutil.rmtree(root, ignore_errors=True)
         root.mkdir(parents=True)
-        (root / "pack.mcmeta").write_text(json.dumps(meta))
+        (root / "pack.mcmeta").write_text(json.dumps(META))
         base = root / "assets/example/model_engine"
         if name == "damaged":
             (base / "damaged").mkdir(parents=True)
             (base / "damaged/model.json").write_text('{"schemaVersion": 1, "id": ')
         else:
             shutil.copytree(ASSETS / "joint", base / "gallery")
+
+
+def shots(data, kill):
+    """Steps that photograph every scene with and without its objects."""
+    s = []
+    for sc in data:
+        cams = [(f"{sc['name']}-{k}", " ".join(f"{v:.6f}" for v in cam)) for k, cam in sc["cameras"].items()]
+        s += [*sc.get("before", []), "frames 10"]
+        for n, cam in cams:
+            s += [f"camera {cam}", f"shot {n}-empty"]
+        for o in sc["objects"]:
+            x, y, z = o["at"]
+            s.append(f"/summon {ENTITY} {x} {y} {z} {{model:\"{o.get('space', 'example')}:{o['model']}\",size:{o['size']}f,"
+                     f"hurt:{int(o.get('hurt', False))}b,clip:\"{o.get('clip', '')}\",time:{o.get('time', 0)}f,"
+                     f"attach:\"{'example:' + o['attach'] if o.get('attach') else ''}\",Rotation:[{o['yaw']}f,0f]}}")
+        s += ["frames 10", f"expect entities {len(sc['objects'])}"]
+        for n, cam in cams:
+            s += [f"camera {cam}", f"shot {n}"]
+        s += [kill, *sc.get("after", []), "frames 5", "expect entities 0"]
+    return s
 
 
 def plan(out: Path):
@@ -118,20 +144,7 @@ def plan(out: Path):
     s = [kill, "/gamemode spectator @a", "/time set noon", "/weather clear", "/tick freeze",
          "/forceload add -32 -32 32 32", "frames 40", "expect models 8"]
     data = scenes()
-    for sc in data:
-        cams = [(f"{sc['name']}-{k}", " ".join(f"{v:.6f}" for v in cam)) for k, cam in sc["cameras"].items()]
-        s += [*sc.get("before", []), "frames 10"]
-        for n, cam in cams:
-            s += [f"camera {cam}", f"shot {n}-empty"]
-        for o in sc["objects"]:
-            x, y, z = o["at"]
-            s.append(f"/summon {ENTITY} {x} {y} {z} {{model:\"example:{o['model']}\",size:{o['size']}f,"
-                     f"hurt:{int(o.get('hurt', False))}b,clip:\"{o.get('clip', '')}\",time:{o.get('time', 0)}f,"
-                     f"attach:\"{'example:' + o['attach'] if o.get('attach') else ''}\",Rotation:[{o['yaw']}f,0f]}}")
-        s += ["frames 10", f"expect entities {len(sc['objects'])}"]
-        for n, cam in cams:
-            s += [f"camera {cam}", f"shot {n}"]
-        s += [kill, *sc.get("after", []), "frames 5", "expect entities 0"]
+    s += shots(data, kill)
     s += ["bench none 60"]
     for i in range(64):
         s.append(f"/summon {ENTITY} {i % 8 * 4 - 14} 100 {i // 8 * 4} {{model:\"example:gallery\",size:1f}}")
@@ -147,13 +160,74 @@ def plan(out: Path):
     (out / "scenes.json").write_text(json.dumps(data, indent=1))
 
 
+def models(out: Path, given):
+    """Converted assets: put into a resource pack, photographed at rest and in motion, and timed as a crowd."""
+    import shutil
+    out.mkdir(parents=True, exist_ok=True)
+    pack = ROOT / "run/resourcepacks/practical"
+    shutil.rmtree(pack, ignore_errors=True)
+    data = []
+    for name, folder in given.items():
+        folder = folder.resolve()
+        d = asset.read(folder)
+        to = pack / "assets/practical/model_engine" / name
+        shutil.copytree(folder, to, ignore=shutil.ignore_patterns("preview", "editable", "manifest.json"))
+        tri = asset.soup(d, folder).tri.reshape(-1, 3)
+        middle, reach = (tri.min(0) + tri.max(0)) / 2, float(np.linalg.norm(np.ptp(tri, 0)))
+        poses = [("rest", "", 0.0)]
+        for clip in d["animations"]:
+            length = asset.read_clip(d, folder, clip)["duration"]
+            poses += [(f"{clip}_{i}", clip, round(length * (i + 0.5) / 4, 3)) for i in range(4)]
+        for label, clip, t in poses:
+            views = ALL if label == "rest" else {k: ALL[k] for k in ("above", "left")}
+            data.append({"name": f"{name}_{label}", "check": "texture", "folders": {name: str(folder)},
+                         "objects": [{"model": name, "space": "practical", "at": CENTER.tolist(), "size": 1.0, "yaw": 180.0, "clip": clip, "time": t}],
+                         "cameras": {k: orbit(CENTER + middle, v, 1.25 * reach) for k, v in views.items()}})
+    (pack / "pack.mcmeta").write_text(json.dumps(META))
+    kill = f"/kill @e[type={ENTITY}]"
+    s = ["limit 0", kill, "/gamemode spectator @a", "/time set noon", "/weather clear", "/tick freeze", "/forceload add -32 -32 32 32",
+         "frames 40", "packs practical", "frames 20", *shots(data, kill), "/tick unfreeze"]
+    for name in given:
+        clip = next(iter(asset.read(given[name])["animations"]), "")
+        for i in range(16):
+            s.append(f'/summon {ENTITY} {i % 4 * 5 - 7} 100 {i // 4 * 5} {{model:"practical:{name}",size:1f,clip:"{clip and "loop:" + clip}"}}')
+        s += ["camera 0 107 -10 0 25", "seconds 1", "expect entities 16", f"shot {name}_crowd", f"bench {name}_16 120", kill, "frames 5"]
+    (out / "steps.txt").write_text("\n".join(s) + "\n")
+    (out / "scenes.json").write_text(json.dumps(data, indent=1))
+
+
+def gpu(folder: Path):
+    """A shorter check without resource packs, then frame times: `gradlew gpuCheck` needs no Python."""
+    kill = f"/kill @e[type={ENTITY}]"
+    names = {"gallery", "materials", "mirrored", "hurt", "night", "walker", "walker_move_035", "walker_size_6.0", "pennant",
+             "pennant_bent", "socket_only"}
+    data = [x for x in scenes() if x["name"] in names]
+    s = ["limit 0", kill, "/gamemode spectator @a", "/time set noon", "/weather clear", "/tick freeze",
+         "/forceload add -32 -32 32 32", "seconds 5", "expect models 8", *shots(data, kill)]
+    s += ["camera 0 108 -14 0 25", "seconds 2", "bench empty 600"]
+    done = 0
+    for n in (1, 16, 64):
+        for i in range(done, n):
+            s.append(f"/summon {ENTITY} {i % 8 * 4 - 14} 100 {i // 8 * 4} "
+                     '{model:"example:walker",size:1f,clip:"live",patrol:1b}')
+        done = n
+        s += ["/tick unfreeze", "seconds 2", f"expect entities {n}", f"bench walkers_{n} 600"]
+    s += ["shot crowd", "limit 120", "seconds 1", "bench walkers_64_limit_120 600", "limit 0", kill, "seconds 1"]
+    for i in range(64):
+        s.append(f"/summon {ENTITY} {i % 8 * 4 - 14} 100 {i // 8 * 4} {{model:\"example:fine\",size:1f}}")
+    s += ["seconds 2", "expect entities 64", "option lod 0", "bench fine_64_full 600", "option lod 1", "bench fine_64_lod 600",
+          "shot many", kill, "seconds 1", "expect entities 0"]
+    (folder / "gpu.txt").write_text("\n".join(s) + "\n", newline="\n")
+    (folder / "gpu.json").write_text(json.dumps(data, indent=1) + "\n", newline="\n")
+
+
 def expected(scene, camera, width, height):
     """(object face id or -1, unlit colour, glow, group) per pixel, from the asset files."""
     proj = np.array(camera["projection"]).reshape(4, 4).T
     view = np.array(camera["view"]).reshape(4, 4).T
     tris, shades, start = [], [], [0]
     for o in scene["objects"]:
-        root = ASSETS / scene.get("asset", {}).get(o["model"], o["model"])
+        root = Path(scene["folders"][o["model"]]) if "folders" in scene else ASSETS / scene.get("asset", {}).get(o["model"], o["model"])
         d = asset.read(root)
         pose = animation.sample(d, asset.read_clip(d, root, o["clip"]), o["time"]) if o.get("clip") else None
         soups = [asset.soup(d, root, pose)]
@@ -271,7 +345,7 @@ def check(args):
 
 
 def compare(out: Path, shots: Path):
-    jobs = [(s, c, shots) for s in json.loads((out / "scenes.json").read_text()) for c in s["cameras"]]
+    jobs = [(s, c, shots) for s in json.loads((out / ("scenes.json" if (out / "scenes.json").is_file() else "gpu.json")).read_text()) for c in s["cameras"]]
     with ProcessPoolExecutor() as ex:
         rows = list(ex.map(check, jobs))
     for r in rows:
@@ -285,6 +359,10 @@ def compare(out: Path, shots: Path):
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "plan":
         plan(Path(sys.argv[2]))
+    elif len(sys.argv) > 3 and sys.argv[1] == "models" and all("=" in a for a in sys.argv[3:]):
+        models(Path(sys.argv[2]), {a.split("=", 1)[0]: Path(a.split("=", 1)[1]) for a in sys.argv[3:]})
+    elif sys.argv[1:] == ["gpu"]:
+        gpu(ROOT / "tools/game_check/scripts")
     elif len(sys.argv) == 4 and sys.argv[1] == "compare":
         sys.exit(compare(Path(sys.argv[2]), Path(sys.argv[3])))
     else:

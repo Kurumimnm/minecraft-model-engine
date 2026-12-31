@@ -8,12 +8,13 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import sys
 from pathlib import Path
 
 import yaml
 
-from . import __version__, animation, asset, bbmodel, convert, performance
+from . import __version__, animation, asset, bbmodel, convert, edit, performance
 from . import config as conf
 from .errors import EXIT_NEEDS_REVIEW, FactoryError, OutputError
 from .render import VIEWS, Frame, render
@@ -29,12 +30,20 @@ def _refuse(path: Path, force):
 
 def cmd_inspect(a):
     cfg = conf.load(a.config)
-    info = convert.inspect(a.input, cfg)
+    if a.write_config and not a.config:         # a fresh start: let the tool suggest how to cut the model
+        cfg = conf.parse({"mode": "detailed_cuboid", "auto": {"split": a.split != "nodes"},
+                          "texture": {"sampling": "dominant"}, "joints": {"fill": True}, "input": {k: v for k, v in (
+                              ("target_height", a.height), ("forward", a.forward), ("origin", a.height and "bottom_center"))
+                              if v}})
+    if a.picture:
+        _refuse(Path(a.picture), a.force)
+    info = convert.inspect(a.input, cfg, a.picture)
     if a.write_config:
         p = Path(a.write_config)
         _refuse(p, a.force)
-        start = {"schemaVersion": 1, "id": cfg["id"], "mode": "detailed_cuboid", "seed": 0, "input": cfg["input"],
-                 "defaults": cfg["defaults"], "parts": [{"id": q["id"], "match": q["match"]} for q in info["parts"]]}
+        start = {"schemaVersion": 1, "id": cfg["id"], "mode": cfg["mode"] if a.config else "detailed_cuboid", "seed": 0,
+                 "input": cfg["input"], "texture": cfg["texture"], "joints": cfg["joints"], "defaults": cfg["defaults"],
+                 "parts": [{"id": q["id"], "match": q["match"], **q["settings"]} for q in info["parts"]]}
         p.write_text("# Automatic part split. Edit match rules and add per-part settings; see tools/model_factory/README.md\n"
                      + yaml.safe_dump(start, sort_keys=False, allow_unicode=True), "utf-8", newline="\n")
         log.info("wrote %s", p)
@@ -43,7 +52,7 @@ def cmd_inspect(a):
 
 
 def cmd_convert(a):
-    man = convert.convert(a.input, conf.load(a.config), a.out, a.force)
+    man = convert.convert(a.input, conf.load(a.config), a.out, a.force, a.jobs or min(os.cpu_count() or 1, 8))
     for w in man["warnings"]:
         log.warning("%s", w)
     for v, x in man["views"].items():
@@ -106,11 +115,29 @@ def cmd_export(a):
     asset.validate(d, root)
     out = Path(a.out) if a.out else root / "export" / (d["id"].split(":")[1].split("/")[-1] + ".bbmodel")
     _refuse(out, a.force)
-    if d["animations"]:
-        log.warning("animations are not part of the .bbmodel export: %s", ", ".join(d["animations"]))
-    out.write_text(json.dumps(bbmodel.export(d, root), ensure_ascii=False, allow_nan=False), "utf-8", newline="\n")
+    clips = {n: asset.read_clip(d, root, n) for n in d["animations"]}
+    if any(len(m["bones"]) > 1 for m in d["meshes"]):
+        log.warning("Blockbench shows bending meshes as rigid ones; `apply` puts the bending back")
+    out.write_text(json.dumps(bbmodel.export(d, root, clips), ensure_ascii=False, allow_nan=False), "utf-8", newline="\n")
     log.info("wrote %s", out)
     return 0
+
+
+def cmd_apply(a):
+    man = edit.apply(a.asset, a.edited, a.out, a.force)
+    for w in man["warnings"]:
+        log.warning("%s", w)
+    print(json.dumps(man["edits"], indent=1, ensure_ascii=False))
+    log.info("%d cuboids, %d bones -> %s", man["counts"]["cuboids"], man["counts"]["bones"], a.out)
+    return 0
+
+
+def cmd_evaluate(a):
+    r, why = edit.evaluate(a.asset, a.prototype, conf.load(a.config), a.out)
+    print(json.dumps(r["summary"], indent=1))
+    for x in why:
+        log.warning("needs review: %s", x)
+    return EXIT_NEEDS_REVIEW if why else 0
 
 
 def main(argv=None):
@@ -123,6 +150,11 @@ def main(argv=None):
     c.add_argument("input")
     c.add_argument("--config")
     c.add_argument("--write-config", metavar="FILE", help="save an editable starting config")
+    c.add_argument("--picture", metavar="FILE", help="save a picture that shows and names the suggested parts")
+    c.add_argument("--split", choices=["auto", "nodes"], default="auto",
+                   help="without --config: suggest parts by bones and thin details, or one part per object")
+    c.add_argument("--height", type=float, help="without --config: make the model this many blocks high")
+    c.add_argument("--forward", help="without --config: the axis the prototype faces, such as -z")
     c.add_argument("--force", action="store_true")
     c.set_defaults(run=cmd_inspect)
     c = s.add_parser("convert", help="convert a prototype into a cuboid asset")
@@ -130,6 +162,7 @@ def main(argv=None):
     c.add_argument("--config")
     c.add_argument("--out", required=True)
     c.add_argument("--force", action="store_true", help="replace an asset this tool made earlier")
+    c.add_argument("--jobs", type=int, default=0, help="processes to use; the result does not depend on it")
     c.set_defaults(run=cmd_convert)
     c = s.add_parser("preview", help="render an asset")
     c.add_argument("asset")
@@ -147,6 +180,18 @@ def main(argv=None):
     c.add_argument("--clip", action="append")
     c.add_argument("--fps", type=int, default=60)
     c.set_defaults(run=cmd_motion)
+    c = s.add_parser("apply", help="take over changes made in Blockbench to an exported asset")
+    c.add_argument("asset", help="the asset that was exported")
+    c.add_argument("edited", help="the .bbmodel saved by Blockbench")
+    c.add_argument("--out", required=True, help="folder of the new asset; the exported one stays as it is")
+    c.add_argument("--force", action="store_true")
+    c.set_defaults(run=cmd_apply)
+    c = s.add_parser("evaluate", help="compare an asset, edited or not, with its prototype from ten sides and in motion")
+    c.add_argument("asset")
+    c.add_argument("prototype")
+    c.add_argument("--config", help="the config the asset was converted with")
+    c.add_argument("--out", help="folder for quality.png and quality.json (default: preview/ of the asset)")
+    c.set_defaults(run=cmd_evaluate)
     c = s.add_parser("export", help="write another format")
     c.add_argument("asset")
     c.add_argument("--format", choices=["bbmodel"], required=True)

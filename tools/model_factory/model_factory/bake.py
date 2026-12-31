@@ -112,6 +112,27 @@ class Atlas:
         return rgba, glow, rects
 
 
+def _dominant(mesh, it, box, face, shape, nrm, n=3):
+    """The colour that is closest to all others among n x n looks into each texel: a real colour of the source, never
+    a blend, and a single stray point cannot decide."""
+    h, w = shape
+    _, c, u, v = (np.array(x, float) for x in FACES[face])
+    a, b = (np.arange(w * n) + 0.5) / (w * n), (np.arange(h * n) + 0.5) / (h * n)
+    p = c * box.size / 2 + a[None, :, None] * (u * box.size) + b[:, None, None] * (v * box.size)
+    p = (box.center + p @ box.rot.T).reshape(-1, 3)
+    f, _, bary, _ = it["surface"].nearest(p, np.broadcast_to(nrm, p.shape), 32, True)
+    rgba, glow = sample(mesh, it["faces"][f], bary)
+
+    def cells(x):
+        return x.reshape(h, n, w, n, -1).transpose(0, 2, 1, 3, 4).reshape(h * w, n * n, -1)
+
+    rgba, glow = cells(rgba), cells(glow)
+    look = np.concatenate([srgb_to_lab(np.maximum(rgba[..., :3], glow)), rgba[..., 3:] * 100], -1)
+    pick = np.linalg.norm(look[:, :, None] - look[:, None], axis=-1).sum(2).argmin(1)
+    r = np.arange(h * w)
+    return rgba[r, pick], glow[r, pick]
+
+
 def bake(mesh, items, cfg, seed, extra=()):
     """items: list of dicts with box, bone, surface (Surface) and faces (indices into mesh for the surface).
 
@@ -127,7 +148,8 @@ def bake(mesh, items, cfg, seed, extra=()):
         near = [k for k, o in enumerate(items) if k != n and o["bone"] == it["bone"]
                 and np.linalg.norm(o["box"].center - box.center) < radius[n] + radius[k]]
         for face in FACES:
-            pos, nrm = face_texels(box, face, t["density"])
+            density = it.get("density") or t["density"]
+            pos, nrm = face_texels(box, face, density)
             flat = pos.reshape(-1, 3)
             if near:
                 quad = face_quad(box, face)
@@ -146,8 +168,11 @@ def bake(mesh, items, cfg, seed, extra=()):
                 if t["cull_hidden_faces"] and hidden.all():
                     rec[face] = None
                     continue
-            f, _, bary, _ = it["surface"].nearest(flat, np.broadcast_to(nrm, flat.shape))
-            rgba, glow = sample(mesh, it["faces"][f], bary)
+            if t["sampling"] == "dominant":
+                rgba, glow = _dominant(mesh, it, box, face, pos.shape[:2], nrm)
+            else:
+                f, _, bary, _ = it["surface"].nearest(flat, np.broadcast_to(nrm, flat.shape))
+                rgba, glow = sample(mesh, it["faces"][f], bary)
             if t["bake_lighting"]:
                 l = np.array([-0.35, 0.8, -0.49])
                 rgba[:, :3] *= 0.7 + 0.3 * max(float(nrm @ l), 0)

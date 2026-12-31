@@ -17,7 +17,7 @@ from scipy import ndimage
 
 from . import geometry as geo
 from .geometry import Box
-from .mathx import srgb_to_lab
+from .mathx import axis_angle, srgb_to_lab
 
 COUNT_PENALTY = 0.01       # score lost each time the number of cuboids doubles
 
@@ -54,8 +54,9 @@ class Region:
         return (self.lo + (ix + jitter) * self.cell) @ self.rot.T
 
 
-def pick_frame(tri, sheet, thickness, angle_snap):
-    """World axes unless a turned box is clearly tighter, so upright parts stay upright."""
+def pick_frame(tri, sheet, thickness, angle_snap, level=False):
+    """level: keep the X axis, so the frame suits a shape that is mirrored about x = 0.
+    World axes unless a turned box is clearly tighter, so upright parts stay upright."""
     if sheet:
         n, _ = geo.normals(tri)
         off = n[:, None] * thickness / 2
@@ -68,8 +69,13 @@ def pick_frame(tri, sheet, thickness, angle_snap):
         lo, hi = geo.box_in(hull, r)
         return float(np.prod(np.maximum(hi - lo, 1e-9)))
 
-    best_v, best_r = geo.tight_frame(hull, [np.eye(3), geo.pca_frame(hull)])
-    nf = geo.normal_frame(tri)
+    if level:
+        turned = [axis_angle([1, 0, 0], np.radians(a)) for a in np.arange(-44, 45, 2.0)]
+        best_r = min(turned, key=vol)
+        nf, best_v = None, vol(best_r)
+    else:
+        best_v, best_r = geo.tight_frame(hull, [np.eye(3), geo.pca_frame(hull)])
+        nf = geo.normal_frame(tri)
     if nf is not None and vol(nf) <= best_v * 1.05:
         best_v, best_r = vol(nf), nf
     if vol(np.eye(3)) <= best_v * 1.06:
@@ -80,19 +86,23 @@ def pick_frame(tri, sheet, thickness, angle_snap):
     return best_r, lo, hi
 
 
-def build_region(comp_tri, tri, keep, closed, part, color, clip_x=False):
+def build_region(comp_tri, tri, keep, closed, part, color, clip_x=False, sheets=None):
     """comp_tri: the whole connected component (needed for the inside test); tri: this region's faces;
-    keep: callable telling which model-space points belong to the region (None = all)."""
+    keep: callable telling which model-space points belong to the region (None = all);
+    sheets: per face of tri, whether it is a thin sheet (open components only; None = all of them)."""
     t, res = part["thickness"], part["resolution"]
-    rot, lo, hi = pick_frame(tri, not closed, t, part["angle_snap"])
+    if not closed and sheets is not None and not sheets.all():
+        return _leaky_region(comp_tri, tri, keep, part, color, clip_x, sheets)
+    rot, lo, hi = pick_frame(tri, not closed, t, part["angle_snap"], clip_x)
     if clip_x:
-        if not np.allclose(rot, np.eye(3)):
-            return None
         lo = lo.copy()
         lo[0] = 0.0
     for sheet in ([False, True] if closed else [True]):
         if sheet and closed:            # thinner than any cell: treat as a sheet
-            rot, lo, hi = pick_frame(tri, True, t, part["angle_snap"])
+            rot, lo, hi = pick_frame(tri, True, t, part["angle_snap"], clip_x)
+            if clip_x:
+                lo = lo.copy()
+                lo[0] = 0.0
         ext = np.maximum(hi - lo, 1e-6)
         n = np.maximum(np.ceil(ext / res - 1e-6).astype(int), 1)
         if clip_x:
@@ -114,6 +124,31 @@ def build_region(comp_tri, tri, keep, closed, part, color, clip_x=False):
         if solid.any():
             return Region(rot, lo, cell, solid, sub, sheet, color)
     return None
+
+
+def _leaky_region(comp_tri, tri, keep, part, color, clip_x, sheets):
+    """A body with holes in its surface: solid where most directions say inside, plus its loose sheets."""
+    t, res = part["thickness"], part["resolution"]
+    rot, lo, hi = pick_frame(tri, False, t, part["angle_snap"], clip_x)
+    if clip_x:
+        lo = lo.copy()
+        lo[0] = 0.0
+    ext = np.maximum(hi - lo, 1e-6)
+    n = np.maximum(np.ceil(ext / res - 1e-6).astype(int), 1)
+    want = min(res / 3, t / 2) if sheets.any() else res / 3
+    sub = np.maximum(np.ceil(ext / n / want - 1e-6).astype(int), np.maximum(3, np.ceil(6 / n).astype(int)))
+    dims = n * sub
+    cell = ext / dims
+    if np.prod(dims.astype(float)) > geo.MAX_CELLS:
+        raise geo.InputError(f"part '{part['id']}' needs {dims.tolist()} cells; raise its resolution value")
+    solid = geo.vote_grid(comp_tri @ rot, lo, cell, dims)
+    if keep is not None and solid.any():
+        ix = np.argwhere(solid)
+        ok = keep((lo + (ix + 0.5) * cell) @ rot.T)
+        solid[tuple(ix[~ok].T)] = False
+    if sheets.any():
+        solid |= _sheet_grid(tri[sheets], rot, lo, cell, dims, t)
+    return Region(rot, lo, cell, solid, sub, False, color) if solid.any() else None
 
 
 def _sheet_grid(tri, rot, lo, cell, dims, t):

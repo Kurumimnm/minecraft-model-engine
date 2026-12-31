@@ -22,8 +22,21 @@ def distance_to_boxes(p, boxes):
     return d
 
 
-def part_metrics(src_tri, surface: Surface, boxes, tri, frame, size, resolution):
-    """Silhouettes of the part alone, and how far the surfaces are apart."""
+def nearest_on_boxes(p, boxes):
+    """The point of the union of boxes nearest to each point; the point itself inside."""
+    best, out = np.full(len(p), np.inf), p.copy()
+    for b in boxes:
+        x = (p - b.center) @ b.rot
+        q = b.center + np.clip(x, -b.size / 2, b.size / 2) @ b.rot.T
+        d = np.linalg.norm(p - q, axis=1)
+        near = d < best
+        best[near], out[near] = d[near], q[near]
+    return out
+
+
+def part_metrics(src_tri, surface: Surface, boxes, tri, frame, size, resolution, whole=None):
+    """Silhouettes of the part alone, and how far the surfaces are apart.
+    whole: the surface with its cuts closed, for the way back."""
     views = {v: iou(silhouette(src_tri, v, frame, size), silhouette(tri, v, frame, size))
              for v in ("front", "left", "top", "perspective")}
     step = max(1, len(surface.points) // 20_000)
@@ -37,7 +50,7 @@ def part_metrics(src_tri, surface: Surface, boxes, tri, frame, size, resolution)
     buried = np.zeros(len(q), bool)
     for b in boxes:
         buried |= b.contains(q, -1e-6)
-    d_res, _ = surface.tree.query(back.points[~buried]) if (~buried).any() else (np.zeros(1), 0)
+    d_res, _ = (whole or surface).tree.query(back.points[~buried]) if (~buried).any() else (np.zeros(1), 0)
     p95 = float(max(np.quantile(d_src, 0.95), np.quantile(d_res, 0.95)))
     return {"view_iou": {k: round(v, 4) for k, v in views.items()}, "min_iou": round(min(views.values()), 4),
             "mean_iou": round(float(np.mean(list(views.values()))), 4),
