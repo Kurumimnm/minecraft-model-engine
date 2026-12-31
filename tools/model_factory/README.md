@@ -5,6 +5,8 @@ Blender、Blockbench、MCP、ネット接続、ゲーム本体は不要です（
 
 ```
 pip install -e tools/model_factory            # Python 3.11以上
+python -m model_factory make input.glb --quality high --height 3     # 下の作業を一度に行い、input_cuboid/ に出力
+python -m model_factory doctor                                       # メモリ、CPU、Blenderの検出結果
 python -m model_factory inspect input.glb --write-config asset.yaml
 python -m model_factory convert input.glb --config asset.yaml --out build/asset
 python -m model_factory preview build/asset --views front,left,right,back,top,bottom,perspective
@@ -24,6 +26,23 @@ python -m model_factory evaluate build/asset_edited input.glb --config asset.yam
 
 数値の基準を満たさない場合は終了コード10を返し、`manifest.json` の `reasons` に理由を書きます。
 基準を満たしても、見た目の合否は人が判断します。
+
+## 品質の段階とPCの性能
+
+`make` と `inspect --write-config` の `--quality` で選びます。`high` は細かさを2倍にし、直方体の上限とテクスチャの密度も合わせて上げます。
+
+| 段階 | 直方体の数 | 最も悪い方向の輪郭一致率 | 最大メモリ | 向いているもの |
+|---|---|---|---|---|
+| `standard` | 497〜1,499 | 0.91〜0.93 | 1 GB未満 | 数多く出すモデル、ブロックらしい大きな面を残したいもの |
+| `high` | 1,945〜5,614 | 0.95〜0.96 | 約1〜1.5 GB | 近くで見る、数の少ないモデル |
+
+数値は検証用の3モデル（[段階8の報告](../../docs/stage-8-report.md)）の計測です。4倍の細かさも試しましたが、直方体が3倍に増えて一致率は変わらなかったため、段階に入れていません。
+
+- 品質は人が選びます。PCの性能で自動的に変わることはなく、メモリが少なくても黙って品質を下げません。
+- メモリとCPUは速さに効きます。使うプロセス数は空きメモリから決まり、`--jobs` で変えられます。数を変えても結果は同じです。
+- 補助プロセスがメモリ不足で止まったら、数を減らして続きから計算します。1つでも足りないときは、理由を出して終了します。
+- 変換はCPUだけを使います。GPUの性能は、変換の速さにも品質にも影響しません。
+- CPUの種類が違うPC（WindowsとApple Siliconなど）では、小数の丸めの違いで直方体の数が少し変わることがあります。
 
 ## 出力
 
@@ -81,7 +100,8 @@ sockets: ["socket_*", "socket.*"]
 motion: {gap: 0.03125, penetration: 0.15, turn_speed: 1080, stretch: 1.6}   # 動作検査の許容値
 lods: []                     # 遠景用の粗い版。例: [{pixels: 160, detail: 2}, {pixels: 60, detail: 4}]
                              # 画面上の高さがpixels未満なら、detail倍の粗さで作った版を表示。最大4つ、manualでは不可
-quality: {min_view_iou: 0.90, min_part_iou: 0.75, max_surface_error: 1.0, refine_steps: 3, image_size: 512, evaluate: true}
+quality: {min_view_iou: 0.90, min_part_iou: 0.75, max_surface_error: 1.0, refine_steps: 3, fineness: 1.0, image_size: 512, evaluate: true}
+                             # fineness: 基準の何倍細かい設定か。--quality high は2にし、増えた直方体を評価で不利にしない
 ```
 
 - `rigid_cuboid` は全部位で同じ解像度を使います。`detailed_cuboid` は部位別の解像度と `oriented` を使えます。

@@ -8,8 +8,6 @@ import logging
 import platform
 import re
 import shutil
-from concurrent.futures import ProcessPoolExecutor
-from concurrent.futures.process import BrokenProcessPool
 from functools import cached_property
 from pathlib import Path
 
@@ -17,11 +15,11 @@ import numpy as np
 import yaml
 from PIL import Image
 
-from . import __version__, animation, asset, bbmodel, edit, evaluate, fit, meshpart, plan, rig, source
+from . import __version__, animation, asset, bbmodel, edit, evaluate, fit, machine, meshpart, plan, rig, source
 from . import config as conf
 from . import geometry as geo
 from .bake import FACES, bake, face_quad
-from .errors import ConfigError, InputError, ResourceError
+from .errors import ConfigError, InputError
 from .mathx import mat_to_quat, srgb_to_lab
 from .measure import part_metrics, view_metrics
 from .render import Frame, Soup
@@ -473,10 +471,10 @@ def convert(path, cfg, out, force=False, jobs=1):
         asset.prepare_output(folder, force)
         log.info("level of detail %d", n)
         coarse, _ = _build(path, conf.coarser(cfg, lod, n), used, jobs)
-        man = _write(folder, **coarse)
+        man = _write(folder, **coarse, jobs=jobs)
         lods.append({"level": n, **lod, "status": man["status"], "reasons": man["reasons"], "counts": man["counts"]})
         d["d"].setdefault("lods", []).append({"model": f"lod{n}", "pixels": lod["pixels"]})
-    return _write(out, **d, lods=lods)
+    return _write(out, **d, lods=lods, jobs=jobs)
 
 
 def _twin(r, part, mine, mesh, flip):
@@ -509,17 +507,12 @@ def _fit_job(proto, part, mine, cfg):
     return r, notes
 
 
-_shared: tuple = ()
-
-
-def _worker(*state):
-    global _shared
-    _shared = state
-
-
-def _worker_job(i):
-    proto, parts, face_part, cfg = _shared
+def _part_job(i, proto, parts, face_part, cfg):
     return _fit_job(proto, parts[i], np.flatnonzero(face_part == i), cfg)
+
+
+def _motion_job(k, d, clips, limits):
+    return animation.check_motion(d, clips[k], limits=limits)
 
 
 def _fit_all(proto, parts, face_part, cfg, which, jobs):
@@ -531,22 +524,7 @@ def _fit_all(proto, parts, face_part, cfg, which, jobs):
             if k is None or parts[k]["mirror"]:
                 raise ConfigError(f"part '{parts[i]['id']}': mirror must name another part that is not mirrored itself")
     first = [i for i in which if not parts[i]["mirror"]]
-    if jobs < 2 or len(first) < 4:
-        done = {i: _fit_job(proto, parts[i], np.flatnonzero(face_part == i), cfg) for i in first}
-    else:
-        done, jobs = {}, min(jobs, len(first))
-        while len(done) < len(first):
-            left = [i for i in first if i not in done]
-            try:
-                with ProcessPoolExecutor(min(jobs, len(left)), initializer=_worker, initargs=(proto, parts, face_part, cfg)) as ex:
-                    for i, r in zip(left, ex.map(_worker_job, left)):
-                        done[i] = r
-            except (BrokenProcessPool, MemoryError) as e:
-                if jobs == 1:
-                    raise ResourceError("not enough memory for this model at this fineness; close other programs, "
-                                        "or choose a lower quality") from e
-                jobs = max(1, jobs // 4)
-                log.warning("a helper process ran out of memory; continuing with %d. This is slower but changes nothing else", jobs)
+    done = machine.spread(_part_job, first, jobs if len(first) > 3 else 1, proto, parts, face_part, cfg)
     flip = _mirror_bones(proto.mesh)
     for i in which:
         if parts[i]["mirror"]:
@@ -720,7 +698,7 @@ def _manual(path, cfg, out):
     return _write(out, d, files, path, cfg, None, None, [], warn, [], clips, moved)
 
 
-def _write(out, d, files, path, cfg, proto, frame, report, warnings, parts, clips=(), moved=None, lods=(), where=None, extra=None):
+def _write(out, d, files, path, cfg, proto, frame, report, warnings, parts, clips=(), moved=None, lods=(), where=None, extra=None, jobs=1):
     for sub in ("textures", "preview", "editable", "animations"):         # only what this tool generated earlier
         shutil.rmtree(out / sub, ignore_errors=True)
     # a run that is interrupted from here on leaves a folder the next one may replace
@@ -740,8 +718,10 @@ def _write(out, d, files, path, cfg, proto, frame, report, warnings, parts, clip
         reasons = [f"part '{r['id']}' is below the part thresholds" for r in report if not r["ok"]]
         reasons += [f"view '{v}' IoU {x['iou']} < {cfg['quality']['min_view_iou']}" for v, x in views.items()
                     if x["iou"] < cfg["quality"]["min_view_iou"]]
-        for k, clip in dict(clips).items():
-            moved[k]["issues"] = animation.check_motion(d, clip, limits=cfg["motion"])
+        heavy = len(d["cuboids"]) * len(clips) > 2000           # not worth starting helpers for less
+        found = machine.spread(_motion_job, list(clips), jobs if heavy else 1, d, dict(clips), cfg["motion"])
+        for k in clips:
+            moved[k]["issues"] = found[k]
             reasons += [f"clip '{k}': " + ", ".join(f"{a} {b}" for a, b in i.items()) for i in moved[k]["issues"]]
         reasons += [f"level of detail {x['level']}: {r}" for x in lods for r in x["reasons"]]
         if cfg["quality"]["evaluate"]:

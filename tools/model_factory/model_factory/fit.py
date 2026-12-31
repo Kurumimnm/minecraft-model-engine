@@ -117,10 +117,8 @@ def build_region(comp_tri, tri, keep, closed, part, color, clip_x=False, sheets=
             solid = _sheet_grid(tri, rot, lo, cell, dims, t)
         else:
             solid = geo.solid_grid(comp_tri @ rot, lo, cell, dims)
-        if solid.any() and keep is not None:
-            ix = np.argwhere(solid)
-            ok = keep((lo + (ix + 0.5) * cell) @ rot.T)
-            solid[tuple(ix[~ok].T)] = False
+        if keep is not None:
+            _only(solid, keep, rot, lo, cell)
         if solid.any():
             return Region(rot, lo, cell, solid, sub, sheet, color)
     return None
@@ -142,13 +140,21 @@ def _leaky_region(comp_tri, tri, keep, part, color, clip_x, sheets):
     if np.prod(dims.astype(float)) > geo.MAX_CELLS:
         raise geo.InputError(f"part '{part['id']}' needs {dims.tolist()} cells; raise its resolution value")
     solid = geo.vote_grid(comp_tri @ rot, lo, cell, dims)
-    if keep is not None and solid.any():
-        ix = np.argwhere(solid)
-        ok = keep((lo + (ix + 0.5) * cell) @ rot.T)
-        solid[tuple(ix[~ok].T)] = False
+    if keep is not None:
+        _only(solid, keep, rot, lo, cell)
     if sheets.any():
         solid |= _sheet_grid(tri[sheets], rot, lo, cell, dims, t)
     return Region(rot, lo, cell, solid, sub, False, color) if solid.any() else None
+
+
+def _only(solid, keep, rot, lo, cell):
+    """Clears the cells whose centre does not belong here, a few layers at a time."""
+    step = max(1, 2_000_000 // max(1, solid[0].size))
+    for s in range(0, len(solid), step):
+        ix = np.argwhere(solid[s:s + step])
+        if len(ix):
+            ix[:, 0] += s
+            solid[tuple(ix[~keep((lo + (ix + 0.5) * cell) @ rot.T)].T)] = False
 
 
 def _sheet_grid(tri, rot, lo, cell, dims, t):

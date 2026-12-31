@@ -65,8 +65,9 @@ DEFAULTS = {
                 "fineness": 1.0,
                 "image_size": 512, "evaluate": True},
 }
-# how fine an automatic split is made. Chosen by a person, never by the computer it runs on
-QUALITY = {"standard": {}, "high": {"detail": 2.0, "max_density": 4}, "max": {"detail": 4.0, "max_density": 4}}
+# how fine an automatic split is made. Chosen by a person, never by the computer it runs on. There is no level above
+# high: detail 4 needed three times the cuboids of detail 2 and measured no better
+QUALITY = {"standard": {}, "high": {"detail": 2.0, "max_density": 4}}
 _MATCH = {"nodes", "materials", "bones", "components", "box", "detail"}
 
 

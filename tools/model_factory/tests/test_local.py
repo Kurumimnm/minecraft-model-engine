@@ -7,7 +7,7 @@ import sys
 import pytest
 import shapes
 import yaml
-from model_factory import asset, config, convert, machine, make
+from model_factory import asset, config, convert, errors, machine, make
 from model_factory import plan as planner
 from model_factory.cli import main
 
@@ -24,7 +24,7 @@ def test_the_computer_is_described(capsys):
 
 def test_processes_follow_memory_and_processors():
     assert machine.jobs((8 * GB, 2 * GB), 16) == 1
-    assert machine.jobs((16 * GB, 10 * GB), 16) == 8
+    assert machine.jobs((16 * GB, 10 * GB), 16) == 10
     assert machine.jobs((64 * GB, 50 * GB), 16) == 16
     assert machine.jobs((512 * GB, 500 * GB), 128) == machine.MOST
 
@@ -53,7 +53,7 @@ def test_edited_settings_are_used_and_never_lost(made):
     before = yaml.safe_load(c.read_text("utf-8"))
     before["id"] = "mine:renamed"
     c.write_text(yaml.safe_dump(before, allow_unicode=True), "utf-8")
-    assert make.make(path, "max", jobs=1)[0]["id"] == "mine:renamed"
+    assert make.make(path, "high", jobs=1)[0]["id"] == "mine:renamed"
     make.make(path, redo=True, jobs=1)
     assert yaml.safe_load((work / "config.old1.yaml").read_text("utf-8"))["id"] == "mine:renamed"
     assert yaml.safe_load(c.read_text("utf-8"))["id"] == "local:robot"
@@ -108,7 +108,7 @@ def test_helpers_that_run_out_of_memory_are_replaced_by_fewer(made, tmp_path, mo
     def hopeless(*a):
         os._exit(9)
     monkeypatch.setattr(convert, "_fit_job", hopeless)
-    with pytest.raises(convert.ResourceError, match="not enough memory"):
+    with pytest.raises(errors.ResourceError, match="not enough memory"):
         convert.convert(path, cfg, tmp_path / "never", jobs=4)
 
 

@@ -2,15 +2,22 @@
 from __future__ import annotations
 
 import ctypes
+import functools
 import glob
+import logging
 import os
 import platform
 import shutil
 import subprocess
 import sys
+from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 
+from .errors import ResourceError
+
+log = logging.getLogger("model_factory")
 GB = 1 << 30
-MAIN, WORKER = 3.0, 0.8         # GB to leave for the main process and for each helper; measured on detailed dragons
+MAIN, WORKER = 1.5, 0.8         # GB to leave for the main process and for each helper; measured on detailed dragons
 MOST = 32                       # helpers; there are rarely more parts to share out, and Windows allows 61
 
 
@@ -53,6 +60,39 @@ def jobs(mem=None, cpus=None):
     mem = mem or memory()
     fit = MOST if mem is None else int((mem[1] / GB - MAIN) / WORKER)
     return max(1, min(cpus, fit, MOST))
+
+
+_state: tuple = ()
+
+
+def _start(*state):
+    global _state
+    _state = state
+
+
+def _run(work, item):
+    return work(item, *_state)
+
+
+def spread(work, items, count, *state):
+    """{item: work(item, *state)}, on up to `count` processes. Helpers that die for lack of memory are replaced by
+    fewer; the answers do not depend on how many there are. `work` must be a function of a module."""
+    if count < 2 or len(items) < 2:
+        return {i: work(i, *state) for i in items}
+    done = {}
+    while len(done) < len(items):
+        left = [i for i in items if i not in done]
+        try:
+            with ProcessPoolExecutor(min(count, len(left)), initializer=_start, initargs=state) as ex:
+                for i, r in zip(left, ex.map(functools.partial(_run, work), left)):
+                    done[i] = r
+        except (BrokenProcessPool, MemoryError) as e:
+            if count == 1:
+                raise ResourceError("not enough memory for this model at this fineness; close other programs, "
+                                    "or choose a lower quality") from e
+            count = max(1, min(count, len(left)) // 4)
+            log.warning("a helper process ran out of memory; continuing with %d. This is slower but changes nothing else", count)
+    return done
 
 
 def blender():

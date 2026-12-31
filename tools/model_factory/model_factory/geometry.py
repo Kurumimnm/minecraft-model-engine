@@ -12,7 +12,7 @@ from .errors import InputError
 from .mathx import axis_angle, near_identity
 
 BATCH = 200_000             # points looked up at once
-MAX_CELLS = 24_000_000      # dense cells of one region; regions are local, never the whole model
+MAX_CELLS = 100_000_000     # dense cells of one region; regions are local, never the whole model
 
 
 def weld(vertices, faces, tol):

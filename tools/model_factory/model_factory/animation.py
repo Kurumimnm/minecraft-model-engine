@@ -9,8 +9,10 @@ from __future__ import annotations
 import bisect
 import fnmatch
 from dataclasses import dataclass, field
+from itertools import chain
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 from .errors import InputError
 from .mathx import mat_to_quat, quat_to_mat
@@ -360,6 +362,23 @@ def _sat(c0, a0, h0, c1, a1, h1):
     return np.where(good, sep, -np.inf).max(1)
 
 
+def _meeting(centre, reach, group):
+    """(i, j) with i < j, in order: spheres of different groups that overlap in any frame."""
+    n = centre.shape[1]
+    found = np.zeros(n * n, bool)               # 200 MB for 14,000 cuboids, far less than a list of pairs
+    for c, r in zip(centre, reach):
+        # the larger sphere looks for the smaller ones, so one big cuboid does not widen everybody's search
+        hits = cKDTree(c).query_ball_point(c, 2 * r * (1 + 1e-9), return_sorted=False)
+        a = np.repeat(np.arange(n), np.fromiter(map(len, hits), np.int64, n))
+        b = np.fromiter(chain.from_iterable(hits), np.int64, len(a))
+        ok = (group[a] != group[b]) & (r[b] <= r[a])
+        a, b = a[ok], b[ok]
+        ok = ((c[a] - c[b]) ** 2).sum(1) < (r[a] + r[b]) ** 2
+        found[np.minimum(a, b)[ok] * n + np.maximum(a, b)[ok]] = True
+    found = np.flatnonzero(found)
+    return found // n, found % n
+
+
 def check_motion(d, clip, fps=60, limits=LIMITS):
     """Frame by frame: joints that come apart, parts pushed into each other, sudden turns and loop jumps."""
     from .asset import bone_matrices
@@ -412,9 +431,12 @@ def check_motion(d, clip, fps=60, limits=LIMITS):
     axes, half = axes / length[:, :, None], size * length
 
     bone = [c["bone"] for c in cubs]
-    i, j = np.triu_indices(len(cubs), 1)
-    m = np.array([bone[x] != bone[y] for x, y in zip(i, j)], bool)
-    i, j = i[m], j[m]
+    names = sorted(set(bone))
+    of = np.array([names.index(b) for b in bone])
+    if len(names) < 2:
+        return issues
+    # only cuboids of different bones whose surrounding spheres ever meet can touch
+    i, j = _meeting(centre, np.linalg.norm(half, axis=2) + 0.011, of)
     if not len(i):
         return issues
 
@@ -427,34 +449,15 @@ def check_motion(d, clip, fps=60, limits=LIMITS):
     def _dist(f, a, b):
         return _sat(centre[f, a], axes[f, a], half[f, a], centre[f, b], axes[f, b], half[f, b])
 
-    # only pairs whose surrounding spheres ever meet can touch; first whole bones, then their cuboids
     reach = np.linalg.norm(half, axis=2) + 0.011
-    names = sorted(set(bone))
-    of = np.array([names.index(b) for b in bone])
-    ball = np.stack([centre[:, of == b].mean(1) for b in range(len(names))], 1)
-    size = np.stack([(np.linalg.norm(centre[:, of == b] - ball[:, b, None], axis=2) + reach[:, of == b]).max(1)
-                     for b in range(len(names))], 1)
-    meet = (np.linalg.norm(ball[:, :, None] - ball[:, None], axis=3) < size[:, :, None] + size[:, None]).any(0)
-    keep = meet[of[i], of[j]]
-    i, j = i[keep], j[keep]
-    near = np.zeros(len(i), bool)
-    left = np.arange(len(i))
-    for f in range(len(mats)):                          # frame by frame: all pairs at once would need gigabytes
-        hit = ((centre[f, i[left]] - centre[f, j[left]]) ** 2).sum(1) < (reach[f, i[left]] + reach[f, j[left]]) ** 2
-        near[left[hit]] = True
-        left = left[~hit]
-    i, j = i[near], j[near]
-    if not len(i):
-        return issues
     rest = distances(0, slice(None))
     joint: dict = {}
     for k in np.flatnonzero(rest < 0.02):
         a, b = bone[i[k]], bone[j[k]]
         if parent[a] == b or parent[b] == a:
             joint.setdefault((a, b) if parent[a] == b else (b, a), []).append(k)
-    linked = {k for v in joint.values() for k in v}
-    free = np.array([k for k in range(len(i)) if k not in linked and parent[bone[i[k]]] != bone[j[k]]
-                     and parent[bone[j[k]]] != bone[i[k]]], int)
+    kin = np.array([[parent[x] == y or parent[y] == x for y in names] for x in names])
+    free = np.flatnonzero(~kin[of[i], of[j]])
     gap = {k: (0.0, 0.0) for k in joint}
     deep: dict = {}
     for f in range(1, len(mats)):

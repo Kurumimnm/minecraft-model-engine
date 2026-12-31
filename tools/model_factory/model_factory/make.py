@@ -136,8 +136,8 @@ def talk(paths):
         kind, height = "standard", None
         if not have or redo:
             names = list(QUALITY)
-            pick = _ask("品質 1: 標準  2: 高い（数倍の時間）  3: 最高（さらに長い時間）", 1)
-            kind = names[int(pick) - 1] if pick in ("1", "2", "3") else names[0]
+            pick = _ask("品質 1: 標準  2: 高い（直方体が約4倍、時間も数倍）", 1)
+            kind = names[int(pick) - 1] if pick in ("1", "2") else names[0]
             try:
                 height = float(_ask("ゲーム内での高さ（ブロック）", 2))
             except ValueError:

@@ -177,16 +177,18 @@ def bake(mesh, items, cfg, seed, extra=()):
     t = cfg["texture"]
     atlas = Atlas(int(t["padding"]), t["max_size"])
     slots, warnings, fights = [], [], 0
-    radius = [np.linalg.norm(i["box"].size) / 2 for i in items]
+    radius = np.array([np.linalg.norm(i["box"].size) / 2 for i in items])
+    middle, bones = np.array([i["box"].center for i in items]).reshape(-1, 3), np.array([i["bone"] for i in items])
     for n, it in enumerate(items):
         box, rec = it["box"], {}
-        near = [k for k, o in enumerate(items) if k != n and o["bone"] == it["bone"]
-                and np.linalg.norm(o["box"].center - box.center) < radius[n] + radius[k]]
+        near = (bones == it["bone"]) & (np.linalg.norm(middle - box.center, axis=1) < radius[n] + radius)
+        near[n] = False
+        near = np.flatnonzero(near)
         for face in FACES:
             density = it.get("density") or t["density"]
             pos, nrm = face_texels(box, face, density)
             flat = pos.reshape(-1, 3)
-            if near:
+            if len(near):
                 quad = face_quad(box, face)
                 probe = np.vstack([flat, quad + (quad.mean(0) - quad) * 1e-3]) + nrm * 1e-4
                 hidden = np.zeros(len(probe), bool)
