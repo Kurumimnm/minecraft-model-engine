@@ -4,8 +4,9 @@ from __future__ import annotations
 import numpy as np
 
 from .errors import FactoryError
-from .geometry import Box, Surface
+from .geometry import Box, Surface, normals
 from .mathx import srgb_to_lab
+from .render import raster_screen
 from .shading import sample
 
 # face -> (normal, corner at u=0 v=0 in half sizes, direction of u, direction of v). Same layout as Minecraft
@@ -112,16 +113,49 @@ class Atlas:
         return rgba, glow, rects
 
 
+def _straight_on(tri, box, shape, u, v, corner, nrm):
+    """(triangle or -1, barycentric) met first when looking squarely at a grid of points on a box face. Only what lies
+    about where the face is counts; anything else is left to the nearest surface."""
+    h, w = shape
+    lu, lv = np.linalg.norm(u), np.linalg.norm(v)
+    cell = max(lu / w, lv / h) * 3
+    q = tri - corner
+    x, y, out = q @ u / lu ** 2 * w - 0.5, q @ v / lv ** 2 * h - 0.5, q @ nrm
+    deep = max(2 * cell, 0.35 * float(np.abs(box.rot.T @ nrm) @ box.size))
+    ok = ((x.max(1) > -1) & (x.min(1) < w) & (y.max(1) > -1) & (y.min(1) < h)
+          & (out.min(1) < 1.5 * cell) & (out.max(1) > -deep))
+    hit, bar = np.full(shape, -1), np.zeros((h, w, 3))
+    ix = np.flatnonzero(ok)
+    if len(ix):
+        f, b = raster_screen(x[ix], y[ix], -out[ix], None, w, h)
+        t = ix[f]
+        n, _ = normals(tri[t.reshape(-1)])
+        far = np.einsum("hwk,hwk->hw", b, out[t])
+        good = (f >= 0) & (n.reshape(h, w, 3) @ nrm > 0.1) & (far > -deep) & (far < 1.5 * cell)
+        hit[good], bar[good] = t[good], b[good]
+    return hit.reshape(-1), bar.reshape(-1, 3)
+
+
 def _dominant(mesh, it, box, face, shape, nrm, n=3):
     """The colour that is closest to all others among n x n looks into each texel: a real colour of the source, never
     a blend, and a single stray point cannot decide."""
     h, w = shape
     _, c, u, v = (np.array(x, float) for x in FACES[face])
     a, b = (np.arange(w * n) + 0.5) / (w * n), (np.arange(h * n) + 0.5) / (h * n)
+    corner, uu, vv = box.center + box.rot @ (c * box.size / 2), box.rot @ (u * box.size), box.rot @ (v * box.size)
     p = c * box.size / 2 + a[None, :, None] * (u * box.size) + b[:, None, None] * (v * box.size)
     p = (box.center + p @ box.rot.T).reshape(-1, 3)
-    f, _, bary, _ = it["surface"].nearest(p, np.broadcast_to(nrm, p.shape), 32, True)
-    rgba, glow = sample(mesh, it["faces"][f], bary)
+    f, bary = _straight_on(it["surface"].tri, box, (h * n, w * n), uu, vv, corner, nrm)
+    f = np.where(f < 0, -1, it["faces"][f])
+    if (f < 0).any() and "around" in it:            # a trim may hang on the neighbouring bone
+        g, other = _straight_on(it["around"][1], box, (h * n, w * n), uu, vv, corner, nrm)
+        use = (f < 0) & (g >= 0)
+        f[use], bary[use] = it["around"][0][g[use]], other[use]
+    miss = f < 0
+    if miss.any():
+        k, _, bary[miss], _ = it["surface"].nearest(p[miss], np.broadcast_to(nrm, (int(miss.sum()), 3)), 32, True)
+        f[miss] = it["faces"][k]
+    rgba, glow = sample(mesh, f, bary)
 
     def cells(x):
         return x.reshape(h, n, w, n, -1).transpose(0, 2, 1, 3, 4).reshape(h * w, n * n, -1)

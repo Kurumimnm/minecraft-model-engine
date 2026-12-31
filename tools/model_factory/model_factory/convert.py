@@ -16,7 +16,7 @@ import numpy as np
 import yaml
 from PIL import Image
 
-from . import __version__, animation, asset, bbmodel, edit, evaluate, fit, meshpart, plan, source
+from . import __version__, animation, asset, bbmodel, edit, evaluate, fit, meshpart, plan, rig, source
 from . import config as conf
 from . import geometry as geo
 from .bake import FACES, bake, face_quad
@@ -67,6 +67,10 @@ class Prototype:
         for c in np.flatnonzero(~self.closed):
             s = self.component == c
             self.sheet[s] = geo.sheet_faces(self.tri[s], False)
+        if cfg["joints"]["regroup"]:
+            n = rig.regroup(self)
+            if n:
+                m.warnings.append(f"{n} faces follow the bone of their surroundings, because the clips would tear them off")
 
     @cached_property
     def welded(self):
@@ -559,21 +563,35 @@ def _joint_cores(proto, items, face_part, solid, cfg):
             inside |= b.contains(p, size * 0.002)
         return inside.mean() >= 0.97
 
+    def put(c, r, ext, b):
+        for scale in (0.7, 0.6, 0.5, 0.4):
+            wide = ext * scale
+            box = geo.Box(c, np.r_[min(wide) * 0.8, wide], r)
+            if hidden(box):
+                out.append({**have[b], "id": f"joint_{len(out) + 1:02d}", "part": "joint", "box": box})
+                return True
+        return False
+
     for b in sorted(have):
         p = m.bones[b].parent
         while p >= 0 and p not in have:
             p = m.bones[p].parent
         if p < 0:
             continue
+        done = False
         for c, r, ext in geo.rings(proto.welded, proto.tri, use & (m.face_bone == b), use & (m.face_bone == p)):
             if ext[1] < 0.3 * ext[2] or ext[1] < size * 0.012:      # a sheet runs across, not a limb
                 continue
-            for scale in (0.7, 0.6, 0.5, 0.4):
-                wide = ext[1:] * scale
-                box = geo.Box(c, np.r_[min(wide) * 0.8, wide], r)
-                if hidden(box):
-                    out.append({**have[b], "id": f"joint_{len(out) + 1:02d}", "part": "joint", "box": box})
-                    break
+            done |= put(c, r, ext[1:], b)
+        if not done:                        # separate shells, such as a boot over a shin: fill around the pivot
+            here = np.flatnonzero(use & (m.face_bone == b))
+            at = m.bones[b].matrix[:3, 3]
+            near = here[np.linalg.norm(proto.tri[here].mean(1) - at, axis=1).argmin()]
+            wide = float(proto.thickness[0][near])
+            if np.linalg.norm(proto.tri[near].mean(0) - at) < 1.5 * wide:
+                u, _, vt = np.linalg.svd(m.bones[b].matrix[:3, :3])
+                r = u @ vt
+                put(at, r if np.linalg.det(r) > 0 else np.eye(3), np.array([wide, wide]), b)
     return out
 
 
@@ -588,6 +606,8 @@ def _build(path, cfg, also=frozenset(), jobs=1):
     kept = edit.kept(cfg)                   # parts and clips corrected by hand
     solid = [i for i, p in enumerate(parts) if not p["mesh"] and p["id"] not in kept.parts]
     parts = [{**p, "mirror": None} if p["mirror"] in kept.parts else p for p in parts]
+    every = np.flatnonzero(np.isin(face_part, solid))
+    around = every, proto.tri[every]
     wide = {}                               # bone -> surface of everything on it, for the visible-colour lookup
     for i, (r, more) in _fit_all(proto, parts, face_part, cfg, solid, jobs):
         part, mine = parts[i], np.flatnonzero(face_part == i)
@@ -606,7 +626,7 @@ def _build(path, cfg, also=frozenset(), jobs=1):
             for b in boxes:
                 n += 1
                 items.append({"id": f"{part['id']}_{n:02d}", "part": part["id"], "bone": bone, "box": b,
-                              "surface": surface, "faces": faces, "density": density})
+                              "surface": surface, "faces": faces, "density": density, "around": around})
         used = {k: r["set"][k] for k in conf.PART_DEFAULTS}
         report.append({"id": part["id"], "ok": r["ok"], "cuboids": r["count"], "settings": used,
                        "metrics": r["metrics"], "regions": r["info"], "history": r["history"]})

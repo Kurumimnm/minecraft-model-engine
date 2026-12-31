@@ -1,11 +1,12 @@
 limit 0
+distance 5
 /kill @e[type=model_engine_test:display]
 /gamemode spectator @a
 /time set noon
 /weather clear
 /tick freeze
 /forceload add -32 -32 32 32
-seconds 5
+seconds 12
 expect models 8
 frames 10
 camera 0.500000 101.200000 -8.500000 -0.000000 -0.000000
@@ -262,8 +263,9 @@ shot socket_only-front
 /kill @e[type=model_engine_test:display]
 frames 5
 expect entities 0
+distance 12
 camera 0 108 -14 0 25
-seconds 2
+seconds 10
 bench empty 600
 /summon model_engine_test:display -14 100 0 {model:"example:walker",size:1f,clip:"live",patrol:1b}
 /tick unfreeze

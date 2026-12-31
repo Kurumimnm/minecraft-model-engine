@@ -204,6 +204,8 @@ def suggest(proto, cfg, rest=None):
                     whole = len(m.bones) == 1 and len(m.node_names) == 1
                     res = np.clip(t / (8 if whole else 5), size / 90, size / 20)
                     s = {"max_cuboids": 160 if whole else 24, "cuboid_cost": 0.002 if whole else 0.02}
+                    if whole:               # steps of a slanted grid look ragged on something this large
+                        s["angle_snap"] = 90
                 s["resolution"] = _snap(res / auto["detail"])
                 if proto.sheet[f].any():
                     s["thickness"] = min(d["thickness"], s["resolution"])

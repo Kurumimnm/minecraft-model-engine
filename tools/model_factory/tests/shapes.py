@@ -392,3 +392,65 @@ def pennant(path):
 PENNANT = {"id": "example:pennant", "mode": "hybrid", "input": {"forward": "-z"},
            "parts": [{"id": "cloth", "match": {"nodes": ["cloth"]}, "mesh": True},
                      {"id": "hose", "match": {"nodes": ["hose"]}, "mesh": True}]}
+
+
+def horned(horns=(0.5, 0.5), claws=True):
+    """One closed mesh, the way image-to-3D tools deliver: a blocky trunk on two legs with tapered horns and claws.
+    Returns (vertices, triangles, triangle index sets {name: triangles})."""
+    solid = np.zeros((7, 10, 5), bool)
+    solid[1:6, 3:9, 1:4] = True             # trunk
+    solid[1:3, :3, 1:4] = solid[4:6, :3, 1:4] = True
+    v, f, where, names = [], [], {}, {}
+
+    def vert(p):
+        k = tuple(np.round(p, 6))
+        if k not in where:
+            where[k] = len(v)
+            v.append(k)
+        return where[k]
+
+    def quad(*p):
+        i = [vert(x) for x in p]
+        f.extend([(i[0], i[1], i[2]), (i[0], i[2], i[3])])
+
+    def spike(p, tip):
+        """The quad grows into a tapered horn of three rings."""
+        p, tip = np.array(p, float), np.array(tip, float)
+        c, start = p.mean(0), len(f)
+        last = p
+        for s, r in ((0.35, 0.6), (0.7, 0.35)):
+            ring = c + (tip - c) * s + (p - c) * r
+            for a in range(4):
+                b = (a + 1) % 4
+                quad(last[a], last[b], ring[b], ring[a])
+            last = ring
+        end = vert(tip)
+        for a in range(4):
+            f.append((vert(last[a]), vert(last[(a + 1) % 4]), end))
+        return range(start, len(f))
+
+    grow = {}
+    for side, x in enumerate((1, 5)):
+        if horns[side]:
+            grow[(x, 8, 2), 1, 1] = f"horn_{side}", (x + 0.5 + (x - 3) * 0.6, 9 + horns[side] * 8, 2.5)
+    if claws:
+        for x in (1, 2, 4, 5):
+            grow[(x, 0, 3), 2, 1] = f"claw_{x}", (x + 0.5, 0.2, 5.4)
+    for c in np.argwhere(solid):
+        for ax in range(3):
+            for s in (0, 1):
+                o = c.copy()
+                o[ax] += 2 * s - 1
+                if solid[tuple(o)]:
+                    continue
+                a, b = np.eye(3)[(ax + 1) % 3], np.eye(3)[(ax + 2) % 3]
+                if not s:
+                    a, b = b, a
+                q = c + s * np.eye(3)[ax]
+                q = [q, q + a, q + a + b, q + b]
+                hit = grow.get((tuple(int(i) for i in c), ax, s))
+                if hit:
+                    names[hit[0]] = list(spike(q, hit[1]))
+                else:
+                    quad(*q)
+    return (np.array(v, float) - [3.5, 0, 2.5]) / 4, np.array(f), names

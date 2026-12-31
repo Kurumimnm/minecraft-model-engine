@@ -142,7 +142,7 @@ def plan(out: Path):
     packs(ROOT / "run")
     kill = f"/kill @e[type={ENTITY}]"
     s = [kill, "/gamemode spectator @a", "/time set noon", "/weather clear", "/tick freeze",
-         "/forceload add -32 -32 32 32", "frames 40", "expect models 8"]
+         "/forceload add -32 -32 32 32", "distance 5", "seconds 12", "expect models 8"]
     data = scenes()
     s += shots(data, kill)
     s += ["bench none 60"]
@@ -185,8 +185,8 @@ def models(out: Path, given):
                          "cameras": {k: orbit(CENTER + middle, v, 1.25 * reach) for k, v in views.items()}})
     (pack / "pack.mcmeta").write_text(json.dumps(META))
     kill = f"/kill @e[type={ENTITY}]"
-    s = ["limit 0", kill, "/gamemode spectator @a", "/time set noon", "/weather clear", "/tick freeze", "/forceload add -32 -32 32 32",
-         "frames 40", "packs practical", "frames 20", *shots(data, kill), "/tick unfreeze"]
+    s = ["limit 0", "distance 5", kill, "/gamemode spectator @a", "/time set noon", "/weather clear", "/tick freeze", "/forceload add -32 -32 32 32",
+         "seconds 8", "packs practical", "frames 20", *shots(data, kill), "/tick unfreeze"]
     for name in given:
         clip = next(iter(asset.read(given[name])["animations"]), "")
         for i in range(16):
@@ -202,9 +202,9 @@ def gpu(folder: Path):
     names = {"gallery", "materials", "mirrored", "hurt", "night", "walker", "walker_move_035", "walker_size_6.0", "pennant",
              "pennant_bent", "socket_only"}
     data = [x for x in scenes() if x["name"] in names]
-    s = ["limit 0", kill, "/gamemode spectator @a", "/time set noon", "/weather clear", "/tick freeze",
-         "/forceload add -32 -32 32 32", "seconds 5", "expect models 8", *shots(data, kill)]
-    s += ["camera 0 108 -14 0 25", "seconds 2", "bench empty 600"]
+    s = ["limit 0", "distance 5", kill, "/gamemode spectator @a", "/time set noon", "/weather clear", "/tick freeze",
+         "/forceload add -32 -32 32 32", "seconds 12", "expect models 8", *shots(data, kill)]
+    s += ["distance 12", "camera 0 108 -14 0 25", "seconds 10", "bench empty 600"]
     done = 0
     for n in (1, 16, 64):
         for i in range(done, n):
@@ -312,8 +312,19 @@ def check(args):
     row["iou"] = float((want & have).sum() / max((want | have).sum(), 1))
     row["pixels"] = int(want.sum())
     # pixels away from outlines that are wrong: these cannot be blamed on edge rounding
-    row["holes"] = int((inner(inner(want)) & ~have).sum())
-    row["extra"] = int((inner(inner(have)) & ~want).sum())
+    hole, over = inner(inner(want)) & ~have, inner(inner(have)) & ~want
+    # where two cuboids merely touch, the graphics card rounds each edge on its own, and a gap of one pixel may be open
+    # in one picture and closed in the other. Those are counted apart: one pixel wide, with the model on both sides
+    quad = face // 2
+    near, tight, closed = np.zeros_like(hole), np.zeros_like(hole), np.zeros_like(hole)
+    for a, k in ((0, 1), (0, -1), (1, 1), (1, -1)):
+        near |= np.roll(quad, k, a) != quad
+    for a in (0, 1):
+        tight |= np.roll(have, 1, a) & np.roll(have, -1, a)
+        closed |= np.roll(want, 1, a) & np.roll(want, -1, a)
+    seam = hole & near & tight | over & closed
+    row["seams"] = int(seam.sum())
+    row["holes"], row["extra"] = int((hole & ~seam).sum()), int((over & ~seam).sum())
     if scene["check"] == "texture":
         errors, shade = [], {}
         # light is unknown but the same all over one side, so a single factor per side has to explain the picture
@@ -340,6 +351,7 @@ def check(args):
         row["light"] = [round(float(min(shade.values())), 3), round(float(max(shade.values())), 3)] if shade else None
         row["checked"] = int(len(err))
     row["ok"] = bool(row["iou"] > 0.98 and row["holes"] == 0 and row["extra"] == 0
+                     and row["seams"] <= 2e-4 * row["pixels"]
                      and row.get("colour_error_99", 0) < 0.03 and row["pixels"] > 500)
     return row
 

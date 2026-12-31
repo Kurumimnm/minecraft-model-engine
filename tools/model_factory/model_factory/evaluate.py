@@ -4,7 +4,8 @@
     details   every thin bit and every separate piece of the prototype: is it still there, and does it reach its tip
     colours   the main colours of the prototype and how much of each is still visible, and the pattern
     joints    bones that lost their shape, and limbs that no longer touch the limb they hang on
-    motion    the skinned prototype and the cuboids in the same poses: outline and holes that open while moving
+    motion    the skinned prototype and the cuboids in the same poses: outline, holes that open and pieces that come
+              off while moving
 
 The numbers point at places to look at. They do not judge taste.
 """
@@ -13,6 +14,9 @@ from __future__ import annotations
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
 
 from . import animation, asset
 from .geometry import Surface, normals
@@ -22,7 +26,7 @@ from .render import VIEWS, Frame, Soup, project, raster, render
 
 SIDES = [*VIEWS, "rear", "above", "below"]
 POSE_VIEWS = ("front", "left", "perspective")
-LIMITS = {"detail": 0.5, "weak": 0.75, "colour": 0.35, "pose_drop": 0.08, "hole": 0.02}
+LIMITS = {"detail": 0.5, "weak": 0.75, "colour": 0.35, "pose_drop": 0.08, "hole": 0.02, "loose": 0.0015}
 
 
 def _maps(soup, view, frame, size):
@@ -174,6 +178,47 @@ def posed(proto, tracks, t):
     return out
 
 
+def pieces(boxes, step, reach):
+    """Number of the connected heap every cuboid belongs to, and how far each heap is from the largest one.
+    Cuboids count as touching when their surfaces come closer than `reach`."""
+    pts, who = [], []
+    for i, b in enumerate(boxes):
+        n = np.clip(np.ceil(b.size / step).astype(int) + 1, 2, 9)
+        g = np.stack(np.meshgrid(*[np.linspace(-0.5, 0.5, k) for k in n], indexing="ij"), -1).reshape(-1, 3)
+        g = g[(np.abs(g) > 0.499).any(1)]
+        pts.append(b.center + (g * b.size) @ b.rot.T)
+        who.append(np.full(len(g), i))
+    pts, who = np.vstack(pts), np.concatenate(who)
+    tree = cKDTree(pts)
+    a, b = tree.query_pairs(reach + step * 0.75, output_type="ndarray").T
+    a, b = who[a], who[b]
+    _, lab = connected_components(coo_matrix((np.ones(len(a)), (a, b)), (len(boxes), len(boxes))), False)
+    area = np.bincount(lab, [2 * (b.size[0] * b.size[1] + b.size[1] * b.size[2] + b.size[0] * b.size[2]) for b in boxes])
+    main = int(area.argmax())
+    rest = cKDTree(pts[lab[who] == main])
+    away = [0.0 if k == main else float(rest.query(pts[lab[who] == k])[0].min()) for k in range(len(area))]
+    return lab, away, area / area.sum()
+
+
+def loose(d, clip, size, count=4):
+    """Cuboids that are part of the body at rest and float beside it in motion."""
+    step, reach = size / 90, size / 90
+    lab, away, _ = pieces(asset.boxes(d), step, reach)
+    home = np.array([away[k] == 0 for k in lab])
+    found = {}
+    for i in range(count):
+        t = clip["duration"] * (i + 0.5) / count
+        now, far, share = pieces(asset.boxes(d, animation.sample(d, clip, t)), step, reach)
+        for k in range(len(far)):
+            mine = np.flatnonzero((now == k) & home)
+            if far[k] > reach * 1.5 and len(mine):
+                bones = tuple(sorted({d["cuboids"][j]["bone"] for j in mine}))
+                if bones not in found or far[k] > found[bones]["blocks"]:
+                    found[bones] = {"bones": list(bones), "time": round(float(t), 3), "cuboids": [d["cuboids"][j]["id"] for j in mine],
+                                    "blocks": round(far[k], 4), "share": round(float(share[k]), 4)}
+    return sorted(found.values(), key=lambda x: -x["share"])
+
+
 def motion(proto, d, root, clips, moved, rest_iou, size, count=4):
     """Outline of prototype and result in the same poses, against how well they match at rest."""
     out, pics = {}, []
@@ -202,6 +247,9 @@ def motion(proto, d, root, clips, moved, rest_iou, size, count=4):
                     worst = row, a, b, frame
         row, a, b, frame = worst
         row["state"] = "check" if row["drop"] > LIMITS["pose_drop"] or row["hole"] > LIMITS["hole"] else "ok"
+        row["loose"] = loose(d, clip, float(np.ptp(proto.tri, (0, 1)).max())) if d["cuboids"] else []
+        if any(x["share"] > LIMITS["loose"] for x in row["loose"]):
+            row["state"] = "check"
         out[name] = row
         pics.append((f"{name} {row['time']:.2f}s", render(a, row["view"], frame, 384)[0], render(b, row["view"], frame, 384)[0]))
     return out, pics
@@ -262,6 +310,9 @@ def evaluate(proto, d, root, clips=None, moved=None, where=None, cell=None, size
     why += [f"colour {x['colour']} all but disappeared" for x in r["colours"] if x["state"] == "lost"]
     why += [f"bone '{x['bone']}': {x['problem']}" for x in r["joints"]]
     why += [f"clip '{k}' at {x['time']} s, view '{x['view']}': outline {x['drop']:+.3f} worse than at rest, "
-            f"{x['hole']:.1%} open holes" for k, x in r["motion"].items() if x["state"] != "ok"]
+            f"{x['hole']:.1%} open holes" for k, x in r["motion"].items()
+            if x["drop"] > LIMITS["pose_drop"] or x["hole"] > LIMITS["hole"]]
+    why += [f"clip '{k}' at {y['time']} s: {len(y['cuboids'])} cuboids of {', '.join(y['bones'])} ({y['cuboids'][0]} ...) float "
+            f"{y['blocks']} blocks beside the body" for k, x in r["motion"].items() for y in x["loose"] if y["share"] > LIMITS["loose"]]
     look = [(v, render(src, v, frame, 384)[0], render(res, v, frame, 384)[0]) for v in ("front", "perspective", "rear")]
     return r, sheet([look, close_ups(proto, src, res, r["details"]), poses]), why

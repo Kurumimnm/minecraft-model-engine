@@ -39,8 +39,10 @@ Blenderなどで作り、`.glb` で書き出します。`.gltf`、`.obj`、`.ble
 ## 2. 変換する
 
 ```
-python -m model_factory inspect examples/mymod/prototype/robot.glb --write-config robot.yaml > robot.txt
+python -m model_factory inspect examples/mymod/prototype/robot.glb --write-config robot.yaml --picture robot_parts.png > robot.txt
 ```
+
+`robot_parts.png` に、自動で分かれた部位と名前が出ます。角や爪などの細い部分は別の部位になり、部位ごとの細かさも決まっています。
 
 `robot.yaml` を開き、少なくとも次の2つを直します。
 
@@ -66,13 +68,25 @@ python -m model_factory validate build/robot
 
 設定を変えたら、`convert` に `--force` を付けて作り直します。終了コード10は、作れたものの品質の基準に届かなかった印で、理由は `build/robot/manifest.json` の `reasons` にあります。全設定は[変換ツールの説明](../tools/model_factory/README.md)にあります。
 
+`preview/quality.png` では、動いている姿勢と細部の拡大も原型と見比べられます。骨のない一体型のモデル（AI生成など）も変換できますが、動かすにはBlenderで骨と動きを付ける必要があります。
+
 ### Blockbenchで仕上げる場合
 
 ```
 python -m model_factory export build/robot --format bbmodel --out robot.bbmodel
 ```
 
-編集後の `.bbmodel` は、設定を `mode: manual` にして `convert` で戻します。**この往復では動きが失われます。** 動くモデルは、原型と設定の側で直してください。
+Blockbenchで形、色、動きを直して保存したら、取り込みます。骨と動きは保たれます。
+
+```
+python -m model_factory apply build/robot robot.bbmodel --out build/robot_edited
+```
+
+原型を後から直した場合は、`robot.yaml` に次を足して変換し直すと、手で直した部位と動きが残ります。
+
+```yaml
+manual: {asset: build/robot_edited}     # この設定ファイルから見た場所
+```
 
 ## 3. ゲーム内で見る
 
@@ -184,9 +198,19 @@ Timelines.start(entity, Identifier.fromNamespaceAndPath("mymod", "show"), Target
 - 武器や防具など、アイテムとしての表示クラスはありません。用意してあるのはEntity用です。
 - Mavenなどでの配布はしていません。jarを直接置きます。
 
+## 実際のPCでの確認
+
+Java 25があれば、次の1行で確認できます。Pythonもワールドもいりません。Minecraftが起動し、約2分で撮影と計測を終えて自動で閉じます。その間はウィンドウを最小化しないでください。
+
+```
+gradlew.bat gpuCheck        # Windows。MacとLinuxは ./gradlew gpuCheck
+```
+
+結果は `build/gpu-check.zip` に入ります。中身は、GPUとドライバーの名前、OS、MODの一覧、フレーム時間、撮影した画像です。
+
 ## 未確認
 
 - Windows、RTX 5070 TiのPC、シェーダーMOD
 - 通常のランチャーで `mods` に2つのjarを入れた起動（開発環境からの起動だけ確認）
-- 別の人が作った実際の原型モデル。確認はすべて抽象的な試験用モデルです
-- デスクトップ版Blockbenchでの編集
+- Tripo AIの実際の出力。骨のない一体型メッシュは、似せて作ったもので確認しています
+- Blockbench本体で動きを表示、編集、保存した往復。読み書きの計算は自動テストで確認しています

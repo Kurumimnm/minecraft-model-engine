@@ -32,7 +32,7 @@ def cmd_inspect(a):
     cfg = conf.load(a.config)
     if a.write_config and not a.config:         # a fresh start: let the tool suggest how to cut the model
         cfg = conf.parse({"mode": "detailed_cuboid", "auto": {"split": a.split != "nodes"},
-                          "texture": {"sampling": "dominant"}, "joints": {"fill": True}, "input": {k: v for k, v in (
+                          "texture": {"sampling": "dominant"}, "joints": {"fill": True, "regroup": True}, "input": {k: v for k, v in (
                               ("target_height", a.height), ("forward", a.forward), ("origin", a.height and "bottom_center"))
                               if v}})
     if a.picture:

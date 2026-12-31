@@ -42,7 +42,8 @@ DEFAULTS = {
     # detail: 2 = twice as fine, 0.5 = half as fine. max_density: up to this many times texture.density where needed
     "auto": {"split": False, "detail": 1.0, "max_density": 2},
     # a cuboid inside every joint of a skinned body, so bending does not open a gap
-    "joints": {"fill": False},
+    # regroup: scraps of cloth or armour that the clips would tear off follow the bone of their surroundings
+    "joints": {"fill": False, "regroup": False},
     "texture": {"density": 16, "padding": 1, "max_size": 4096, "palette": None, "palette_size": None,
                 "bake_lighting": False, "cull_hidden_faces": True,
                 "sampling": "point"},
@@ -137,7 +138,8 @@ def parse(data) -> dict:
         raise ConfigError("'texture.sampling' must be point or dominant")
     _num(cfg["auto"]["detail"], "auto.detail", 0.1, 10)
     _num(cfg["auto"]["max_density"], "auto.max_density", 1, 8)
-    for v, n in ((cfg["auto"]["split"], "auto.split"), (cfg["joints"]["fill"], "joints.fill")):
+    for v, n in ((cfg["auto"]["split"], "auto.split"), (cfg["joints"]["fill"], "joints.fill"),
+                 (cfg["joints"]["regroup"], "joints.regroup")):
         if not isinstance(v, bool):
             raise ConfigError(f"'{n}' must be true or false")
     if cfg["auto"]["split"] and cfg["mode"] == "rigid_cuboid":

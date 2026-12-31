@@ -66,6 +66,7 @@ import net.neoforged.neoforge.common.NeoForge;
  * scroll x y n
  * close                Escape
  * bench name n         time of n frames, at most 15 seconds
+ * distance chunks      render distance
  * limit fps            frame limit, 0 for none; vertical sync off
  * record name seconds  30 pictures a second, name-0000.png and so on
  * </pre>
@@ -243,6 +244,7 @@ final class GameCheck {
                 benchTimes = new float[benchCount];
                 benchStart = benchLast = System.nanoTime();
             }
+            case "distance" -> mc.options.renderDistance().set(Integer.parseInt(a[1]));
             case "limit" -> {
                 int fps = Integer.parseInt(a[1]);
                 mc.options.enableVsync().set(false);

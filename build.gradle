@@ -22,6 +22,7 @@ neoForge {
     runs {
         client {
             if (project.hasProperty('gameCheck')) systemProperty 'model_engine.check', file(project.property('gameCheck')).absolutePath
+            if (project.hasProperty('gameCheck') && !project.hasProperty('world') && !project.hasProperty('join')) systemProperty 'model_engine.check.world', 'check'
             client()
             if (project.hasProperty('world')) programArguments.addAll '--quickPlaySingleplayer', project.property('world')
             if (project.hasProperty('join')) programArguments.addAll '--quickPlayMultiplayer', project.property('join')
