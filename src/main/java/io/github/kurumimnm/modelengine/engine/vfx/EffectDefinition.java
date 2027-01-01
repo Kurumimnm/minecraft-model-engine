@@ -83,6 +83,17 @@ public record EffectDefinition(String id, float fade, List<Layer> layers) {
     public record Flash(Common common, Curve colour, float radius) implements Layer {
     }
 
+    /**
+     * Copies of the owner that stay where it was. One is left every {@code interval} seconds and lasts {@code life};
+     * {@code colour} goes by its age. {@code textured} tints its own pictures instead of using plain colour.
+     */
+    public record Afterimage(Common common, float interval, float life, boolean textured, Curve colour) implements Layer {
+        @Override
+        public float tail() {
+            return life;
+        }
+    }
+
     public EffectDefinition {
         layers = List.copyOf(layers);
     }
@@ -109,6 +120,7 @@ public record EffectDefinition(String id, float fade, List<Layer> layers) {
                 case Shockwave s -> s.radius.max() + s.height.max() * (1 + Math.abs(s.lean));
                 case Lightning b -> b.length * (1.6f + 2 * b.jitter) + b.width.max();
                 case Decal d -> d.size.max() + d.depth;
+                case Afterimage a -> 0;
                 case CameraShake s -> 0;
                 case Flash f -> 0;
             };

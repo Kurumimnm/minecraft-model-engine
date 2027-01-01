@@ -15,6 +15,8 @@ public final class EffectParser {
     public static final int SCHEMA_VERSION = 1;
     /** Particles of one layer that may be alive at the same time. */
     public static final int MAX_PARTICLES = 4096;
+    /** Copies of a model that one layer may show at the same time. */
+    public static final int MAX_COPIES = 32;
     private static final float FAR = 256;
 
     private EffectParser() {
@@ -73,11 +75,21 @@ public final class EffectParser {
                     f.number("rate", 12, 0, 60));
             case "decal" -> new EffectDefinition.Decal(c, Curve.number(f, "size", 1, 0, 128), Curve.colour(f, "color"),
                     f.number("spin", 0, -7200, 7200), f.flag("drape", true), f.number("depth", 2, 0, 16));
+            case "afterimage" -> afterimage(f, c);
             case "camera_shake" -> new EffectDefinition.CameraShake(c, Curve.number(f, "strength", 1, 0, 45),
                     f.number("frequency", 12, 0.1f, 60), f.number("radius", 32, 0.1f, FAR));
             case "flash" -> new EffectDefinition.Flash(c, Curve.colour(f, "color"), f.number("radius", 32, 0.1f, FAR));
             default -> throw f.error("type", "'" + type + "' is not known");
         };
+    }
+
+    private static Layer afterimage(Fields f, Common c) throws ModelFormatException {
+        float interval = f.number("interval", 0.1f, 0.02f, 10);
+        float life = f.number("life", 0.4f, 0.01f, 10);
+        if (life / interval > MAX_COPIES) {
+            throw f.error("interval", "more than " + MAX_COPIES + " copies at the same time");
+        }
+        return new EffectDefinition.Afterimage(c, interval, life, f.flag("textured", false), Curve.colour(f, "color"));
     }
 
     private static boolean aim(Fields f) throws ModelFormatException {

@@ -56,6 +56,11 @@ public final class LoadedModel {
         return t;
     }
 
+    /** The picture of a material, as namespace:path. */
+    String picture(int material) {
+        return (placeholder ? MissingTextureAtlasSprite.getLocation() : texture(definition.materials().get(material).baseColor())).toString();
+    }
+
     public Identifier id() {
         return id;
     }

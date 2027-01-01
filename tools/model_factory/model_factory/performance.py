@@ -44,6 +44,8 @@ def _effect(d):
         for name in ("life", "speed"):
             if isinstance(x.get(name), list) and x[name][0] > x[name][1]:
                 errs.append(f"{where}/{name}: the smallest comes first")
+        if x["type"] == "afterimage" and x.get("life", 0.4) / x.get("interval", 0.1) > 32:
+            errs.append(f"{where}: more than 32 copies at the same time")
         if x["type"] == "emitter":
             burst, rate, life = x.get("burst", 0), x.get("rate", 0), x.get("life", 1)
             life = life[1] if isinstance(life, list) else life
