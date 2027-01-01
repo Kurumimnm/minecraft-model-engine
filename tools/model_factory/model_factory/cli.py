@@ -1,4 +1,4 @@
-"""python -m model_factory make|inspect|convert|doctor|preview|validate|motion|export
+"""python -m model_factory design|generate|make|inspect|convert|doctor|preview|validate|motion|export|apply|evaluate
 
 Exit codes: 0 ok, 1 other error, 2 wrong usage, 3 bad input, 4 bad config, 5 output refused, 6 invalid asset,
 7 not implemented yet, 10 converted but below the quality thresholds.
@@ -11,8 +11,10 @@ import logging
 import sys
 from pathlib import Path
 
-from . import __version__, animation, asset, bbmodel, convert, edit, machine, performance
+from . import __version__, analyze, animation, asset, bbmodel, convert, edit, machine, performance, reference
 from . import config as conf
+from . import design as ds
+from . import generate as gen
 from . import make as mk
 from .errors import EXIT_NEEDS_REVIEW, FactoryError, InputError, OutputError
 from .render import VIEWS, Frame, render
@@ -65,6 +67,58 @@ def cmd_make(a):
         man, work = mk.make(p, a.quality, a.height, a.forward, a.jobs, a.redo)
         code = max(code, _report(man, work))
     return code
+
+
+def _print(x):
+    print(json.dumps(x, indent=1, ensure_ascii=False))
+
+
+def cmd_design(a):
+    if a.what == "brief":
+        text = a.text
+        if a.text_file:
+            try:
+                text = Path(a.text_file).read_text("utf-8")
+            except (OSError, UnicodeDecodeError) as e:
+                raise InputError(f"cannot read {a.text_file}: {e}") from e
+        images = []
+        for x in a.image or []:
+            view, eq, p = x.partition("=")
+            images.append((p, view) if eq and view in analyze.VIEWS else (x, "front"))
+        b, made = analyze.brief(a.out, a.id, images, text, a.height, a.analyzer, a.command)
+        log.info("wrote %s", Path(a.out) / "brief.json")
+        if made is None:
+            log.info("next: read brief.json and %s, look at the pictures, and write %s", b["guide"], Path(a.out) / "design.yaml")
+        return 0
+    if a.what == "measure":
+        if a.ruler:
+            _refuse(Path(a.ruler), a.force)
+        _print(reference.measure(a.image, a.height, a.ruler))
+        return 0
+    summary, notes = ds.review(ds.load(a.design))
+    _print({**summary, "notes": notes})
+    for n in notes:
+        log.warning("%s", n)
+    return EXIT_NEEDS_REVIEW if notes else 0
+
+
+def cmd_generate(a):
+    out = Path(a.out) if a.out else Path(a.design).resolve().parent / "generated"
+    r = gen.generate(a.design, out, a.quality, a.jobs, a.blend)
+    for x in r["picture_to_prototype"]:
+        if "skipped" in x:
+            log.info("picture '%s': %s", x["image"], x["skipped"])
+        else:
+            log.info("picture '%s': outline IoU %.3f  width x%.3f  colour dE %.1f", x["image"], x["outline_iou"],
+                     x["width_ratio"], x["colour_delta_e"])
+    c = r["prototype_to_cuboids"]
+    log.info("prototype to cuboids: worst view IoU %.4f, %d cuboids, %d bones -> %s", c["worst_view_iou"], c["counts"]["cuboids"],
+             c["counts"]["bones"], out)
+    for x in c["reasons"]:
+        log.warning("needs review: %s", x)
+    for x in r["conflicts"]:
+        log.warning("conflict: %s", json.dumps(x, ensure_ascii=False))
+    return 0 if r["status"] == "ok" else EXIT_NEEDS_REVIEW
 
 
 def cmd_doctor(a):
@@ -157,6 +211,35 @@ def main(argv=None):
     p.add_argument("--version", action="version", version=__version__)
     p.add_argument("-v", "--verbose", action="store_true")
     s = p.add_subparsers(dest="cmd", required=True)
+    c = s.add_parser("design", help="from pictures and words to a checked design")
+    w = c.add_subparsers(dest="what", required=True)
+    b = w.add_parser("brief", help="collect pictures, measurements and text for whoever writes the design")
+    b.add_argument("--out", required=True, help="a new folder")
+    b.add_argument("--id", required=True, help="such as mymod:statue")
+    b.add_argument("--image", action="append", metavar="[VIEW=]FILE",
+                   help=f"repeat for more pictures. VIEW is one of {', '.join(analyze.VIEWS)}; front when left out")
+    b.add_argument("--text", help="the description, in any language")
+    b.add_argument("--text-file")
+    b.add_argument("--height", type=float, help="height of the finished model in pixels (16 = 1 block), for the ruler")
+    b.add_argument("--analyzer", choices=list(analyze.ANALYZERS), default="session",
+                   help="session: Claude Code or a person writes the design. command: a program on this computer does")
+    b.add_argument("--command", help="for --analyzer command: program and arguments; the path of brief.json is added")
+    b = w.add_parser("measure", help="read sizes, outline and colours off a picture")
+    b.add_argument("image")
+    b.add_argument("--height", type=float)
+    b.add_argument("--ruler", metavar="FILE", help="save the picture with a grid in design units")
+    b.add_argument("--force", action="store_true")
+    b = w.add_parser("check", help="check a design without building it")
+    b.add_argument("design")
+    c.set_defaults(run=cmd_design)
+    c = s.add_parser("generate", help="design in; Blender scene, asset, resource pack, .bbmodel and pictures out")
+    c.add_argument("design")
+    c.add_argument("--out", help="default: 'generated' next to the design")
+    c.add_argument("--quality", choices=list(conf.QUALITY), default="standard", help="for mesh shapes; cuboids are always exact")
+    c.add_argument("--blend", choices=["ask", "use", "replace"], default="ask",
+                   help="when model.blend was edited: stop, build from it, or make it again and keep yours under another name")
+    c.add_argument("--jobs", type=int, default=0, help="processes to use; the result does not depend on it")
+    c.set_defaults(run=cmd_generate)
     c = s.add_parser("make", help="model file in, finished asset, resource pack and .bbmodel out, in a folder next to it")
     c.add_argument("input", nargs="*")
     c.add_argument("--quality", choices=list(conf.QUALITY), default="standard", help="finer takes longer; see README")

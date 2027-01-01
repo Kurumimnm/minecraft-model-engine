@@ -16,7 +16,7 @@ MODES = ("rigid_cuboid", "detailed_cuboid", "hybrid", "manual")
 
 PART_DEFAULTS = {
     "resolution": 0.125,        # block; cell size of the voxel strategy and smallest detail kept
-    "strategy": "auto",         # auto | voxel | oriented | box
+    "strategy": "auto",         # auto | voxel | oriented | box | exact (the part already is made of boxes: keep them as they are)
     "max_cuboids": 48,          # per connected region
     "cuboid_cost": 0.006,       # oriented: another cuboid must remove this share of the volume error. lower = finer
     "thickness": 0.0625,        # block; given to open sheets (cloth, plates without volume)
@@ -103,10 +103,12 @@ def _check_part(p, where):
     for k in ("mesh", "smooth"):
         if not isinstance(p[k], bool):
             raise ConfigError(f"'{where}{k}' must be true or false")
-    if p["strategy"] not in ("auto", "voxel", "oriented", "box"):
-        raise ConfigError(f"'{where}strategy' must be auto, voxel, oriented or box")
+    if p["strategy"] not in ("auto", "voxel", "oriented", "box", "exact"):
+        raise ConfigError(f"'{where}strategy' must be auto, voxel, oriented, box or exact")
     if p["mirror"] is not None and not isinstance(p["mirror"], str):
         raise ConfigError(f"'{where}mirror' must be null or the id of a part")
+    if p["mirror"] is not None and p["strategy"] == "exact":
+        raise ConfigError(f"'{where}mirror' cannot be used with strategy exact; exact parts are already there on both sides")
     if p["symmetry"] not in (None, "x"):
         raise ConfigError(f"'{where}symmetry' must be null or x")
 
@@ -224,6 +226,8 @@ def coarser(cfg, lod, n):
     """The config of one level of detail: everything as many times larger as asked, judged at the size it is seen."""
     c, k = copy.deepcopy(cfg), lod["detail"]
     for p in (c["defaults"], *c["parts"]):
+        if p["strategy"] == "exact":
+            p["strategy"] = "auto"
         p["resolution"] = min(p["resolution"] * k, 64)
         p["cuboid_cost"] = min(p["cuboid_cost"] * k, 1)
         p["max_cuboids"] = max(1, int(p["max_cuboids"] / k))

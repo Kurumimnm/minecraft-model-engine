@@ -1,0 +1,1344 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "model_engine/v1/design.schema.json",
+ "title": "Model engine design",
+ "description": "What a model should look like, before any geometry exists. Right-handed, Y-up, the model faces -Z, +X is the model's right hand; seen from the front, +X is on the left of the picture. The ground is y = 0.",
+ "$defs": {
+  "branch": {
+   "description": "One limb of a branch, growing along its own +Y.",
+   "type": "object",
+   "properties": {
+    "at": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1,
+     "description": "where on the parent limb it starts, 0 = root, 1 = tip"
+    },
+    "pitch": {
+     "type": "number",
+     "description": "degrees away from the parent limb"
+    },
+    "yaw": {
+     "type": "number",
+     "description": "degrees around the parent limb"
+    },
+    "length": {
+     "type": "number",
+     "exclusiveMinimum": 0
+    },
+    "size": {
+     "type": "array",
+     "items": {
+      "type": "number",
+      "exclusiveMinimum": 0
+     },
+     "minItems": 2,
+     "maxItems": 2
+    },
+    "end": {
+     "type": "array",
+     "items": {
+      "type": "number",
+      "exclusiveMinimum": 0
+     },
+     "minItems": 2,
+     "maxItems": 2
+    },
+    "steps": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 64
+    },
+    "material": {
+     "type": "string",
+     "pattern": "^[a-z][a-z0-9_]{0,63}$"
+    },
+    "children": {
+     "type": "array",
+     "maxItems": 32,
+     "items": {
+      "$ref": "#/$defs/branch"
+     }
+    }
+   },
+   "required": [
+    "length",
+    "size"
+   ],
+   "additionalProperties": false
+  }
+ },
+ "type": "object",
+ "properties": {
+  "schemaVersion": {
+   "const": 1
+  },
+  "id": {
+   "type": "string",
+   "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$"
+  },
+  "title": {
+   "type": "string",
+   "maxLength": 4000
+  },
+  "unit": {
+   "enum": [
+    "pixel",
+    "block"
+   ],
+   "description": "length used everywhere in this file. 16 pixels = 1 block"
+  },
+  "size": {
+   "type": "array",
+   "items": {
+    "type": "number",
+    "exclusiveMinimum": 0
+   },
+   "minItems": 3,
+   "maxItems": 3,
+   "description": "intended [width, height, depth] of everything together; the result is checked against it"
+  },
+  "mode": {
+   "enum": [
+    "direct_cuboid",
+    "reference_mesh",
+    "hybrid"
+   ],
+   "description": "direct_cuboid: only cuboid shapes, kept exactly. reference_mesh: MESH shapes are allowed and turned into cuboids. hybrid: like reference_mesh, and parts with keep_mesh stay meshes"
+  },
+  "symmetry": {
+   "enum": [
+    "x",
+    "none"
+   ],
+   "description": "what the source shows: mirrored left and right, or not"
+  },
+  "style": {
+   "type": "string",
+   "maxLength": 4000,
+   "description": "how the idea is expressed with cuboids"
+  },
+  "texture": {
+   "type": "object",
+   "properties": {
+    "density": {
+     "type": "number",
+     "minimum": 1,
+     "maximum": 256,
+     "description": "texels per block"
+    },
+    "seed": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 4294967295
+    },
+    "max_size": {
+     "type": "integer",
+     "minimum": 16,
+     "maximum": 16384
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "materials": {
+   "type": "object",
+   "minProperties": 1,
+   "maxProperties": 128,
+   "propertyNames": {
+    "pattern": "^[a-z][a-z0-9_]{0,63}$"
+   },
+   "additionalProperties": {
+    "type": "object",
+    "properties": {
+     "colour": {
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}$"
+     },
+     "shades": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 12,
+      "items": {
+       "type": "string",
+       "pattern": "^#[0-9a-fA-F]{6}$"
+      },
+      "description": "dark to light; replaces the automatic shades"
+     },
+     "pattern": {
+      "description": "Drawn per texel in the part's own space, so it runs on across neighbouring cuboids.",
+      "type": "object",
+      "properties": {
+       "type": {
+        "enum": [
+         "none",
+         "speckle",
+         "brushed",
+         "grain",
+         "bricks",
+         "planks",
+         "scales",
+         "weave",
+         "stripes",
+         "facets",
+         "cracks"
+        ]
+       },
+       "scale": {
+        "type": "number",
+        "minimum": 1,
+        "maximum": 64,
+        "description": "texels; the size of one element"
+       },
+       "strength": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1,
+        "description": "0 to 1"
+       },
+       "colour": {
+        "type": "string",
+        "pattern": "^#[0-9a-fA-F]{6}$",
+        "description": "second colour for lines, cracks or stripes"
+       }
+      },
+      "required": [
+       "type"
+      ],
+      "additionalProperties": false
+     },
+     "edges": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "how much lighter outer edges are, 0 to 1"
+     },
+     "occlusion": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "how much darker corners between cuboids are, 0 to 1"
+     },
+     "glow": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "0 = lit by the world, 1 = shines at full brightness"
+     },
+     "alpha": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 1,
+      "description": "below 1 the material is translucent"
+     },
+     "kind": {
+      "type": "string",
+      "maxLength": 4000,
+      "description": "what it is made of, in words"
+     }
+    },
+    "required": [
+     "colour"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "bones": {
+   "type": "array",
+   "maxItems": 512,
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+     },
+     "parent": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+     },
+     "pivot": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+     },
+     "part": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$",
+      "description": "use the origin of this part as the pivot"
+     },
+     "mirror": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "sockets": {
+   "type": "array",
+   "maxItems": 128,
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+     },
+     "bone": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+     },
+     "part": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$",
+      "description": "at is relative to this part, whose bone is the default"
+     },
+     "at": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+     },
+     "rotation": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+     }
+    },
+    "required": [
+     "id",
+     "at"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "parts": {
+   "type": "array",
+   "minItems": 1,
+   "maxItems": 2048,
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+     },
+     "name": {
+      "type": "string",
+      "maxLength": 4000,
+      "description": "for people, any language"
+     },
+     "role": {
+      "type": "string",
+      "maxLength": 4000,
+      "description": "structure, joint, ornament, ..."
+     },
+     "parent": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$",
+      "description": "another part; at and rotation are then relative to it, and its bone is the default"
+     },
+     "shape": {
+      "oneOf": [
+       {
+        "description": "One cuboid. Turn the part to turn it.",
+        "type": "object",
+        "properties": {
+         "type": {
+          "const": "box"
+         },
+         "size": {
+          "type": "array",
+          "items": {
+           "type": "number",
+           "exclusiveMinimum": 0
+          },
+          "minItems": 3,
+          "maxItems": 3
+         }
+        },
+        "required": [
+         "type",
+         "size"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "description": "Gets thinner (or wider) in steps along +Y, starting at the part's origin.",
+        "type": "object",
+        "properties": {
+         "type": {
+          "const": "taper"
+         },
+         "size": {
+          "type": "array",
+          "items": {
+           "type": "number",
+           "exclusiveMinimum": 0
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "[x, z] at the origin"
+         },
+         "end": {
+          "type": "array",
+          "items": {
+           "type": "number",
+           "exclusiveMinimum": 0
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "[x, z] at the far end"
+         },
+         "length": {
+          "type": "number",
+          "exclusiveMinimum": 0
+         },
+         "steps": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128
+         },
+         "bend": {
+          "type": "array",
+          "items": {
+           "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "degrees the whole length turns around x and z"
+         },
+         "twist": {
+          "type": "number",
+          "description": "degrees around its own axis over the length"
+         },
+         "power": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 10,
+          "description": "1 = even, above 1 = stays wide for longer"
+         }
+        },
+        "required": [
+         "type",
+         "size",
+         "end",
+         "length"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "description": "A pillar of equal drums along +Y, optionally with a joint ring between them.",
+        "type": "object",
+        "properties": {
+         "type": {
+          "const": "column"
+         },
+         "size": {
+          "type": "array",
+          "items": {
+           "type": "number",
+           "exclusiveMinimum": 0
+          },
+          "minItems": 2,
+          "maxItems": 2
+         },
+         "length": {
+          "type": "number",
+          "exclusiveMinimum": 0
+         },
+         "segments": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128
+         },
+         "joint": {
+          "type": "object",
+          "properties": {
+           "size": {
+            "type": "array",
+            "items": {
+             "type": "number",
+             "exclusiveMinimum": 0
+            },
+            "minItems": 2,
+            "maxItems": 2
+           },
+           "height": {
+            "type": "number",
+            "exclusiveMinimum": 0
+           },
+           "material": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+           }
+          },
+          "required": [
+           "size",
+           "height"
+          ],
+          "additionalProperties": false
+         }
+        },
+        "required": [
+         "type",
+         "size",
+         "length",
+         "segments"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "description": "Layers on top of each other along +Y, each with its own size.",
+        "type": "object",
+        "properties": {
+         "type": {
+          "const": "stack"
+         },
+         "layers": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "items": {
+           "type": "object",
+           "properties": {
+            "size": {
+             "type": "array",
+             "items": {
+              "type": "number",
+              "exclusiveMinimum": 0
+             },
+             "minItems": 3,
+             "maxItems": 3
+            },
+            "offset": {
+             "type": "array",
+             "items": {
+              "type": "number"
+             },
+             "minItems": 2,
+             "maxItems": 2,
+             "description": "[x, z]"
+            },
+            "turn": {
+             "type": "number",
+             "description": "degrees around y"
+            },
+            "material": {
+             "type": "string",
+             "pattern": "^[a-z][a-z0-9_]{0,63}$"
+            }
+           },
+           "required": [
+            "size"
+           ],
+           "additionalProperties": false
+          }
+         }
+        },
+        "required": [
+         "type",
+         "layers"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "description": "A thin panel centred on the origin; can be curved around its y axis and framed by a rim.",
+        "type": "object",
+        "properties": {
+         "type": {
+          "const": "plate"
+         },
+         "size": {
+          "type": "array",
+          "items": {
+           "type": "number",
+           "exclusiveMinimum": 0
+          },
+          "minItems": 3,
+          "maxItems": 3
+         },
+         "curve": {
+          "type": "number",
+          "minimum": -350,
+          "maximum": 350,
+          "description": "degrees of arc over the width"
+         },
+         "slats": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128
+         },
+         "rim": {
+          "description": "raised border of a flat plate",
+          "type": "object",
+          "properties": {
+           "width": {
+            "type": "number",
+            "exclusiveMinimum": 0
+           },
+           "depth": {
+            "type": "number",
+            "exclusiveMinimum": 0
+           },
+           "material": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+           }
+          },
+          "required": [
+           "width",
+           "depth"
+          ],
+          "additionalProperties": false
+         }
+        },
+        "required": [
+         "type",
+         "size"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "description": "A tree of limbs such as antlers, roots or cables.",
+        "type": "object",
+        "properties": {
+         "type": {
+          "const": "branch"
+         },
+         "limb": {
+          "$ref": "#/$defs/branch"
+         }
+        },
+        "required": [
+         "type",
+         "limb"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "description": "Repeated links along +Y or along a path. With bones: true every link gets a bone of its own.",
+        "type": "object",
+        "properties": {
+         "type": {
+          "const": "chain"
+         },
+         "size": {
+          "type": "array",
+          "items": {
+           "type": "number",
+           "exclusiveMinimum": 0
+          },
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "[x, length, z] of a link"
+         },
+         "end": {
+          "type": "array",
+          "items": {
+           "type": "number",
+           "exclusiveMinimum": 0
+          },
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "size of the last link"
+         },
+         "links": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+         },
+         "path": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 64,
+          "items": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           },
+           "minItems": 3,
+           "maxItems": 3
+          }
+         },
+         "turn": {
+          "type": "number",
+          "description": "degrees every next link is turned around the chain"
+         },
+         "hollow": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "thickness of the wire of an open link; leave out for solid links"
+         },
+         "gap": {
+          "type": "number",
+          "description": "space between links; negative overlaps"
+         },
+         "bones": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "type",
+         "size"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "description": "Cuboids around the y axis.",
+        "type": "object",
+        "properties": {
+         "type": {
+          "const": "ring"
+         },
+         "radius": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "to the middle of the section"
+         },
+         "section": {
+          "type": "array",
+          "items": {
+           "type": "number",
+           "exclusiveMinimum": 0
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "[radial, along y]"
+         },
+         "segments": {
+          "type": "integer",
+          "minimum": 3,
+          "maximum": 256
+         },
+         "arc": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 360,
+          "description": "degrees; 360 closes the ring"
+         },
+         "start": {
+          "type": "number",
+          "description": "degrees from +x towards -z"
+         }
+        },
+        "required": [
+         "type",
+         "radius",
+         "section"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "description": "A hollow box. Open sides and holes are really empty.",
+        "type": "object",
+        "properties": {
+         "type": {
+          "const": "frame"
+         },
+         "size": {
+          "type": "array",
+          "items": {
+           "type": "number",
+           "exclusiveMinimum": 0
+          },
+          "minItems": 3,
+          "maxItems": 3
+         },
+         "wall": {
+          "type": "number",
+          "exclusiveMinimum": 0
+         },
+         "open": {
+          "type": "array",
+          "items": {
+           "enum": [
+            "north",
+            "south",
+            "east",
+            "west",
+            "up",
+            "down"
+           ]
+          },
+          "uniqueItems": true,
+          "maxItems": 5
+         },
+         "holes": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+           "type": "object",
+           "properties": {
+            "face": {
+             "enum": [
+              "north",
+              "south",
+              "east",
+              "west",
+              "up",
+              "down"
+             ]
+            },
+            "rect": {
+             "type": "array",
+             "items": {
+              "type": "number"
+             },
+             "minItems": 4,
+             "maxItems": 4,
+             "description": "[x0, y0, x1, y1] on the face as seen from outside, from its lower left corner"
+            }
+           },
+           "required": [
+            "face",
+            "rect"
+           ],
+           "additionalProperties": false
+          }
+         }
+        },
+        "required": [
+         "type",
+         "size",
+         "wall"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "description": "A thin ornament drawn with letters, facing -Z and centred on the origin. A dot or space is empty.",
+        "type": "object",
+        "properties": {
+         "type": {
+          "const": "pixels"
+         },
+         "rows": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "items": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 256
+          }
+         },
+         "key": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+           "pattern": "^[^. ]$"
+          },
+          "additionalProperties": {
+           "oneOf": [
+            {
+             "type": "string",
+             "pattern": "^[a-z][a-z0-9_]{0,63}$"
+            },
+            {
+             "type": "object",
+             "properties": {
+              "material": {
+               "type": "string",
+               "pattern": "^[a-z][a-z0-9_]{0,63}$"
+              },
+              "depth": {
+               "type": "number",
+               "exclusiveMinimum": 0
+              }
+             },
+             "required": [
+              "material"
+             ],
+             "additionalProperties": false
+            }
+           ]
+          }
+         },
+         "pixel": {
+          "type": "number",
+          "exclusiveMinimum": 0
+         },
+         "depth": {
+          "type": "number",
+          "exclusiveMinimum": 0
+         }
+        },
+        "required": [
+         "type",
+         "rows",
+         "key",
+         "pixel",
+         "depth"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "description": "MESH. A rounded body, centred on the origin.",
+        "type": "object",
+        "properties": {
+         "type": {
+          "const": "ellipsoid"
+         },
+         "size": {
+          "type": "array",
+          "items": {
+           "type": "number",
+           "exclusiveMinimum": 0
+          },
+          "minItems": 3,
+          "maxItems": 3
+         },
+         "detail": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+         }
+        },
+        "required": [
+         "type",
+         "size"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "description": "MESH. A round limb along a path; one radius per point.",
+        "type": "object",
+        "properties": {
+         "type": {
+          "const": "tube"
+         },
+         "path": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 256,
+          "items": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           },
+           "minItems": 3,
+           "maxItems": 3
+          }
+         },
+         "radius": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 256,
+          "items": {
+           "type": "number",
+           "minimum": 0
+          }
+         },
+         "sides": {
+          "type": "integer",
+          "minimum": 3,
+          "maximum": 64
+         }
+        },
+        "required": [
+         "type",
+         "path",
+         "radius"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "description": "MESH. A flat outline in x and y, given thickness along z.",
+        "type": "object",
+        "properties": {
+         "type": {
+          "const": "extrude"
+         },
+         "outline": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 512,
+          "items": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           },
+           "minItems": 2,
+           "maxItems": 2
+          }
+         },
+         "depth": {
+          "type": "number",
+          "exclusiveMinimum": 0
+         },
+         "bevel": {
+          "type": "number",
+          "minimum": 0
+         }
+        },
+        "required": [
+         "type",
+         "outline",
+         "depth"
+        ],
+        "additionalProperties": false
+       }
+      ]
+     },
+     "at": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3,
+      "description": "origin of the part"
+     },
+     "rotation": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3,
+      "description": "degrees [x, y, z], applied x first, as in Blockbench"
+     },
+     "anchor": {
+      "enum": [
+       "center",
+       "bottom",
+       "top",
+       "front",
+       "back"
+      ],
+      "description": "only for box, plate, frame, pixels: which point of the shape lies on the origin"
+     },
+     "material": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+     },
+     "bone": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+     },
+     "importance": {
+      "enum": [
+       "low",
+       "normal",
+       "high"
+      ]
+     },
+     "mirror": {
+      "type": "boolean",
+      "description": "also make the other side. The id must have a token l, r, left or right, which is swapped"
+     },
+     "repeat": {
+      "description": "copies inside this part",
+      "type": "object",
+      "properties": {
+       "count": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 256
+       },
+       "offset": {
+        "type": "array",
+        "items": {
+         "type": "number"
+        },
+        "minItems": 3,
+        "maxItems": 3
+       },
+       "rotation": {
+        "type": "array",
+        "items": {
+         "type": "number"
+        },
+        "minItems": 3,
+        "maxItems": 3
+       },
+       "around": {
+        "type": "number",
+        "description": "degrees per copy around the y axis of the part's parent space through the given centre"
+       },
+       "centre": {
+        "type": "array",
+        "items": {
+         "type": "number"
+        },
+        "minItems": 2,
+        "maxItems": 2,
+        "description": "[x, z]"
+       }
+      },
+      "required": [
+       "count"
+      ],
+      "additionalProperties": false
+     },
+     "paint": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+       "description": "Texels drawn by hand on one cuboid. A dot or space leaves what is there.",
+       "type": "object",
+       "properties": {
+        "on": {
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 8191,
+         "description": "number of the cuboid inside the part, from 0"
+        },
+        "face": {
+         "enum": [
+          "north",
+          "south",
+          "east",
+          "west",
+          "up",
+          "down"
+         ]
+        },
+        "at": {
+         "type": "array",
+         "items": {
+          "type": "integer"
+         },
+         "minItems": 2,
+         "maxItems": 2,
+         "description": "[right, down] in texels from the centred position"
+        },
+        "rows": {
+         "type": "array",
+         "minItems": 1,
+         "maxItems": 256,
+         "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+         }
+        },
+        "key": {
+         "type": "object",
+         "minProperties": 1,
+         "propertyNames": {
+          "pattern": "^[^. ]$"
+         },
+         "additionalProperties": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(/[0-9]+)?$",
+          "description": "material, or material/shade from 0 = darkest"
+         }
+        }
+       },
+       "required": [
+        "face",
+        "rows",
+        "key"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "keep_mesh": {
+      "type": "boolean",
+      "description": "mode hybrid only: leave this MESH shape a mesh"
+     },
+     "convert": {
+      "type": "object",
+      "description": "settings for the cuboid fitting of a MESH shape, as in parts of a model_factory config"
+     },
+     "density": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 256,
+      "description": "texels per block of this part"
+     },
+     "evidence": {
+      "description": "Where the part comes from. Everything not listed as confirmed counts as a guess.",
+      "type": "object",
+      "properties": {
+       "from": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        },
+        "uniqueItems": true,
+        "description": "ids of source images, or 'text'"
+       },
+       "confirmed": {
+        "type": "array",
+        "items": {
+         "enum": [
+          "x",
+          "y",
+          "z",
+          "width",
+          "height",
+          "depth",
+          "shape",
+          "colour",
+          "pattern",
+          "joint"
+         ]
+        },
+        "uniqueItems": true
+       },
+       "inferred": {
+        "type": "array",
+        "items": {
+         "enum": [
+          "x",
+          "y",
+          "z",
+          "width",
+          "height",
+          "depth",
+          "shape",
+          "colour",
+          "pattern",
+          "joint"
+         ]
+        },
+        "uniqueItems": true
+       },
+       "region": {
+        "type": "array",
+        "items": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 1
+        },
+        "minItems": 4,
+        "maxItems": 4,
+        "description": "[x0, y0, x1, y1] in the first image, 0 to 1 from the top left"
+       },
+       "quote": {
+        "type": "string",
+        "maxLength": 4000,
+        "description": "words of the source text"
+       },
+       "note": {
+        "type": "string",
+        "maxLength": 4000
+       }
+      },
+      "required": [],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "id",
+     "shape",
+     "material"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "source": {
+   "type": "object",
+   "properties": {
+    "analyzer": {
+     "type": "string",
+     "maxLength": 4000,
+     "description": "who made this design: claude, manual, or the name of a backend"
+    },
+    "text": {
+     "type": "string",
+     "maxLength": 100000,
+     "description": "the description it was made from, word for word"
+    },
+    "images": {
+     "type": "array",
+     "maxItems": 32,
+     "items": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$"
+       },
+       "file": {
+        "type": "string",
+        "maxLength": 4000,
+        "description": "relative to this file"
+       },
+       "sha256": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+       },
+       "view": {
+        "enum": [
+         "front",
+         "back",
+         "left",
+         "right",
+         "top",
+         "bottom",
+         "perspective",
+         "other"
+        ]
+       },
+       "note": {
+        "type": "string",
+        "maxLength": 4000
+       }
+      },
+      "required": [
+       "id",
+       "view"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "required": [
+    "analyzer"
+   ],
+   "additionalProperties": false
+  },
+  "assumptions": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "about": {
+      "type": "string",
+      "maxLength": 4000,
+      "description": "a part id, or back, left, right, top, bottom, inside, depth, scale, motion"
+     },
+     "decision": {
+      "type": "string",
+      "maxLength": 4000
+     },
+     "reason": {
+      "type": "string",
+      "maxLength": 4000
+     }
+    },
+    "required": [
+     "about",
+     "decision"
+    ],
+    "additionalProperties": false
+   },
+   "description": "everything the source does not show and somebody had to decide"
+  }
+ },
+ "required": [
+  "schemaVersion",
+  "id",
+  "unit",
+  "size",
+  "mode",
+  "materials",
+  "parts",
+  "source"
+ ],
+ "additionalProperties": false
+}

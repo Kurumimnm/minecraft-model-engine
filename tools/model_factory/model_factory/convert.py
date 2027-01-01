@@ -15,7 +15,7 @@ import numpy as np
 import yaml
 from PIL import Image
 
-from . import __version__, animation, asset, bbmodel, edit, evaluate, fit, machine, meshpart, plan, rig, source
+from . import __version__, animation, asset, bbmodel, edit, evaluate, exact, fit, machine, meshpart, plan, rig, source
 from . import config as conf
 from . import geometry as geo
 from .bake import FACES, bake, face_quad
@@ -456,11 +456,11 @@ def convert(path, cfg, out, force=False, jobs=1):
         raise ConfigError("bbmodel input needs mode: manual, which keeps the model as it was built")
     if cfg["mode"] == "rigid_cuboid":
         for p in cfg["parts"]:
-            if "resolution" in p["overrides"] or p["strategy"] == "oriented":
-                raise ConfigError(f"part '{p['id']}': per-part resolution and strategy 'oriented' need "
+            if "resolution" in p["overrides"] or p["strategy"] in ("oriented", "exact"):
+                raise ConfigError(f"part '{p['id']}': per-part resolution and the strategies 'oriented' and 'exact' need "
                                   "mode: detailed_cuboid")
-        if cfg["defaults"]["strategy"] == "oriented":
-            raise ConfigError("strategy 'oriented' needs mode: detailed_cuboid")
+        if cfg["defaults"]["strategy"] in ("oriented", "exact"):
+            raise ConfigError(f"strategy '{cfg['defaults']['strategy']}' needs mode: detailed_cuboid")
     for old in sorted(out.glob("lod[0-9]")):                  # levels of an earlier conversion
         if asset.made_here(old):
             shutil.rmtree(old)
@@ -496,7 +496,20 @@ def _mirror_bones(mesh):
     return {i: int(k) for i, k in enumerate(d.argmin(1)) if d[i, k] < size * 0.02}
 
 
+def _keep_job(proto, part, mine, cfg):
+    """strategy: exact. The boxes of the part, and how they compare with the source they were read from."""
+    density = part["density"] or cfg["texture"]["density"]
+    found = exact.read(proto, part, mine, density)
+    boxes, tri = [b for _, b, _ in found], proto.tri[mine]
+    m = part_metrics(tri, geo.Surface(tri, part["resolution"] / 3, 20_000), boxes, box_tris(boxes),
+                     Frame.around(tri.reshape(-1, 3)), 320, part["resolution"])
+    return {"set": part, "fitted": [(b, [x]) for b, x, _ in found], "images": [i for *_, i in found], "info": [],
+            "metrics": m, "count": len(boxes), "ok": m["min_iou"] >= 0.98, "history": [{"change": "kept exactly"}]}, set()
+
+
 def _fit_job(proto, part, mine, cfg):
+    if part["strategy"] == "exact":
+        return _keep_job(proto, part, mine, cfg)
     m, notes = proto.mesh, set()
     labels = [Label(proto, part, int(b), mine[m.face_bone[mine] == b], part["density"] or cfg["texture"]["density"])
               for b in np.unique(m.face_bone[mine])]
@@ -539,7 +552,7 @@ def _joint_cores(proto, items, face_part, solid, cfg):
     joint filled when the limb bends away from its neighbour. At rest it must not be visible anywhere."""
     m, out = proto.mesh, []
     use = np.isin(face_part, solid)
-    have = {i["bone"]: i for i in items}
+    have = {i["bone"]: i for i in items if "images" not in i}       # exact cuboids have no surface to colour a new one from
     boxes = [i["box"] for i in items]
     size = float(np.ptp(proto.tri, (0, 1)).max())
     body, lo, cell = proto.occupancy
@@ -605,7 +618,12 @@ def _build(path, cfg, also=frozenset(), jobs=1):
         notes.update(more)
         n = 0
         density = r["set"]["density"] or cfg["texture"]["density"]
-        for bone, boxes in r["fitted"]:
+        for k, (bone, boxes) in enumerate(r["fitted"]):
+            if "images" in r:               # kept exactly, with its own texels
+                n += 1
+                items.append({"id": f"{part['id']}_{n:02d}", "part": part["id"], "bone": bone, "box": boxes[0],
+                              "images": r["images"][k], "density": density})
+                continue
             if cfg["texture"]["sampling"] == "dominant":
                 if bone not in wide:
                     f = np.flatnonzero((m.face_bone == bone) & np.isin(face_part, solid))
@@ -685,7 +703,9 @@ def _build(path, cfg, also=frozenset(), jobs=1):
         files["textures/emissive.png"] = np.dstack([glow, (glow > 0).any(2)])
     return {"d": d, "files": files, "path": path, "cfg": cfg, "proto": proto, "frame": frame, "report": report,
             "warnings": [*m.warnings, *warn, *sorted(notes)], "parts": parts, "clips": clips, "moved": moved,
-            "where": {k: v[0] for k, v in where.items()}}, used
+            "where": {k: v[0] for k, v in where.items()},
+            # corrected by hand once, corrected by hand after the next correction too
+            **({"extra": {"edits": {"parts": sorted(kept.parts), "changed_clips": sorted(kept.clips)}}} if kept.parts or kept.clips else {})}, used
 
 
 def _manual(path, cfg, out):

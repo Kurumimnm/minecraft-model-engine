@@ -15,6 +15,10 @@ class ConfigError(FactoryError):
     exit_code = 4
 
 
+class DesignError(ConfigError):
+    """A design does not make sense: unknown references, impossible shapes, claims its source cannot support."""
+
+
 class OutputError(FactoryError):
     """The output directory cannot be written or would overwrite something."""
     exit_code = 5

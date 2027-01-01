@@ -169,7 +169,8 @@ def _dominant(mesh, it, box, face, shape, nrm, n=3):
 
 
 def bake(mesh, items, cfg, seed, extra=()):
-    """items: list of dicts with box, bone, surface (Surface) and faces (indices into mesh for the surface).
+    """items: list of dicts with box, bone, and either images ({face: (rgba, glow) or None}) or surface (Surface) and
+    faces (indices into mesh for the surface).
 
     extra: more (rgba, glow) images for the same atlas.
     Returns (rgba, glow, list of {face: rect|None}, list of alpha modes, list of glows, warnings, rects of extra).
@@ -205,6 +206,13 @@ def bake(mesh, items, cfg, seed, extra=()):
                 if t["cull_hidden_faces"] and hidden.all():
                     rec[face] = None
                     continue
+            if "images" in it:              # a cuboid that was read as it is
+                if it["images"][face] is None:
+                    rec[face] = None
+                    continue
+                rgba, glow = (x.copy() for x in it["images"][face])
+                rec[face] = atlas.add(rgba, glow)
+                continue
             if t["sampling"] == "dominant":
                 rgba, glow = _dominant(mesh, it, box, face, pos.shape[:2], nrm)
             else:

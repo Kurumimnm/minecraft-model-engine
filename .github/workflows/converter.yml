@@ -2,7 +2,7 @@
 name: converter
 on:
   pull_request:
-    paths: ["tools/model_factory/**", "schemas/**", "convert-model.*", ".github/workflows/converter.yml"]
+    paths: ["tools/model_factory/**", "schemas/**", "examples/designs/**", "convert-model.*", ".github/workflows/converter.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -46,6 +46,7 @@ jobs:
           "$py" -m model_factory doctor
           "$py" -m model_factory validate "$RUNNER_TEMP/my models/robot 1_cuboid/asset"
           "$py" -m pip install -q pytest pytest-xdist
+          "$py" -m pip install -q bpy
           echo "py=$py" >> "$GITHUB_ENV"
       - name: Tests
         shell: bash

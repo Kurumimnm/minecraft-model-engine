@@ -1,11 +1,13 @@
 # model_factory
 
-GLB / glTF / OBJ / .blend の原型を、編集できるキューブモデルに変換するオフラインツールです。
-Blender、Blockbench、MCP、ネット接続、ゲーム本体は不要です（`.blend` を読むときだけBlenderか `bpy` を使います）。
+GLB / glTF / OBJ / .blend の原型を、編集できるキューブモデルに変換するオフラインツールです。画像や文章から書いた設計データをもとに、原型そのものを作ることもできます。
+変換にBlender、Blockbench、MCP、ネット接続、ゲーム本体は不要です。`generate` と `.blend` の読み込みだけは、Blenderか `bpy` を使います。
 
 ```
 pip install -e tools/model_factory            # Python 3.11以上
 python -m model_factory make input.glb --quality high --height 3     # 下の作業を一度に行い、input_cuboid/ に出力
+python -m model_factory design brief --out work --id mymod:statue --image front=statue.png   # 設計データを書くための資料を集める
+python -m model_factory generate work/design.yaml                    # 設計データ → Blenderで造形 → Model Engineの出力
 python -m model_factory doctor                                       # メモリ、CPU、Blenderの検出結果
 python -m model_factory inspect input.glb --write-config asset.yaml
 python -m model_factory convert input.glb --config asset.yaml --out build/asset
@@ -15,6 +17,25 @@ python -m model_factory export build/asset --format bbmodel
 python -m model_factory apply build/asset edited.bbmodel --out build/asset_edited     # Blockbenchでの変更を取り込む
 python -m model_factory evaluate build/asset_edited input.glb --config asset.yaml     # 原型と比べ直す
 ```
+
+## 画像や文章から作る
+
+設計データの書き方は [docs/DESIGN.md](../../docs/DESIGN.md) にあります。造形には次のどちらかが必要です。
+
+- Blender本体: 自動で探します。見つからないときは環境変数 `MODEL_FACTORY_BLENDER` に実行ファイルの場所を書きます。
+- Pythonの部品: `pip install bpy`。Blender本体の代わりになります。bpy 5.3.1はPython 3.13専用です（ほかの版は [PyPI](https://pypi.org/project/bpy/) で確認。動作を確かめたのはLinuxだけです）。
+
+`doctor` の `can_generate` が `true` なら使えます。出力は設計データの隣の `generated/` です。
+
+| ファイル | 内容 |
+|---|---|
+| `model.blend`, `model.glb` | Blenderで編集できる原型と、変換の入力 |
+| `asset/`, `pack/`, `<名前>.bbmodel` | Model Engineのアセット、リソースパック、Blockbench用 |
+| `preview/` | 全方向の一覧、1回転のGIF、元の絵との比較、品質の比較 |
+| `config.yaml`, `build/` | 変換設定と、Blenderへ渡した組み立てデータ |
+| `report.json` | 計測値、推定した内容の一覧、手直しの取り込みと競合 |
+
+画像の解析は既定でClaude Codeとの会話（`--analyzer session`）が担当し、追加料金は必要ありません。ほかのプログラムを使う場合は `--analyzer command --command "..."` を指定します。プログラムは `brief.json` の場所を最後の引数で受け取り、設計データを標準出力に書きます。
 
 ## 作業の流れ
 
@@ -68,7 +89,7 @@ seed: 0
 input: {up: "+y", forward: "+z", scale: 1.0, target_height: null, origin: keep, max_size: 512}
 defaults:
   resolution: 0.125          # 残したい細かさ（ブロック）
-  strategy: auto             # auto | box | voxel（段々） | oriented（回転直方体）
+  strategy: auto             # auto | box | voxel（段々） | oriented（回転直方体） | exact（原型がすでに直方体なら形もテクスチャもそのまま）
   cuboid_cost: 0.006         # 小さいほど細かく分割する。品質と描画負荷の調整はここで行う
   max_cuboids: 48
   thickness: 0.0625          # 布など、厚みのない面に与える厚さ
