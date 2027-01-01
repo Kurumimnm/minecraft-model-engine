@@ -283,3 +283,37 @@ def test_motions_survive_blender(tmp_path):
     for t in np.linspace(0, 1.99, 30):
         p, q = (asset.bone_matrices(d, animation.sample(d, c, t)) for c in (a, b))
         assert np.abs(p["arm"] - q["arm"]).max() < 0.01
+
+
+def test_wings_open_flat_for_flight_however_they_are_held():
+    """Wings drawn like a curtain, with the forearm raised, still beat the air with their surface and from the shoulder."""
+    from model_factory.body import Body
+    from model_factory.motions import Maker
+    d = doll("dragon")
+    for c in d["cuboids"]:
+        if c["bone"].startswith("wing_outer"):              # hangs below its bone and faces forward
+            c["center"][1], c["size"] = -4 / 16, [11 / 16, 8 / 16, 1 / 16]
+    for b in d["bones"]:
+        if b["id"].startswith("wing_outer"):                # the link before it stands up
+            b["translation"] = [b["translation"][0] * 0.3, 11 / 16, 0]
+    body = Body(d)
+    take = Maker(body).fly({})
+    surface, height = [], {"wing_inner_r": [], "wing_outer_r": []}
+    for s in take.frames:
+        Maker(body).pose(s, limbs=False)
+        for side in "lr":
+            trunk = body.spin["body"]
+            surface.append(abs((trunk.T @ body.spin[f"wing_outer_{side}"])[1, 2]))      # its thin side: forward at rest
+            reach = trunk.T @ (body.place[f"wing_outer_{side}"] - body.place[f"wing_inner_{side}"])
+            assert reach[0] * (1 if side == "r" else -1) > 0.6 * np.linalg.norm(reach)
+        for b in height:
+            height[b].append((trunk.T @ body.spin[b] @ vec_at(body, b))[1])
+    assert min(surface) > 0.6 and np.mean(surface) > 0.8
+    assert np.ptp(height["wing_inner_r"]) > 0.5 and np.ptp(height["wing_outer_r"]) > np.ptp(height["wing_inner_r"])
+    assert np.allclose(body.spin["wing_outer_l"][1, 1], body.spin["wing_outer_r"][1, 1], atol=1e-6)     # both sides alike
+
+
+def vec_at(body, bone):
+    """Where a wing bone leads to at rest, as a direction."""
+    v = body.at["wing_outer_r"] - body.at["wing_inner_r"] if bone == "wing_inner_r" else np.array([1.0, 0, 0])
+    return v / np.linalg.norm(v)

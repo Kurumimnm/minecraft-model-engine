@@ -125,7 +125,7 @@ def test_projects_are_looked_at(result, tmp_path):
 def test_model_to_mod_in_one_command(tmp_path, monkeypatch):
     src = shapes.body_file(tmp_path / "walker.glb", "upright", 0)
     m, out = mod(tmp_path / "mod"), tmp_path / "out"
-    start = ["pipeline", str(src), "--out", str(out), "--height", "2", "--forward=-z", "--jobs", "1", "--project", str(m), "--effects", "着地で衝撃波"]
+    start = ["pipeline", str(src), "--out", str(out), "--height", "2", "--style", "trace", "--forward=-z", "--jobs", "1", "--project", str(m), "--effects", "着地で衝撃波"]
     state = lambda: json.loads((out / "pipeline.json").read_text("utf-8"))["steps"]
     from model_factory import effects
     real = effects.attach
@@ -198,7 +198,7 @@ def test_wrong_input_is_refused(tmp_path):
     assert cli.main(["pipeline", str(tmp_path / "missing.png"), "--out", o]) == 3
     assert not Path(o).exists()
     assert cli.main(["pipeline", str(tmp_path / "m.glb"), "--out", o]) == 3         # not a real model
-    assert json.loads((Path(o) / "pipeline.json").read_text("utf-8"))["steps"]["convert"]["status"] == "failed"
+    assert json.loads((Path(o) / "pipeline.json").read_text("utf-8"))["steps"]["brief"]["status"] == "failed"
     assert cli.main(["pipeline", "--out", o, "--until", "nothing"]) == 3
 
 
@@ -215,3 +215,37 @@ def test_a_folder_from_somebody_else_starts_no_program(tmp_path):
     assert not mark.exists() and "--command" in after["steps"]["brief"]["error"] and "command" not in after["options"]
     pipeline.Run(out, [], {"command": told["command"]}).run("brief")
     assert mark.exists()                                    # the same command does run when the person gives it
+
+
+def test_a_model_is_a_reference_unless_told_otherwise(tmp_path):
+    src, out = shapes.body_file(tmp_path / "walker.glb", "upright", 0), tmp_path / "work"
+    start = ["pipeline", str(src), "--out", str(out), "--height", "2", "--forward=-z"]
+    assert cli.main(start) == 10                            # waits for somebody to design it
+    state = lambda: json.loads((out / "pipeline.json").read_text("utf-8"))
+    assert "convert" not in state()["steps"] and state()["steps"]["design"]["status"] == "waiting"
+    b = json.loads((out / "brief/brief.json").read_text("utf-8"))
+    assert b["model"]["size"][1] == pytest.approx(32, abs=0.1) and b["model"]["low"][1] == pytest.approx(0, abs=0.1)
+    assert {i["view"] for i in b["images"]} == {"front", "back", "left", "right", "top", "bottom", "perspective"} and "depth" not in b["unseen"]
+    for f in [x for i in b["images"] for x in (i["file"], i.get("ruler")) if x] + b["model"]["close_ups"]:
+        assert (out / "brief" / f).is_file()
+    for along in ("along_y", "along_z"):
+        rows = b["model"][along]
+        assert min(r["x"][0] for r in rows) == b["model"]["low"][0] and max(r["x"][1] for r in rows) == b["model"]["high"][0]
+    with pytest.raises(InputError, match="started with --style remake"):
+        pipeline.Run(out, [], {"style": "trace"})
+    # a folder from before there was a choice goes on as it was
+    old = state()
+    old["options"].pop("style")
+    (out / "pipeline.json").write_text(json.dumps(old), "utf-8")
+    assert pipeline.Run(out, [], {}).traced
+
+
+def test_joints_that_would_open_are_named():
+    from model_factory import design, primitives
+    part = lambda i, bone, z: {"id": i, "bone": bone, "at": [0, 8, z], "material": "m", "shape": {"type": "box", "size": [4, 4, 6]}}
+    d = {"schemaVersion": 1, "id": "test:tail", "unit": "pixel", "size": [4, 4, 12], "mode": "direct_cuboid", "materials": {"m": {"colour": "#808080"}},
+         "source": {"analyzer": "test", "text": "a tail"}, "bones": [{"id": "body", "pivot": [0, 8, 0]}, {"id": "tail_01", "parent": "body", "pivot": [0, 8, 4]}]}
+    for z, torn in ((9, [("tail_01", "body")]), (6, [])):   # beginning behind the joint; reaching over it
+        d["parts"] = [part("trunk", "body", 2), part("tail", "tail_01", z)]
+        pieces, _, bones, _, _ = primitives.expand(design.check(d) or d)
+        assert design.open_joints(pieces, bones) == torn

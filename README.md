@@ -31,4 +31,5 @@ Minecraftのキューブ造形を保ったまま、高品質なモデル、ア�
 - 段階13の結果（アニメーション制作）: [docs/stage-13-report.md](docs/stage-13-report.md)
 - 段階14の結果（エフェクト制作）: [docs/stage-14-report.md](docs/stage-14-report.md)
 - 段階16の結果（Blockbenchでの実機検証）: [docs/stage-16-report.md](docs/stage-16-report.md)
+- 3Dモデルを自然なMinecraftモデルに作り直す方式: [docs/remake-report.md](docs/remake-report.md)
 - 段階17の結果（統合コマンド、MODへの配置、全体の確認）: [docs/stage-17-report.md](docs/stage-17-report.md)

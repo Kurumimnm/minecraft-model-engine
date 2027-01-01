@@ -14,7 +14,7 @@ import numpy as np
 from scipy import ndimage
 from scipy.interpolate import PchipInterpolator
 
-from .body import Body, rotation, unit, unvec, vec
+from .body import Body, rotation, swing, unit, unvec, vec
 from .errors import ConfigError
 
 G = 9.81                                    # blocks per second squared; a block is a metre
@@ -83,7 +83,7 @@ class Maker:
     def __init__(self, body: Body, weight=None, energy=1.0):
         self.b, self.energy = body, energy
         self.weight = float(np.clip((body.height - 0.8) / 3.5, 0.1, 0.9)) if weight is None else weight
-        self.legs, self.toes = body.of("leg"), {}
+        self.legs, self.toes, self.opened = body.of("leg"), {}, {}
         self.pace = math.sqrt(max(body.height, 0.2) / 1.8)          # larger bodies take longer for the same thing
 
     def times(self, duration):
@@ -128,6 +128,51 @@ class Maker:
     def rest_wings(self, s, x, degrees=2.0):
         for l in self.b.of("wing"):
             s.turn(l.name, toward(self.hang(l), UP, self.deg(degrees) * wave(x)))
+
+    def _spread(self, l):
+        """Turns in model space that open a wing for flight, one per bone: every link reaches out to the side and its
+        membrane lies flat behind it, however the wing is held at rest."""
+        if l.name not in self.opened:
+            out, sides = [], 1.0 if self.hang(l)[0] >= 0 else -1.0
+            for i, b in enumerate(l.bones):
+                p = self.b.points[b] - self.b.at[b]
+                last = i + 1 == len(l.bones)
+                if not last:
+                    d = self.b.at[l.bones[i + 1]] - self.b.at[b]
+                elif len(p):                    # along the leading edge: of what is far out, the highest and foremost
+                    far = np.linalg.norm(p, axis=1)
+                    far = p[far > 0.75 * far.max()]
+                    d = far[(far[:, 1] - far[:, 2]).argmax()]
+                else:
+                    d = l.tip - self.b.at[b]
+                long, d = float(np.linalg.norm(d)), unit(d)
+                up = math.asin(float(np.clip(d[1], -1, 1)))
+                back = math.asin(float(np.clip(d[2], -1, 1)))
+                up, back = float(np.clip(up, *np.radians((-10, 18)))), float(np.clip(back, *np.radians((-12, 32))))
+                to = np.array([sides * math.cos(up) * math.cos(back), math.sin(up), math.cos(up) * math.sin(back)])
+                r = swing(d, to)
+                skin = p.mean(0) if len(p) else np.zeros(3)
+                skin = r @ (skin - d * (skin @ d))
+                if np.linalg.norm(skin) > 0.12 * long:          # which way the membrane hangs from the bone
+                    u, v = unit(skin), Z - UP * math.tan(math.radians(8))
+                    v = unit(v - to * (v @ to))
+                    a = math.atan2(float(np.cross(u, v) @ to), float(u @ v))
+                    if abs(a) < math.radians(130):
+                        r = vec(to * a) @ r
+                out.append(unvec(r))
+            self.opened[l.name] = sides, out
+        return self.opened[l.name]
+
+    def wing(self, s, l, spread, up, pitch=None, back=None):
+        """Poses a wing. spread: 0 as at rest, 1 open for flight; up, pitch, back: radians for every bone, in model space,
+        so that a bone does not add to what the one before it does."""
+        sides, opened = self._spread(l)
+        before = np.eye(3)
+        for i, b in enumerate(l.bones):
+            g = (vec(Z * sides * up[i]) @ vec(-Y * sides * (back[i] if back else 0))
+                 @ vec(X * (pitch[i] if pitch else 0)) @ vec(opened[i] * spread))
+            s.turn(b, unvec(before.T @ g))
+            before = g
 
     # ------------------------------------------------------------ standing
 
@@ -435,13 +480,16 @@ class Maker:
         for t in self.times(T):
             x, s = t / T, State()
             for l in wings:
-                n, d = len(l.bones), self.hang(l)
-                for i, b in enumerate(l.bones):
-                    a = self.deg(flap) * (0.85 if i == 0 else 0.65) * (beat(x - 0.11 * i) + (0.15 if i == 0 else 0))
-                    fold = self.deg(30 / max(n - 1, 1)) * max(math.sin(2 * math.pi * (x - 0.60)), 0) if i else 0   # folded while going up
-                    s.turn(b, toward(d, UP, a - fold))
-                twist = self.deg(11) * math.sin(2 * math.pi * (x + 0.02))
-                s.turn(l.name, X * -twist)
+                n = len(l.bones)
+                up, pitch, back = [], [], []
+                for i in range(n):              # the shoulder drives; what is further out swings wider and comes later
+                    far = (i + 1) / n
+                    late = 0.10 * i / max(n - 1, 1) if n > 1 else 0
+                    fold = max(math.sin(2 * math.pi * (x - late - 0.56)), 0) ** 1.5 * far ** 2 if i else 0      # the hand gives way going up
+                    up.append(self.deg(flap) * (0.6 + 0.4 * far) * (beat(x - late) + 0.12) - self.deg(20) * fold)
+                    pitch.append(-self.deg(13) * far * math.sin(2 * math.pi * (x - late + 0.02)))
+                    back.append(self.deg(18) * fold)
+                self.wing(s, l, 1, up, pitch, back)
             lift = 0.5 - 0.5 * math.cos(2 * math.pi * (x - 0.10))
             s.shift = UP * 0.05 * span * (lift - 0.5) * self.energy
             s.turn(self.b.main, X * self.deg(2.5) * math.sin(2 * math.pi * (x - 0.05)) - X * self.deg(4))
@@ -478,8 +526,7 @@ class Maker:
                 s.moves[l.name] = UP * 0.018 * self.b.height * wave(x, 0.12 + 0.11 * k) * self.energy
             self.steady_head(s, 0.8)
             for l in self.b.of("wing"):
-                for i, b in enumerate(l.bones):
-                    s.turn(b, toward(self.hang(l), UP, self.deg(9) * wave(2 * x, 0.1 * i)))
+                self.wing(s, l, 1, [self.deg(9) * (1 + 0.5 * i) * wave(2 * x, 0.08 * i) for i in range(len(l.bones))])
             self.wag(s, x, 14, 0.12)
             out.append(s)
         return Take(T, True, out, info={"gait": "float"})
@@ -541,8 +588,7 @@ class Maker:
                     s.turn(l.bones[1], toward(d, FORWARD, self.deg(8 + 20 * abs(a))))
             self.settle_arms(s)
             for l in self.b.of("wing"):
-                for i, b in enumerate(l.bones):
-                    s.turn(b, toward(self.hang(l), UP, self.deg(24 - 8 * i) * a))
+                self.wing(s, l, 0.6 * smooth(a), [self.deg(24 + 6 * i) * a for i in range(len(l.bones))])
             for l in self.b.of("tail"):
                 for b in l.bones:
                     s.turn(b, X * self.deg(16) * -p / len(l.bones))

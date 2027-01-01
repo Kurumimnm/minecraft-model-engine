@@ -39,7 +39,7 @@ clips:
 | `idle`, `breathe` | 呼吸、重心の移動、見回し。`breathe` は呼吸だけ | |
 | `walk`, `run` | 歩行、走行。脚がなければ、長い体は体をくねらせ、ほかは滑るように進む | `speed`、`stride`、`gait`、`lift` |
 | `turn` | その場での足踏み旋回 | `direction`、`degrees_per_second` |
-| `fly` | 羽ばたき。翼の先ほど遅れ、上げるときに畳む | `degrees` |
+| `fly` | 羽ばたき。静止時の翼の構えに関係なく、左右に開いて膜を水平に寝かせ、肩から動かす。先ほど遅れ、上げるときに畳む | `degrees` |
 | `float` | 浮遊 | |
 | `jump`, `land` | 踏み切りと着地。`jump` の最後の姿勢が `land` の最初の姿勢になる | `rise` |
 | `periodic` | 関節を周期的に回す、動かす | `motions`、`plant` |

@@ -578,7 +578,7 @@ def make(root, spec, out, force=False):
             raise OutputError(f"{out} is not empty and was not made by effect make; choose another folder")
     old, sums, kept = last.get("files", {}), {}, []
     out.mkdir(parents=True, exist_ok=True)
-    files["pack.mcmeta"] = {"pack": {"description": f"{d['id']} effects", "min_format": 65, "max_format": 9999}}
+    files["pack.mcmeta"] = {"pack": {"description": f"{d['id']} effects", "min_format": 82, "max_format": 9999}}
     for rel, x in files.items():
         p, b = out / rel, _bytes(x)
         sums[rel] = _sha(b)

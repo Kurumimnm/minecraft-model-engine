@@ -2,7 +2,8 @@
 
     pictures, words:  brief > design > check > [improve] > rig > generate > effect > inspect > deploy
     design.yaml:                       check > [improve] > rig > generate > effect > inspect > deploy
-    3D model:                                                      convert  > effect > inspect > deploy
+    3D model:       the same as pictures: it is drawn from all sides and designed anew (style remake)
+    3D model, style trace:                                         convert  > effect > inspect > deploy
 
 Every step leaves its result in the folder and a line in pipeline.json: done, failed or waiting, with a fingerprint of what
 it was made from. Starting again with the same folder goes on where it stopped, and repeats only what changed.
@@ -17,14 +18,14 @@ import shutil
 import time
 from pathlib import Path
 
-from . import analyze, animation, asset, deploy, edit, effects, generate, improve, make, performance
+from . import analyze, animation, asset, deploy, edit, effects, generate, improve, make, performance, remake
 from . import config as conf
 from . import design as ds
 from .errors import EXIT_NEEDS_REVIEW, FactoryError, InputError, OutputError
 
 log = logging.getLogger("model_factory")
 TOOL = "model_factory pipeline"
-OPTIONS = {"id": None, "text": None, "height": None, "forward": None, "quality": "standard", "analyzer": "session", "improve": False, "rig": "auto",
+OPTIONS = {"id": None, "text": None, "height": None, "forward": None, "quality": "standard", "style": "remake", "analyzer": "session", "improve": False, "rig": "auto",
            "motion": "auto", "effects": None, "project": None, "name": None}
 
 
@@ -79,6 +80,10 @@ class Run:
                 raise OutputError(f"{out} is not empty and was not made by pipeline; choose another folder")
         else:
             self.state = {"tool": TOOL, "version": 1, "options": dict(OPTIONS), "steps": {}}
+        if self.state.get("kind") == "model":               # a folder keeps the style it was started with
+            was = self.state["options"].setdefault("style", "trace")
+            if told.get("style") not in (None, was):
+                raise InputError(f"{out} was started with --style {was}; use a new folder for the other one")
         o = self.state["options"] = {**OPTIONS, **{k: v for k, v in self.state["options"].items() if k in OPTIONS}, **{k: v for k, v in told.items() if v is not None}}
         if inputs or o["text"] and "kind" not in self.state:
             k, files = kind(inputs)
@@ -89,6 +94,10 @@ class Run:
             raise InputError("give pictures, a text, a 3D model or a design to start with")
         stem = Path(self.state["input"]).stem if isinstance(self.state["input"], str) else self.out.name
         o["id"] = o["id"] or f"local:{conf.slug(stem) or 'model'}"
+        if o["style"] not in remake.STYLES:
+            raise InputError(f"unknown style '{o['style']}' (known: {', '.join(remake.STYLES)})")
+        self.traced = self.state["kind"] == "model" and o["style"] == "trace"
+        self.briefed = self.state["kind"] != "design" and not self.traced
         self.work = self.out / "model"                      # what generate or make writes
         names = [n for n, _ in self.steps()]
         if redo:
@@ -98,9 +107,9 @@ class Run:
                 self.state["steps"].pop(n, None)
 
     def steps(self):
-        o, k = self.state["options"], self.state["kind"]
-        s = {"brief": [("brief", self.brief), ("design", self.design)], "design": [], "model": [("convert", self.convert)]}[k]
-        if k != "model":
+        o = self.state["options"]
+        s = [("brief", self.brief), ("design", self.design)] if self.briefed else [("convert", self.convert)] if self.traced else []
+        if not self.traced:
             s = [*s, ("check", self.check), *([("improve", self.improve)] if o["improve"] else []), ("rig", self.rig), ("generate", self.generate)]
         return [*s, ("effect", self.effect), ("inspect", self.inspect), *([("deploy", self.deploy)] if o["project"] else [])]
 
@@ -113,8 +122,7 @@ class Run:
     # ------------------------------------------------ steps: each gives (fingerprint of its sources, work to do)
 
     def source(self):
-        k = self.state["kind"]
-        return self.out / "brief" / "design.yaml" if k == "brief" else Path(self.state["input"])
+        return self.out / "brief" / "design.yaml" if self.briefed else Path(self.state["input"])
 
     def best(self):
         """The design to build from: made better, given bones, or as it came."""
@@ -126,7 +134,7 @@ class Run:
 
     def brief(self):
         o, folder = self.state["options"], self.out / "brief"
-        pictures = self.state["input"]
+        pictures, model = self.state["input"], self.state["kind"] == "model"
 
         def go():
             if o["analyzer"] == "command" and not self.command:
@@ -137,8 +145,13 @@ class Run:
                     n += 1
                 folder.rename(old)
                 log.info("kept the previous brief and design as %s", old.name)
-            analyze.brief(folder, o["id"], pictures, o["text"], o["height"], o["analyzer"], self.command)
+            if model:
+                remake.brief(folder, pictures, o["id"], o["text"], o["height"], o["forward"], o["analyzer"], self.command)
+            else:
+                analyze.brief(folder, o["id"], pictures, o["text"], o["height"], o["analyzer"], self.command)
             return {"brief": str(folder / "brief.json")}
+        if model:
+            return _hash(Path(pictures), {k: o[k] for k in ("id", "text", "height", "forward", "analyzer")}), go
         return _hash([v for _, v in pictures], *(Path(p) for p, _ in pictures), {k: o[k] for k in ("id", "text", "height", "analyzer")}), go
 
     def design(self):
@@ -164,7 +177,7 @@ class Run:
         def go():
             r = improve.improve(f, self.out / "improved", quality=o["quality"], jobs=self.jobs)
             return {"design": str(f.parent / r["best"]), "before": r["before"], "after": r["after"], "left_to_do": r["left_to_do"], "review": bool(r["needs_a_person"])}
-        return _hash(f.parent if self.state["kind"] == "brief" else f, o["quality"]), go
+        return _hash(f.parent if self.briefed else f, o["quality"]), go
 
     def rig(self):
         f, o = Path(self.state["steps"].get("improve", {}).get("design") or self.source()), self.state["options"]
@@ -253,7 +266,7 @@ class Run:
         root, o = self.work / "asset", self.state["options"]
         mine, e = self.out / "effects.yaml", o["effects"]
         given = Path(e) if e and re.fullmatch(r"[^\n]{1,400}\.ya?ml", e) else None
-        told = ds.load(self.best()).get("effects") if self.state["kind"] != "model" and self.best().is_file() else None
+        told = ds.load(self.best()).get("effects") if not self.traced and self.best().is_file() else None
 
         def go():
             if told:

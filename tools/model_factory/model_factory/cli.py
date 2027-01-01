@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import __version__, analyze, animate, animation, asset, autorig, bbmodel, convert, edit, effects, improve, machine, performance, pipeline, reference, skeleton
+from . import __version__, analyze, animate, animation, asset, autorig, bbmodel, convert, edit, effects, improve, machine, performance, pipeline, reference, remake, skeleton
 from . import config as conf
 from . import deploy as dp
 from . import design as ds
@@ -452,6 +452,7 @@ def main(argv=None):
     c.add_argument("--id", help="such as mymod:statue")
     c.add_argument("--quality", choices=list(conf.QUALITY))
     c.add_argument("--height", type=float, help="blocks for a 3D model; pixels (16 = 1 block) for a design from pictures")
+    c.add_argument("--style", choices=list(remake.STYLES), help="for a 3D model. remake (default): design it anew as a Minecraft model, with the file as the reference; trace: follow its surface with many small cuboids")
     c.add_argument("--forward", help="the axis a 3D model faces, such as -z")
     c.add_argument("--analyzer", choices=list(analyze.ANALYZERS))
     c.add_argument("--command", help="for --analyzer command")

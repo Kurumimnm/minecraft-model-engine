@@ -310,6 +310,21 @@ def bounds(pieces, soft):
     return pts.min(0), pts.max(0)
 
 
+LIMBS = {"leg", "arm", "wing", "tail", "neck", "head", "foot", "hand", "thigh", "shin", "shank", "trunk", "tentacle"}
+
+
+def open_joints(pieces, bones, slack=1 / 32):
+    """[(bone, parent)] of limbs that come apart when they bend. Two cuboids that both hold the pivot inside stay together at every angle."""
+    at = {}
+    for p in pieces:
+        at.setdefault(p.bone, []).append(p.box)
+
+    def holds(bone, q):
+        return any((np.abs(b.rot.T @ (q - b.center)) <= np.asarray(b.size) / 2 + slack).all() for b in at[bone])
+    return [(b["id"], b["parent"]) for b in bones if b["id"] in at and b["parent"] in at and LIMBS & {w.rstrip("0123456789") for w in b["id"].split("_")}
+            and not (holds(b["id"], np.asarray(b["pivot"])) and holds(b["parent"], np.asarray(b["pivot"])))]
+
+
 def review(d):
     """(summary, things worth a look). Nothing here stops a build."""
     pieces, soft, bones, sockets, made = primitives.expand(d)
@@ -331,6 +346,9 @@ def review(d):
     idle = [b["id"] for b in bones if b["id"] not in used and not any(c["parent"] == b["id"] for c in bones)]
     if idle:
         notes.append(f"bones that move nothing: {', '.join(idle)}")
+    if torn := open_joints(pieces, bones):
+        notes.append("joints that open when they bend, because the pivot is not inside a cuboid of both bones: "
+                     + ", ".join(f"{b} on {p}" for b, p in torn) + ". Let the pieces reach into each other there")
     gone = unseen(d)
     apart = []
     if len(pieces) > 1:                     # meant for floating things, a mistake for everything else
