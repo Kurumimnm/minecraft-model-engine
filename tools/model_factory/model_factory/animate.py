@@ -463,7 +463,7 @@ def film(d, root, names, folder, size=300, fps=20, infos=None):
         p = folder / f"{name}.gif"
         g[0].save(p, save_all=True, append_images=g[1:] + ([] if clip["loop"] else [g[-1]] * (fps // 2)), duration=int(round(1000 * T / n)), loop=0)
         made.append(p)
-        strips.append(np.concatenate([np.asarray(shots[min(int(len(shots) * k / 6), len(shots) - 1)])[:, size:] for k in range(6)], 1))
+        strips.append(np.concatenate([np.asarray(shots[min(int(len(shots) * k / 6 / info.get("cycles", 1)), len(shots) - 1)])[:, size:] for k in range(6)], 1))
         reel += [f for _ in range(max(int(math.ceil(2.4 / T)), 1) if clip["loop"] else 1) for f in shots] + ([] if clip["loop"] else [shots[-1]] * (fps // 2))
     Image.fromarray(np.concatenate(strips)).save(folder / "motions.png")
     made.append(folder / "motions.png")
