@@ -84,7 +84,7 @@ timelines:
 
 ## MODに入れる
 
-`fx/assets` と `fx/data` を `src/main/resources` にコピーし、サーバー側で開始します。
+`fx/assets` と `fx/data` を `src/main/resources` にコピーし、サーバー側で開始します。`python -m model_factory deploy` でも入れられます（[PIPELINE.md](PIPELINE.md)）。
 
 ```java
 Timelines.start(entity, Identifier.fromNamespaceAndPath("mymod", "statue/land"), Target.NONE, listener);

@@ -313,12 +313,15 @@ def _free(p):
     return p.with_name(f"{p.name}{n}")
 
 
-def generate(path, out, quality="standard", jobs=0, blend="ask"):
+def generate(path, out, quality="standard", jobs=0, blend="ask", motion=None):
     """blend: what to do when model.blend was changed by hand: ask (stop), use (build from it) or replace (kept aside).
+    motion: auto or a motion file, for a design that names none.
     Returns the report."""
     path, out = Path(path), Path(out)
     began = time.monotonic()
     d = ds.load(path)
+    if motion and not d.get("motion"):
+        d["motion"] = motion
     spec = None
     if d.get("motion"):
         if not d.get("bones"):
@@ -382,12 +385,7 @@ def generate(path, out, quality="standard", jobs=0, blend="ask"):
     clips = {n: asset.read_clip(a, root, n) for n in a["animations"]}
     vfx = None
     if shine:
-        vfx = effects.make(root, shine, out / "effects")
-        for n in vfx["notes"]:
-            log.warning("%s", n)
-        for x in ("assets", "data"):
-            if (out / "effects" / x).is_dir():
-                shutil.copytree(out / "effects" / x, out / "pack" / x, dirs_exist_ok=True)
+        vfx = effects.attach(root, shine, out, False)
     files["bbmodel"].write_text(json.dumps(bbmodel.export(a, root, clips), ensure_ascii=False, allow_nan=False), "utf-8", newline="\n")
     pictures(root, out / "preview")
     mine = [k for k, x in man["animations"].items() if x.get("source") is None]
@@ -395,8 +393,7 @@ def generate(path, out, quality="standard", jobs=0, blend="ask"):
         films = animate.film(a, root, list(clips), out / "preview" / "motions", infos={k: x.get("made") for k, x in man["animations"].items()})
         log.info("motions to look at: %s", films[-1])
     if vfx and vfx["timelines"]:
-        films = effects.film(root, out / "effects", out / "preview" / "effects")
-        log.info("effects to look at: %s", films[-1])
+        effects.show(root, out)
     if mine and not (changed and blend == "use"):           # an edited scene is never touched
         asset.dump(build / "clips.json", {"bones": a["bones"], "clips": clips})
         blender("actions", files["blend"], build / "clips.json", build / "actions.blend")

@@ -12,6 +12,7 @@ python -m model_factory improve work/design.yaml                     # 元の絵
 python -m model_factory make statue.glb --rig auto                   # 骨のないモデルに骨を付けて変換（docs/RIG.md）
 python -m model_factory rig suggest statue.glb                       # 骨格の提案だけを作り、手で直す
 python -m model_factory make statue.glb --rig auto --motion auto     # 待機、歩行などの動きも付ける（docs/MOTION.md）
+python -m model_factory pipeline statue.glb --out work --height 2     # 変換からMODへの配置までまとめて（docs/PIPELINE.md）
 python -m model_factory effect suggest asset --text "着地で衝撃波" --out effects.yaml     # エフェクト（docs/EFFECTS.md）
 python -m model_factory animate film build/asset --out film          # 動きをGIFと動画で見る
 python -m model_factory doctor                                       # メモリ、CPU、Blenderの検出結果

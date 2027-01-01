@@ -1,4 +1,4 @@
-"""python -m model_factory design|generate|improve|rig|animate|effect|make|inspect|convert|doctor|preview|validate|motion|export|apply|evaluate
+"""python -m model_factory design|generate|improve|rig|animate|effect|make|pipeline|deploy|inspect|convert|doctor|preview|validate|motion|export|apply|evaluate
 
 Exit codes: 0 ok, 1 other error, 2 wrong usage, 3 bad input, 4 bad config, 5 output refused, 6 invalid asset,
 7 not implemented yet, 10 converted but below the quality thresholds.
@@ -13,8 +13,9 @@ from pathlib import Path
 
 import numpy as np
 
-from . import __version__, analyze, animate, animation, asset, autorig, bbmodel, convert, edit, effects, improve, machine, performance, reference, skeleton
+from . import __version__, analyze, animate, animation, asset, autorig, bbmodel, convert, edit, effects, improve, machine, performance, pipeline, reference, skeleton
 from . import config as conf
+from . import deploy as dp
 from . import design as ds
 from . import generate as gen
 from . import make as mk
@@ -231,6 +232,29 @@ def cmd_effect(a):
     return 0
 
 
+def cmd_pipeline(a):
+    told = {k: getattr(a, k) for k in (*pipeline.OPTIONS, "command") if k != "text" and hasattr(a, k)}
+    told["improve"] = a.improve or None
+    told["project"] = str(Path(a.project).resolve()) if a.project else None
+    r = pipeline.Run(a.out, a.input, {**told, "text": _words(a.text, a.text_file)}, a.redo, a.jobs)
+    code = r.run(a.until, a.write)
+    _print({"status": {n: r.state["steps"].get(n, {}).get("status", "not yet") for n, _ in r.steps()}, "look_at": r.state.get("review", []), "state": str(r.file)})
+    return code
+
+
+def cmd_deploy(a):
+    r = dp.deploy(a.result, a.project, a.name, a.write and not a.dry_run, a.force)
+    _print(r)
+    for n in r["notes"]:
+        log.warning("%s", n)
+    t = r["todo"]
+    log.info("%s %s: %s", "wrote" if r["written"] else "nothing written yet; would place", r["id"], ", ".join(f"{len(v)} {k}" for k, v in t.items() if v))
+    if t["conflict"] and not r["written"]:
+        log.warning("%d files in the project differ and were not put there by this tool: %s", len(t["conflict"]), ", ".join(t["conflict"][:5]))
+        return OutputError.exit_code
+    return 0
+
+
 def cmd_convert(a):
     return _report(convert.convert(a.input, conf.load(a.config), a.out, a.force, a.jobs or machine.jobs()), a.out)
 
@@ -420,6 +444,36 @@ def main(argv=None):
     c.add_argument("--redo", action="store_true", help="suggest new settings; the old config.yaml is kept under another name")
     c.add_argument("--ask", action="store_true", help="ask for everything, in Japanese; used by the double-click launchers")
     c.set_defaults(run=cmd_make)
+    c = s.add_parser("pipeline", help="everything in one go, from pictures, words, a design or a 3D model; goes on where it stopped")
+    c.add_argument("input", nargs="*", metavar="[VIEW=]FILE", help="pictures, or one 3D model, or one design.yaml. Left out: go on with what is in --out")
+    c.add_argument("--out", required=True, metavar="DIR")
+    c.add_argument("--text", help="what it should look like, when there is no 3D model")
+    c.add_argument("--text-file")
+    c.add_argument("--id", help="such as mymod:statue")
+    c.add_argument("--quality", choices=list(conf.QUALITY))
+    c.add_argument("--height", type=float, help="blocks for a 3D model; pixels (16 = 1 block) for a design from pictures")
+    c.add_argument("--forward", help="the axis a 3D model faces, such as -z")
+    c.add_argument("--analyzer", choices=list(analyze.ANALYZERS))
+    c.add_argument("--command", help="for --analyzer command")
+    c.add_argument("--improve", action="store_true", help="also search for a design that follows the pictures better")
+    c.add_argument("--rig", metavar="auto|TEMPLATE|none")
+    c.add_argument("--motion", metavar="auto|FILE|none")
+    c.add_argument("--effects", metavar="TEXT|FILE", help="a description, or an effects.yaml")
+    c.add_argument("--project", metavar="DIR", help="the mod project it is meant for")
+    c.add_argument("--name", help="its id in that project (default: the mod's namespace)")
+    c.add_argument("--write", action="store_true", help="copy into the project; without it only the plan is shown")
+    c.add_argument("--until", metavar="STEP", help="stop after this step")
+    c.add_argument("--redo", metavar="STEP", help="do this step and all after it again")
+    c.add_argument("--jobs", type=int, default=0)
+    c.set_defaults(run=cmd_pipeline)
+    c = s.add_parser("deploy", help="put a result into a mod project; shows the plan first")
+    c.add_argument("result", help="folder written by generate, make or pipeline")
+    c.add_argument("project", help="folder of the mod project")
+    c.add_argument("--name", help="another id, such as mymod:statue")
+    c.add_argument("--write", action="store_true", help="carry out the plan; without it nothing is written")
+    c.add_argument("--dry-run", action="store_true", help="show the plan only, which is the default")
+    c.add_argument("--force", action="store_true", help="replace files of others too; they are kept in model_engine_backup/")
+    c.set_defaults(run=cmd_deploy)
     c = s.add_parser("doctor", help="show memory, processors and Blender as the tool sees them")
     c.set_defaults(run=cmd_doctor)
     c = s.add_parser("inspect", help="describe a prototype and suggest parts")

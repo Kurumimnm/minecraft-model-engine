@@ -1,0 +1,60 @@
+# 1つのコマンドで、MODまで
+
+画像、文章、3Dモデルのどれかを渡すと、造形、骨、動き、エフェクトを付けて、自分のMODに入れる準備まで進めます。
+
+```
+python -m model_factory pipeline statue.glb --out work --height 2 --effects "着地で衝撃波と土煙" --project ../mymod
+```
+
+止まったところで `work` に状態が残ります。**続きは `--out` だけで再開できます。**
+
+```
+python -m model_factory pipeline --out work            # 続きから。終わった段階はやり直さない
+python -m model_factory pipeline --out work --write    # MODへのコピーまで行う
+```
+
+## 入力ごとの流れ
+
+| 入力 | 流れ |
+|---|---|
+| 3Dモデル（`.glb` など） | 変換（骨と動きも付ける）→ エフェクト → 検査 → 配置 |
+| 画像（`front=a.png side...` のように向きを付けて複数可）、文章（`--text`） | 資料作り → **設計** → 確認 → （改善）→ 骨 → 造形 → エフェクト → 検査 → 配置 |
+| `design.yaml` | 確認から |
+
+画像と文章では、「設計」で一度止まります。`work/brief/brief.json` と画像を見て `design.yaml` を書くのは、Claude Code（または人）の仕事です。Claude Codeに「`work/brief` の設計を書いて、pipelineを続けて」と頼めば、そのまま最後まで進みます。別料金のAPIは使いません。自分のPCの画像解析プログラムを使うなら `--analyzer command --command "..."` を指定すると、止まらずに進みます。このコマンドは保存しません。受け取ったフォルダーから知らないプログラムが動くのを防ぐため、画像解析をやり直すときは毎回指定してください。
+
+## よく使う指定
+
+| 指定 | 意味 |
+|---|---|
+| `--quality high` | 曲面を細かく作る。時間がかかる |
+| `--height` | 3Dモデルはブロック、画像からの設計は画素（16で1ブロック） |
+| `--rig` `--motion` | `auto`（既定）、ひな形やファイルの名前、`none` |
+| `--effects` | 文章か `effects.yaml` |
+| `--improve` | 絵に近づける自動改善も行う |
+| `--until generate` | その段階で止める |
+| `--redo effect` | その段階から後をやり直す |
+
+どの段階も、`design`、`rig`、`generate`、`make`、`animate`、`effect`、`deploy` として別々にも実行できます。
+
+## やり直しと手直し
+
+- 材料（設計、設定、動きやエフェクトのファイル、画像）が変わった段階と、その後だけが動きます。
+- 途中で失敗しても、終わった段階は残ります。原因を直して同じコマンドを実行してください。
+- `model/*.bbmodel` をBlockbenchで直して保存すると、次の実行で取り込みます。直した部位と動きは、その後も残ります。
+- 終了コードは、0が完了、10が「確認か作業が必要」、それ以外が誤りです。詳しい内容は `work/pipeline.json` にあります。
+
+## MODに入れる（deploy）
+
+```
+python -m model_factory deploy work/model ../mymod                     # 予定を見るだけ。何も書かない
+python -m model_factory deploy work/model ../mymod --write             # 実際にコピーする
+python -m model_factory deploy work/model ../mymod --name mymod:statue --write
+```
+
+- `src/main/resources` の `assets` と `data` に、モデル、テクスチャ、動き、エフェクト、時間軸を入れます。IDは、MODの名前に自動で書き換えます。
+- **自分で置いたのではないファイル、置いた後に直されたファイルが1つでもあれば、何も書かずに止まります。** `--force` を付けると置き換えますが、元のファイルはMODのフォルダーの `model_engine_backup/` に残ります。
+- 前に置いて不要になったファイルは消します。直されていれば残して知らせます。
+- NeoForgeの版が違う、エンジンへの依存が書かれていない、といった問題も知らせます。Javaとビルドの設定は書き換えません。
+
+結果の `use` に、コードに書くIDと、`/modelviewer` のコマンドが出ます。コードの例は [GUIDE.md](GUIDE.md) の4章と5章にあります。

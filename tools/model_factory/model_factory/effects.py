@@ -607,6 +607,24 @@ def make(root, spec, out, force=False):
     return r
 
 
+def attach(root, spec, out, films=True):
+    """Effects for the result of generate or make: its folder effects/, its pack, and pictures."""
+    out = Path(out)
+    r = make(root, spec, out / "effects")
+    for n in r["notes"]:
+        log.warning("%s", n)
+    for x in ("assets", "data"):
+        if (out / "effects" / x).is_dir():
+            shutil.copytree(out / "effects" / x, out / "pack" / x, dirs_exist_ok=True, ignore=shutil.ignore_patterns("*.old*"))
+    if films and r["timelines"]:
+        show(root, out)
+    return r
+
+
+def show(root, out):
+    log.info("effects to look at: %s", film(root, Path(out) / "effects", Path(out) / "preview" / "effects")[-1])
+
+
 def _aside(p):
     n = 1
     while (to := p.with_name(f"{p.name}.old{n}")).exists():

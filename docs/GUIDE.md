@@ -140,6 +140,8 @@ LODを使うときは `lod1`、`lod2` フォルダーも入れます。`preview`
 
 ## 4. 自分のMODから使う
 
+できたモデルをMODのフォルダーへ入れる作業は `python -m model_factory deploy <結果のフォルダー> <MODのフォルダー>` でもできます（[PIPELINE.md](PIPELINE.md)）。
+
 見本の `examples/mymod` は、そのまま動く小さなMODです。新しく作るならこのフォルダーを複製します。
 
 ```

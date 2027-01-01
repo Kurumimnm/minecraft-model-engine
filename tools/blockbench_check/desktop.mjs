@@ -20,6 +20,8 @@ const told = ['--no-sandbox', `--remote-debugging-port=${port}`, `--user-data-di
 const app = process.platform === 'linux' && !process.env.DISPLAY
 	? spawn('xvfb-run', ['-a', '-s', '-screen 0 1700x1050x24', program, ...told], {detached: true, stdio: 'ignore'})
 	: spawn(program, told, {detached: process.platform !== 'win32', stdio: 'ignore'});
+const stop = () => { try { process.platform === 'win32' ? app.kill() : process.kill(-app.pid); } catch {} };
+for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => { stop(); process.exit(1); });		// never leave the app running
 const wait = ms => new Promise(r => setTimeout(r, ms));
 let browser, code = 0;
 try {
@@ -155,7 +157,7 @@ try {
 	code = 1;
 } finally {
 	await browser?.close().catch(() => {});
-	try { process.platform === 'win32' ? app.kill() : process.kill(-app.pid); } catch {}
+	stop();
 	await wait(300);
 	fs.rmSync(home, {recursive: true, force: true});
 }
