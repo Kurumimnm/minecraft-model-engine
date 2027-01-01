@@ -297,7 +297,14 @@ def fit_part(labels, part, cfg, notes):
             info += [{"bone": l.bone, **x} for x in i]
         every = [b for f in fitted for b in f]
         if not every:
-            raise InputError(f"part '{p['id']}' produced no cuboids; lower its resolution value")
+            # smaller than the grid can see: its bounds are all that can be said about it, and it must not stop the rest
+            least = min(p["thickness"], p["resolution"]) / 4
+            for l, b in zip(labels, fitted):
+                lo, hi = l.tri.min((0, 1)), l.tri.max((0, 1))
+                b.append(geo.Box((lo + hi) / 2, hi - lo + 2 * least, np.eye(3)))
+                info.append({"bone": l.bone, "strategy": "bounds", "cuboids": 1})
+            every = [b for f in fitted for b in f]
+            notes.add(f"part '{p['id']}' is too small for its resolution; its bounds stand in for it")
         source, frame, whole = reference()
         m = part_metrics(source, surf, every, box_tris(every), frame, 320, base_res, whole)
         return {"set": p, "fitted": fitted, "info": info, "metrics": m, "count": len(every),
