@@ -52,6 +52,7 @@ DEFAULTS = {
                    "trim_start": True,          # drop the empty time before the first key
                    "position_tolerance": 0.001, "rotation_tolerance": 0.1},
     "rig": None,                            # bones for a model without any: a rig file (see `rig suggest`)
+    "animate": None,                        # motions made for the skeleton: a motion file, or auto (see `animate suggest`)
     "sockets": ["socket_*", "socket.*"],      # source nodes that become attachment points
     "motion": {"gap": 0.03125, "penetration": 0.15, "turn_speed": 1080.0,   # blocks, blocks, degrees per second
                "stretch": 1.6},             # mesh parts: longest edge compared with the rest pose
@@ -190,6 +191,11 @@ def parse(data) -> dict:
     if isinstance(cfg["rig"], dict):
         from .skeleton import parse as rig_of
         rig_of(cfg["rig"])
+    if cfg["animate"] is not None and not isinstance(cfg["animate"], (str, dict)):
+        raise ConfigError("'animate' must be auto or the name of a motion file")
+    if isinstance(cfg["animate"], dict):
+        from .animate import parse as motions_of
+        motions_of(cfg["animate"])
     if not isinstance(cfg["lods"], list) or len(cfg["lods"]) > 4 or not all(
             isinstance(x, dict) and set(x) == {"pixels", "detail"} for x in cfg["lods"]):
         raise ConfigError("'lods' must be a list of at most 4 {pixels, detail}")
@@ -244,6 +250,7 @@ def coarser(cfg, lod, n):
     c["texture"]["density"] = max(1, cfg["texture"]["density"] / k)
     c["animations"].update(include=[], loop=[], once=[], events=[])
     c["manual"]["clips"] = []
+    c["animate"] = None
     c["quality"].update(image_size=max(64, int(lod["pixels"])), evaluate=False, refine_steps=0, min_part_iou=0, max_surface_error=1000)
     c["lods"] = []
     return c
@@ -263,6 +270,9 @@ def load(path) -> dict:
     if isinstance(cfg["rig"], str):
         from .skeleton import read
         cfg["rig"] = read(Path(path).parent / cfg["rig"])
+    if isinstance(cfg["animate"], str) and cfg["animate"] != "auto":
+        from .animate import read as motions
+        cfg["animate"] = motions(Path(path).parent / cfg["animate"])
     return cfg
 
 

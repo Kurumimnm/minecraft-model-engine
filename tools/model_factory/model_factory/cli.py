@@ -1,4 +1,4 @@
-"""python -m model_factory design|generate|improve|rig|make|inspect|convert|doctor|preview|validate|motion|export|apply|evaluate
+"""python -m model_factory design|generate|improve|rig|animate|make|inspect|convert|doctor|preview|validate|motion|export|apply|evaluate
 
 Exit codes: 0 ok, 1 other error, 2 wrong usage, 3 bad input, 4 bad config, 5 output refused, 6 invalid asset,
 7 not implemented yet, 10 converted but below the quality thresholds.
@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import __version__, analyze, animation, asset, autorig, bbmodel, convert, edit, improve, machine, performance, reference, skeleton
+from . import __version__, analyze, animate, animation, asset, autorig, bbmodel, convert, edit, improve, machine, performance, reference, skeleton
 from . import config as conf
 from . import design as ds
 from . import generate as gen
@@ -66,7 +66,7 @@ def cmd_make(a):
         raise InputError("name at least one model, or pass --ask")
     code = 0
     for p in a.input:
-        man, work = mk.make(p, a.quality, a.height, a.forward, a.jobs, a.redo, rig=a.rig)
+        man, work = mk.make(p, a.quality, a.height, a.forward, a.jobs, a.redo, rig=a.rig, motion=a.motion)
         code = max(code, _report(man, work))
     return code
 
@@ -172,6 +172,35 @@ def cmd_improve(a):
 def cmd_doctor(a):
     print(json.dumps(machine.describe(), indent=1, ensure_ascii=False))
     return 0
+
+
+def cmd_animate(a):
+    root = Path(a.asset)
+    d = asset.read(root)
+    asset.validate(d, root)
+    if a.what == "film":
+        man = json.loads((root / "manifest.json").read_text("utf-8")) if (root / "manifest.json").is_file() else {}
+        names = a.clip or list(d["animations"])
+        if not names:
+            raise InputError("the asset has no clips")
+        for p in animate.film(d, root, names, a.out, a.size, infos={k: x.get("made") for k, x in man.get("animations", {}).items()}):
+            log.info("wrote %s", p)
+        return 0
+    if a.what == "suggest":
+        body = animate.Body(d)
+        spec = animate.suggest(body)
+        out = Path(a.out)
+        _refuse(out, a.force)
+        out.write_text(animate.text(spec, body), "utf-8", newline="\n")
+        _print({"trunk": body.trunk, "limbs": [{"type": l.kind, "side": l.side, "bones": l.bones, "length": round(l.length, 3)} for l in body.limbs],
+                "clips": [c["id"] for c in spec["clips"]]})
+        log.info("wrote %s", out)
+        return 0
+    infos, notes, found = animate.add(root, animate.read(a.motion), a.out, a.force)
+    for n in notes:
+        log.warning("%s", n)
+    _print({k: {**v, "issues": found[k]} for k, v in infos.items()})
+    return EXIT_NEEDS_REVIEW if any(found.values()) else 0
 
 
 def cmd_convert(a):
@@ -315,6 +344,23 @@ def main(argv=None):
         b.add_argument("--forward", help="without --config: the axis the model faces, such as -z")
         b.add_argument("--force", action="store_true")
     c.set_defaults(run=cmd_rig)
+    c = s.add_parser("animate", help="motions for an asset: a motion file to edit, the clips, and pictures of them")
+    w = c.add_subparsers(dest="what", required=True)
+    b = w.add_parser("suggest", help="write a motion file with what suits the skeleton")
+    b.add_argument("asset")
+    b.add_argument("--out", required=True, metavar="FILE")
+    b.add_argument("--force", action="store_true")
+    b = w.add_parser("apply", help="a copy of the asset with the clips of a motion file")
+    b.add_argument("asset")
+    b.add_argument("motion")
+    b.add_argument("--out", required=True, metavar="DIR")
+    b.add_argument("--force", action="store_true")
+    b = w.add_parser("film", help="GIFs, a strip of poses, and an MP4 when ffmpeg is installed")
+    b.add_argument("asset")
+    b.add_argument("--clip", action="append")
+    b.add_argument("--out", required=True, metavar="DIR")
+    b.add_argument("--size", type=int, default=300)
+    c.set_defaults(run=cmd_animate)
     c = s.add_parser("make", help="model file in, finished asset, resource pack and .bbmodel out, in a folder next to it")
     c.add_argument("input", nargs="*")
     c.add_argument("--quality", choices=list(conf.QUALITY), default="standard", help="finer takes longer; see README")
@@ -322,6 +368,7 @@ def main(argv=None):
     c.add_argument("--forward", help="the axis the model faces, such as -z")
     c.add_argument("--jobs", type=int, default=0, help="processes to use; the result does not depend on it")
     c.add_argument("--rig", metavar="TEMPLATE|FILE", help="give a model without bones a skeleton: auto, another template, or a rig file")
+    c.add_argument("--motion", metavar="auto|FILE", help="make it move: auto for what suits its skeleton, or a motion file")
     c.add_argument("--redo", action="store_true", help="suggest new settings; the old config.yaml is kept under another name")
     c.add_argument("--ask", action="store_true", help="ask for everything, in Japanese; used by the double-click launchers")
     c.set_defaults(run=cmd_make)

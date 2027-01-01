@@ -25,7 +25,7 @@ import numpy as np
 import yaml
 from PIL import Image
 
-from . import asset, autorig, bbmodel, convert, edit, machine, paint, primitives, reference, skeleton
+from . import animate, asset, autorig, bbmodel, convert, edit, machine, paint, primitives, reference, skeleton
 from . import config as conf
 from . import design as ds
 from . import make as mk
@@ -318,6 +318,11 @@ def generate(path, out, quality="standard", jobs=0, blend="ask"):
     path, out = Path(path), Path(out)
     began = time.monotonic()
     d = ds.load(path)
+    spec = None
+    if d.get("motion"):
+        if not d.get("bones"):
+            raise DesignError("'motion' needs bones; `rig suggest` adds them to a design")
+        spec = None if d["motion"] == "auto" else animate.read(path.parent / d["motion"])
     last = _opened(out)
     summary, notes = ds.review(d)
     for n in notes:
@@ -359,10 +364,15 @@ def generate(path, out, quality="standard", jobs=0, blend="ask"):
     cfg = settings(d, data, quality)
     if manual:
         cfg["manual"] = {"asset": "edited"}
+    if d.get("motion"):
+        cfg["animate"] = "motion.yaml" if spec else "auto"
     if files["config"].is_file() and old.get("config") != _file(files["config"]):
         log.warning("config.yaml was changed by hand; kept it as %s. Lasting settings belong into the design", _aside(files["config"]).name)
     files["config"].write_text("# Written by generate from the design. Change the design, not this file.\n"
                                + yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True), "utf-8", newline="\n")
+    if spec:
+        (out / "motion.yaml").write_text("# Copied from the design by generate. Change the one next to the design, not this file.\n"
+                                         + yaml.safe_dump(spec, sort_keys=False, allow_unicode=True), "utf-8", newline="\n")
     use = jobs or machine.jobs()
     man = convert.convert(glb, conf.load(files["config"]), root, True, use, painter(d))
     a = asset.read(root)
@@ -370,6 +380,15 @@ def generate(path, out, quality="standard", jobs=0, blend="ask"):
     clips = {n: asset.read_clip(a, root, n) for n in a["animations"]}
     files["bbmodel"].write_text(json.dumps(bbmodel.export(a, root, clips), ensure_ascii=False, allow_nan=False), "utf-8", newline="\n")
     pictures(root, out / "preview")
+    mine = [k for k, x in man["animations"].items() if x.get("source") is None]
+    if clips:
+        films = animate.film(a, root, list(clips), out / "preview" / "motions", infos={k: x.get("made") for k, x in man["animations"].items()})
+        log.info("motions to look at: %s", films[-1])
+    if mine and not (changed and blend == "use"):           # an edited scene is never touched
+        asset.dump(build / "clips.json", {"bones": a["bones"], "clips": clips})
+        blender("actions", files["blend"], build / "clips.json", build / "actions.blend")
+        shutil.move(build / "actions.blend", files["blend"])
+        made = _file(files["blend"])
     shutil.copy(root / "preview" / "quality.png", out / "preview" / "quality.png")
     follows = against(d, prototype_soup(glb, cfg), path.parent, out / "preview")
     worst = min((v["iou"] for v in man["views"].values()), default=None)
@@ -382,7 +401,8 @@ def generate(path, out, quality="standard", jobs=0, blend="ask"):
         "conflicts": conflicts, "kept": kept, "signatures": signs, "quality": quality,
         "built_from": "edited model.blend" if changed and blend == "use" else "design",
         "files": {**{k: _file(p) for k, p in files.items()}, "blend": made}, "seconds": round(time.monotonic() - began, 1),
-        "not_included": ["animations (the .blend has an armature but no action yet)", "VFX"],
+        "animations": {k: {x: v[x] for x in ("made", "duration", "loop", "keys", "issues") if x in v} for k, v in man["animations"].items()},
+        "not_included": [*([] if clips else ["animations (name a motion file in the design)"]), "VFX"],
         "note": "The numbers find mistakes. Whether the design is right is decided by looking at preview/."})
     asset.dump(out / "report.json", report)
     return report

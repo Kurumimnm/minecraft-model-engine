@@ -11,6 +11,8 @@ python -m model_factory generate work/design.yaml                    # 設計デ
 python -m model_factory improve work/design.yaml                     # 元の絵に近づくように設計データを整え、残った違いを一覧にする
 python -m model_factory make statue.glb --rig auto                   # 骨のないモデルに骨を付けて変換（docs/RIG.md）
 python -m model_factory rig suggest statue.glb                       # 骨格の提案だけを作り、手で直す
+python -m model_factory make statue.glb --rig auto --motion auto     # 待機、歩行などの動きも付ける（docs/MOTION.md）
+python -m model_factory animate film build/asset --out film          # 動きをGIFと動画で見る
 python -m model_factory doctor                                       # メモリ、CPU、Blenderの検出結果
 python -m model_factory inspect input.glb --write-config asset.yaml
 python -m model_factory convert input.glb --config asset.yaml --out build/asset
@@ -32,7 +34,7 @@ python -m model_factory evaluate build/asset_edited input.glb --config asset.yam
 
 | ファイル | 内容 |
 |---|---|
-| `model.blend`, `model.glb` | Blenderで編集できる原型と、変換の入力 |
+| `model.blend`, `model.glb` | Blenderで編集できる原型（動きはAction）と、変換の入力 |
 | `asset/`, `pack/`, `<名前>.bbmodel` | Model Engineのアセット、リソースパック、Blockbench用 |
 | `preview/` | 全方向の一覧、1回転のGIF、元の絵との比較、品質の比較 |
 | `config.yaml`, `build/` | 変換設定と、Blenderへ渡した組み立てデータ |

@@ -18,7 +18,7 @@ from pathlib import Path
 
 import yaml
 
-from . import animation, asset, autorig, bbmodel, convert, machine, skeleton
+from . import animate, asset, autorig, bbmodel, convert, machine, skeleton
 from . import config as conf
 from .errors import FactoryError, InputError
 
@@ -66,16 +66,39 @@ def _rig(path, cfg, which, work):
     else:
         rig = skeleton.read(which)
         text = Path(which).read_text("utf-8")
-    if file.exists() and file.read_text("utf-8") != text and not (Path(which).exists() and file.samefile(which)):
-        n = 1
-        while (old := work / f"rig.old{n}.yaml").exists():
-            n += 1
-        file.rename(old)
-        log.info("kept the previous skeleton as %s", old.name)
+    if not (Path(which).exists() and file.exists() and file.samefile(which)):
+        _keep(file, text)
     file.write_text(text, "utf-8", newline="\n")
     cfg["rig"] = rig
     proto = convert.Prototype(path, cfg)
     skeleton.picture(proto, skeleton.parse(rig), work / "rig.png")
+
+
+def _motion(work, c, which):
+    """Puts a motion file into work/motion.yaml and names it in config.yaml. The rest of the config stays as it is."""
+    file = work / "motion.yaml"
+    if which != "auto":
+        spec = animate.read(which)
+        if not (file.exists() and file.samefile(which)):
+            text = Path(which).read_text("utf-8")
+            if any("from" in x for x in spec["clips"]):     # its paths start somewhere else
+                text = yaml.safe_dump(spec, sort_keys=False, allow_unicode=True)
+            _keep(file, text)
+            file.write_text(text, "utf-8", newline="\n")
+    told = "auto" if which == "auto" and not file.exists() else "motion.yaml"
+    if which == "auto" and file.exists():
+        log.info("using the motions in %s; delete the file to get new ones", file)
+    lines = [x for x in c.read_text("utf-8").splitlines() if not x.startswith("animate:")]
+    c.write_text("\n".join([*lines, f"animate: {told}"]) + "\n", "utf-8", newline="\n")
+
+
+def _keep(file, text):
+    if file.exists() and file.read_text("utf-8") != text:
+        n = 1
+        while (old := file.with_name(f"{file.stem}.old{n}{file.suffix}")).exists():
+            n += 1
+        file.rename(old)
+        log.info("kept the previous %s as %s", file.name, old.name)
 
 
 def _pack(folder, root, d):
@@ -87,7 +110,7 @@ def _pack(folder, root, d):
         {"pack": {"description": d["id"], "min_format": 65, "max_format": 9999}}), "utf-8", newline="\n")
 
 
-def make(path, quality="standard", height=None, forward=None, jobs=0, redo=False, out=None, rig=None):
+def make(path, quality="standard", height=None, forward=None, jobs=0, redo=False, out=None, rig=None, motion=None):
     """(manifest, folder). An existing config.yaml is used as it is, unless redo asks for a new one."""
     path = Path(path)
     if path.suffix.lower() not in KINDS:
@@ -117,12 +140,20 @@ def make(path, quality="standard", height=None, forward=None, jobs=0, redo=False
             c.rename(old)
             log.info("kept the previous settings as %s", old.name)
         c.write_text(start_config(cfg, info), "utf-8", newline="\n")
+    if motion:
+        _motion(work, c, motion)
     use = jobs or machine.jobs()
     log.info("converting with %d processes; detailed models take minutes", use)
     root = work / "asset"
     man = convert.convert(path, conf.load(c), root, True, use)
     d = asset.read(root)
     _pack(work / "pack", root, d)
+    if conf.load(c)["animate"] == "auto":   # from now on a file to edit
+        body = animate.Body(d)
+        (work / "motion.yaml").write_text(animate.text(animate.suggest(body), body), "utf-8", newline="\n")
+        _motion(work, c, "auto")
+    if motion:
+        animate.film(d, root, list(d["animations"]), work / "motions", infos={k: x.get("made") for k, x in man["animations"].items()})
     clips = {n: asset.read_clip(d, root, n) for n in d["animations"]}
     (work / f"{conf.slug(path.stem)}.bbmodel").write_text(
         json.dumps(bbmodel.export(d, root, clips), ensure_ascii=False, allow_nan=False), "utf-8", newline="\n")

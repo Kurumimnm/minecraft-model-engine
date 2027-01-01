@@ -15,7 +15,7 @@ import numpy as np
 import yaml
 from PIL import Image
 
-from . import __version__, animation, asset, bbmodel, edit, evaluate, exact, fit, machine, meshpart, plan, rig, skeleton, source
+from . import __version__, animate, animation, asset, bbmodel, edit, evaluate, exact, fit, machine, meshpart, plan, rig, skeleton, source
 from . import config as conf
 from . import geometry as geo
 from .bake import FACES, bake, face_quad
@@ -437,6 +437,23 @@ def _clips(mesh, bones, where, cfg):
     return clips, report
 
 
+def _motions(d, cfg, clips, moved, notes):
+    """Clips made for the skeleton. A clip the model brings itself is somebody's work and stays."""
+    body = animate.Body(d, cfg["animate"].get("limbs") if isinstance(cfg["animate"], dict) else None)
+    spec = animate.suggest(body) if cfg["animate"] == "auto" else cfg["animate"]
+    made, infos, more = animate.bake(d, spec, cfg["motion"], (cfg["animations"]["position_tolerance"], cfg["animations"]["rotation_tolerance"]))
+    notes.update(more)
+    for k, c in made.items():
+        if k in clips:
+            notes.add(f"clip '{k}' comes from the model itself; the one of the motion file is not used")
+            if abs(clips[k]["duration"] - c["duration"]) < 0.02:       # what Blender does not hand over
+                clips[k]["loop"] = moved[k]["loop"] = c["loop"]
+                clips[k]["events"] = clips[k]["events"] or [{**e, "time": min(e["time"], clips[k]["duration"])} for e in c["events"]]
+            continue
+        clips[k] = c
+        moved[k] = {**animate.entry(c, infos[k]), "ground": animate.problems(infos[k], body.leg)}
+
+
 def depth(mesh, i):
     n = 0
     while mesh.bones[i].parent >= 0:
@@ -678,7 +695,6 @@ def _build(path, cfg, also=frozenset(), jobs=1, painter=None):
         sockets.append({"id": name, "bone": where[b][0], "translation": asset.num(r[:3, 3]),
                         "rotation": asset.num(mat_to_quat(r[:3, :3]), 9)})
     clips, moved = _clips(m, bones, where, cfg)
-    kept.add_clips(clips, moved, cfg)
     mats, cubs, uvs, meshes = {}, [], {}, []
 
     def material(a, g):
@@ -704,7 +720,11 @@ def _build(path, cfg, also=frozenset(), jobs=1, painter=None):
     notes.update(kept.notes)
     d = {"schemaVersion": 1, "id": cfg["id"], "unit": "block", "textureSize": [rgba.shape[1], rgba.shape[0]],
          "bones": bones, "cuboids": cubs, "meshes": meshes, "uvs": uvs, "materials": [mats[k] for k in sorted(mats)],
-         "sockets": sockets, "animations": {k: f"animations/{k}.json" for k in clips}}
+         "sockets": sockets, "animations": {}}
+    if cfg["animate"]:
+        _motions(d, cfg, clips, moved, notes)
+    kept.add_clips(clips, moved, cfg)
+    d["animations"] = {k: f"animations/{k}.json" for k in clips}
     files = {"textures/base.png": rgba}
     if any("emissive" in x for x in mats.values()):
         files["textures/emissive.png"] = np.dstack([glow, (glow > 0).any(2)])
@@ -748,7 +768,8 @@ def _write(out, d, files, path, cfg, proto, frame, report, warnings, parts, clip
         heavy = len(d["cuboids"]) * len(clips) > 2000           # not worth starting helpers for less
         found = machine.spread(_motion_job, list(clips), jobs if heavy else 1, d, dict(clips), cfg["motion"])
         for k in clips:
-            moved[k]["issues"] = found[k]
+            moved[k]["issues"] = found[k] + (moved[k].pop("ground", []) if not moved[k].get("manual") else [])
+            moved[k].pop("ground", None)
             reasons += [f"clip '{k}': " + ", ".join(f"{a} {b}" for a, b in i.items()) for i in moved[k]["issues"]]
         reasons += [f"level of detail {x['level']}: {r}" for x in lods for r in x["reasons"]]
         if cfg["quality"]["evaluate"]:

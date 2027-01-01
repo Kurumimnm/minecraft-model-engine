@@ -1,0 +1,25 @@
+# 灯籠の歩行機械の動き。書き方は docs/MOTION.md。書いていない時間や歩幅は、脚の長さと重さから決まる。
+schemaVersion: 1
+style: {weight: 0.7}            # 重い機械。0が軽い、1が重い
+clips:
+  - {id: idle, type: idle, layers: [{use: core_spin, bones: core}]}
+  - {id: walk, type: walk, layers: [{use: core_spin, bones: core}]}
+  - {id: run, type: run, layers: [{use: core_spin, bones: core}]}
+  - {id: turn_left, type: turn, direction: left, layers: [{use: core_spin, bones: core}]}
+  - {id: turn_right, type: turn, direction: right, layers: [{use: core_spin, bones: core}]}
+  - {id: jump, type: jump}
+  - {id: land, type: land}
+  # 炉心だけが回る動き。上の動きに重ねて使う
+  - {id: core_spin, type: periodic, duration: 4, motions: [{bones: core, axis: y, spin: true}, {bones: core, move: [0, 0.03, 0], cycles: 2}]}
+  # 手で書いた動き: 足を踏んだまま身を沈め、前の左脚を上げて降ろす
+  - id: greet
+    type: keys
+    plant: true
+    keys:
+      - {time: 0, turn: {body: [0, 0, 0]}, move: {body: [0, 0, 0]}, reach: {thigh_f_l: [0, 0, 0]}}
+      - {time: 0.5, ease: cubic_out, turn: {body: [6, 0, 4]}, move: {body: [0.03, -0.06, 0.04]}, reach: {thigh_f_l: [0, 0, 0]}}
+      - {time: 0.95, ease: back_out, reach: {thigh_f_l: [0, 0.35, -0.15]}}
+      - {time: 1.25, reach: {thigh_f_l: [-0.08, 0.42, -0.15]}}
+      - {time: 1.55, reach: {thigh_f_l: [0.08, 0.35, -0.15]}}
+      - {time: 2.0, ease: quad_in, turn: {body: [0, 0, 0]}, move: {body: [0, 0, 0]}, reach: {thigh_f_l: [0, 0, 0]}}
+    events: [{time: 2.0, name: step_thigh_f_l}]

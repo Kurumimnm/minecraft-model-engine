@@ -98,6 +98,11 @@
    "maxItems": 3,
    "description": "intended [width, height, depth] of everything together; the result is checked against it"
   },
+  "motion": {
+   "type": "string",
+   "minLength": 1,
+   "description": "what the model does: a motion file next to the design (motion.schema.json), or auto for the motions that suit its skeleton. Needs bones"
+  },
   "mode": {
    "enum": [
     "direct_cuboid",

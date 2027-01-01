@@ -2,6 +2,7 @@
 
     blender --background --factory-startup --disable-autoexec --python blender_stage.py -- build scene.json out.blend out.glb
     blender ... -- export in.blend out.glb
+    blender ... -- actions in.blend clips.json out.blend
 
 `scene.json` is plain data written by generate.py: numbers, names and file names. Nothing in it is ever executed.
 
@@ -15,7 +16,7 @@ import sys
 import bpy  # first: the bpy module is what makes bmesh and mathutils importable
 
 import bmesh
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Quaternion, Vector
 
 P = Matrix(((-1, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
 # side -> corners in half sizes, in the order of the picture corners (0,0) (0,1) (1,1) (1,0), counter-clockwise outside
@@ -185,6 +186,91 @@ def build(scene, folder):
     bpy.context.view_layer.update()
 
 
+def actions(data):
+    """One Action per clip, so that motions can be looked at and changed in Blender."""
+    rig = next(o for o in bpy.data.objects if o.type == "ARMATURE")
+    scene, fps = bpy.context.scene, 60
+    scene.render.fps, scene.render.fps_base = fps, 1.0
+    rest = {b["id"]: trs(b) for b in data["bones"]}
+    world = {}
+    for b in data["bones"]:                 # parents come first
+        world[b["id"]] = world[b["parent"]] @ rest[b["id"]] if b["parent"] else rest[b["id"]]
+    rig.animation_data_create()
+    last = 1
+    for old in [a for a in bpy.data.actions if a.get("engine_made")]:
+        bpy.data.actions.remove(old)
+    for name, clip in data["clips"].items():
+        act = bpy.data.actions.new(name)
+        act.use_fake_user, act["engine_made"], act["engine_loop"] = True, True, clip["loop"]
+        rig.animation_data.action = act
+        by = {}
+        for t in clip["tracks"]:
+            by.setdefault(t["bone"], {})[t["channel"]] = t
+        for bone, tracks in by.items():
+            pb = rig.pose.bones.get(bone)
+            if pb is None:
+                continue
+            pb.rotation_mode = "QUATERNION"
+            here = P @ world[bone] @ P.inverted()
+            turn = (here.inverted() @ pb.bone.matrix_local)
+            back = rest[bone].inverted()
+            before = None
+            for t in sorted({x for v in tracks.values() for x in v["times"]}):
+                now = {**next(b for b in data["bones"] if b["id"] == bone), **{k: at(v, t) for k, v in tracks.items()}}
+                m = turn.inverted() @ P @ (back @ trs(now)) @ P.inverted() @ turn
+                loc, rot, size = m.decompose()
+                if before is not None and rot.dot(before) < 0:
+                    rot.negate()
+                before = rot.copy()
+                pb.location, pb.rotation_quaternion, pb.scale = loc, rot, size
+                for channel, path in (("translation", "location"), ("rotation", "rotation_quaternion"), ("scale", "scale")):
+                    if channel in tracks:
+                        pb.keyframe_insert(path, frame=1 + t * fps, group=bone)
+        for c in curves(act):
+            for k in c.keyframe_points:
+                k.interpolation = "LINEAR"
+        for e in clip["events"]:
+            act.pose_markers.new(e["name"]).frame = round(1 + e["time"] * fps)
+        act.use_frame_range = True
+        act.frame_start, act.frame_end, act.use_cyclic = 1, 1 + clip["duration"] * fps, clip["loop"]
+        last = max(last, act.frame_end)
+        for pb in rig.pose.bones:
+            pb.matrix_basis = Matrix.Identity(4)
+    if data["clips"]:
+        first = bpy.data.actions[next(iter(data["clips"]))]
+        rig.animation_data.action = first
+        scene.frame_start, scene.frame_end = 1, max(round(first.frame_end) - (1 if first.use_cyclic else 0), 1)
+        scene.frame_set(1)
+
+
+def curves(act):
+    if hasattr(act, "fcurves"):
+        return list(act.fcurves)
+    return [c for l in act.layers for s in l.strips for b in s.channelbags for c in b.fcurves]
+
+
+def trs(b):
+    x, y, z, w = b["rotation"]
+    return Matrix.LocRotScale(Vector(b["translation"]), Quaternion((w, x, y, z)), Vector(b["scale"]))
+
+
+def at(track, t):
+    ts, vs = track["times"], track["values"]
+    if t <= ts[0]:
+        return vs[0]
+    for i in range(1, len(ts)):
+        if t <= ts[i]:
+            if track["interpolation"] == "step":
+                return vs[i] if t == ts[i] else vs[i - 1]
+            s = (t - ts[i - 1]) / (ts[i] - ts[i - 1])
+            if len(vs[i]) == 4:
+                a, b = (Quaternion((v[3], *v[:3])) for v in (vs[i - 1], vs[i]))
+                q = a.slerp(b, s)
+                return [q.x, q.y, q.z, q.w]
+            return [a + (b - a) * s for a, b in zip(vs[i - 1], vs[i])]
+    return vs[-1]
+
+
 def export(path):
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_apply=True, export_yup=True)
 
@@ -195,6 +281,12 @@ def main(argv):
         with open(src, encoding="utf-8") as f:
             build(json.load(f), os.path.dirname(os.path.abspath(src)))
         bpy.ops.wm.save_as_mainfile(filepath=blend, compress=True)
+    elif argv[0] == "actions":
+        bpy.ops.wm.open_mainfile(filepath=argv[1], use_scripts=False)
+        with open(argv[2], encoding="utf-8") as f:
+            actions(json.load(f))
+        bpy.ops.wm.save_as_mainfile(filepath=argv[3], compress=True)
+        return
     else:
         blend, glb = argv[1:3]
         bpy.ops.wm.open_mainfile(filepath=blend, use_scripts=False)

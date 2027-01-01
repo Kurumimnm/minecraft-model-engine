@@ -58,7 +58,7 @@ Blenderなどで作り、`.glb` で書き出します。`.gltf`、`.obj`、`.ble
 | 武器や発射口の位置に `socket_名前` の空オブジェクトを置く | `socket_lamp` はSocket `lamp` になり、エフェクトや別モデルを付けられる |
 | 光らせる面は材質の発光（Emission）にする | 暗い場所でも光る |
 
-骨のないモデルには、`make` に `--rig auto` を付けると自動で骨が入ります（[RIG.md](RIG.md)）。
+骨のないモデルには、`make` に `--rig auto` を付けると自動で骨が入ります（[RIG.md](RIG.md)）。続けて `--motion auto` を付けると、待機や歩行などの動きも入ります（[MOTION.md](MOTION.md)）。
 
 原型がまだなければ、見本の `examples/mymod/prototype/robot.glb` で以降の手順を試せます。
 
@@ -94,7 +94,7 @@ python -m model_factory validate build/robot
 
 設定を変えたら、`convert` に `--force` を付けて作り直します。終了コード10は、作れたものの品質の基準に届かなかった印で、理由は `build/robot/manifest.json` の `reasons` にあります。全設定は[変換ツールの説明](../tools/model_factory/README.md)にあります。
 
-`preview/quality.png` では、動いている姿勢と細部の拡大も原型と見比べられます。骨のない一体型のモデル（AI生成など）も変換できますが、動かすにはBlenderで骨と動きを付ける必要があります。
+`preview/quality.png` では、動いている姿勢と細部の拡大も原型と見比べられます。骨のない一体型のモデル（AI生成など）も変換できますが、動かすには骨と動きが必要です（上の `--rig auto --motion auto`）。
 
 ### Blockbenchで仕上げる場合
 
@@ -218,8 +218,7 @@ Timelines.start(entity, Identifier.fromNamespaceAndPath("mymod", "show"), Target
 ## まだできないこと
 
 - エフェクトを画面上で編集するエディターはありません。JSONを書きます。
-- 動きを作る機能はありません。Blenderなどで作って `.glb` に入れます。
-- IK、視線追従、動きの重ね合わせ（上半身だけなど）、布の物理計算はありません。
+- ゲームの実行中のIK（地形への足合わせ）、視線追従、動きの重ね合わせ、布の物理計算はありません。IKと重ね合わせは、動きを作るときに使えます（[MOTION.md](MOTION.md)）。
 - 音は扱いません。
 - 武器や防具など、アイテムとしての表示クラスはありません。用意してあるのはEntity用です。
 - Mavenなどでの配布はしていません。jarを直接置きます。
