@@ -5,7 +5,7 @@ Minecraftのキューブ造形を保ったまま、高品質なモデル、ア�
 
 | 領域 | 状態 |
 |---|---|
-| 画像、文章からの造形（`design`、`generate`） | 設計データ（段階9）とBlenderによる自動造形（段階10）を実装済み。書き方は [docs/DESIGN.md](docs/DESIGN.md)、例は [examples/designs](examples/designs) |
+| 画像、文章からの造形（`design`、`generate`） | 設計データ（段階9）、Blenderによる自動造形（段階10）、テクスチャ制作（段階11）、自動改善（段階15、`improve`）を実装済み。書き方は [docs/DESIGN.md](docs/DESIGN.md)、例は [examples/designs](examples/designs) |
 | Asset Factory（`tools/model_factory`） | 段階1と、実用モデル向けの改善（段階8）を実装済み。使い方は [README](tools/model_factory/README.md) |
 | Hybrid Model Runtime | 描画（段階2）、アニメーション（段階3）、統合確認（段階4）、部分メッシュ（段階5）、LODとモデルビューア（段階7、`/modelviewer`）を実装済み |
 | Combat VFX Runtime | エフェクトと時間軸（段階6）を実装済み |
@@ -21,3 +21,4 @@ Minecraftのキューブ造形を保ったまま、高品質なモデル、ア�
 - 段階7の結果とビューアの使い方: [docs/stage-7-report.md](docs/stage-7-report.md)
 - 段階8の結果（実用モデルの変換、編集、検証）: [docs/stage-8-report.md](docs/stage-8-report.md)
 - 段階9と10の結果（画像、文章からの造形）: [docs/stage-9-10-report.md](docs/stage-9-10-report.md)
+- 段階11と15の結果（テクスチャ、自動改善）: [docs/stage-11-15-report.md](docs/stage-11-15-report.md)

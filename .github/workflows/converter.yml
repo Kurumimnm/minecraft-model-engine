@@ -59,4 +59,4 @@ jobs:
           py=.blender/bin/python; [ -x "$py" ] || py=.blender/Scripts/python.exe
           "$py" -m pip install -q -e "tools/model_factory[test]" bpy
           "$py" -m model_factory doctor | grep '"can_generate": true'
-          cd tools/model_factory && "../../$py" -m pytest -q --durations=5 tests/test_design.py tests/test_generate.py
+          cd tools/model_factory && "../../$py" -m pytest -q --durations=5 tests/test_generate.py tests/test_improve.py

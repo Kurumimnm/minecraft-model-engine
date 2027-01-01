@@ -440,7 +440,8 @@ def depth(mesh, i):
     return n
 
 
-def convert(path, cfg, out, force=False, jobs=1):
+def convert(path, cfg, out, force=False, jobs=1, painter=None):
+    """painter(items) may give cuboids their texels (`images`, see exact.py) before the surface of the source is looked at."""
     path = Path(path)
     if not path.is_file():
         raise InputError(f"no such file: {path}")
@@ -464,13 +465,13 @@ def convert(path, cfg, out, force=False, jobs=1):
     for old in sorted(out.glob("lod[0-9]")):                  # levels of an earlier conversion
         if asset.made_here(old):
             shutil.rmtree(old)
-    d, used = _build(path, cfg, jobs=jobs)
+    d, used = _build(path, cfg, jobs=jobs, painter=painter)
     lods = []
     for n, lod in enumerate(cfg["lods"], 1):
         folder = out / f"lod{n}"
         asset.prepare_output(folder, force)
         log.info("level of detail %d", n)
-        coarse, _ = _build(path, conf.coarser(cfg, lod, n), used, jobs)
+        coarse, _ = _build(path, conf.coarser(cfg, lod, n), used, jobs, painter)
         man = _write(folder, **coarse, jobs=jobs)
         lods.append({"level": n, **lod, "status": man["status"], "reasons": man["reasons"], "counts": man["counts"]})
         d["d"].setdefault("lods", []).append({"model": f"lod{n}", "pixels": lod["pixels"]})
@@ -599,7 +600,7 @@ def _joint_cores(proto, items, face_part, solid, cfg):
     return out
 
 
-def _build(path, cfg, also=frozenset(), jobs=1):
+def _build(path, cfg, also=frozenset(), jobs=1, painter=None):
     """Everything for _write, and the source bones in use. Levels of detail keep the bones of the full model."""
     proto = Prototype(path, cfg)
     m = proto.mesh
@@ -658,6 +659,8 @@ def _build(path, cfg, also=frozenset(), jobs=1):
     report.sort(key=lambda r: order.get(r["id"], len(order)))
     if cfg["mode"] == "hybrid" and not soft:
         notes.add("mode: hybrid without a part marked 'mesh: true' gives a cuboid model")
+    if painter is not None:
+        painter(items)
     rgba, glow, uv, alphas, glows, warn, rects = bake(m, items, cfg, cfg["seed"], [x for s in soft for x in s["images"]] + kept.images)
     hooks = _sockets(m, cfg)
     used = {i["bone"] for i in items} | {h[1] for h in hooks} | {b for s in soft for b in meshpart.bones_of(m, s["faces"])}

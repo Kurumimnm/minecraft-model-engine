@@ -13,6 +13,8 @@
 
 元の絵は検証用に自作した抽象的な置物です。文章と設計データは [examples/designs](../examples/designs) にあります。
 
+この報告の数値と画像は段階9と10を終えた時点のものです。その後の質感と形の改善は [段階11と15の報告](stage-11-15-report.md) にあります。
+
 ## 変更内容
 
 | 追加 | 内容 |
@@ -83,7 +85,7 @@ python tools/game_check/game_check.py compare run/check run/screenshots
 - 品質を測って再生成する自動ループはありません。見た目は人またはClaudeが画像を見て判断します。
 - 途中で失敗した工程からの再開はありません。毎回最初から作ります（上の例で約15秒）。
 - MODプロジェクトへの配置（`deploy`、dry-run）はまだありません。
-- Blenderの画面での編集、Blockbenchのデスクトップ版、WindowsとMacでの `generate`、RTX 5070 Tiでの表示は確認していません。
+- Blenderの画面での編集、Blockbenchのデスクトップ版、Windows、MacのBlender本体での `generate`（CIのPython版bpyでは、Windows、Mac、Linuxのすべてで自動テストに成功）、RTX 5070 Tiでの表示は確認していません。
 
 ## 次の段階
 

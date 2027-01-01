@@ -8,6 +8,7 @@ pip install -e tools/model_factory            # Python 3.11以上
 python -m model_factory make input.glb --quality high --height 3     # 下の作業を一度に行い、input_cuboid/ に出力
 python -m model_factory design brief --out work --id mymod:statue --image front=statue.png   # 設計データを書くための資料を集める
 python -m model_factory generate work/design.yaml                    # 設計データ → Blenderで造形 → Model Engineの出力
+python -m model_factory improve work/design.yaml                     # 元の絵に近づくように設計データを整え、残った違いを一覧にする
 python -m model_factory doctor                                       # メモリ、CPU、Blenderの検出結果
 python -m model_factory inspect input.glb --write-config asset.yaml
 python -m model_factory convert input.glb --config asset.yaml --out build/asset
@@ -34,6 +35,8 @@ python -m model_factory evaluate build/asset_edited input.glb --config asset.yam
 | `preview/` | 全方向の一覧、1回転のGIF、元の絵との比較、品質の比較 |
 | `config.yaml`, `build/` | 変換設定と、Blenderへ渡した組み立てデータ |
 | `report.json` | 計測値、推定した内容の一覧、手直しの取り込みと競合 |
+
+`improve` は `improved/` に、改善前（`before/`）、改善後（`after/`）、比較画像（`before_after.png`）、変更の一覧と残った違い（`report.json`）を書きます。回数は `--rounds`、時間は `--minutes` で制限します。
 
 画像の解析は既定でClaude Codeとの会話（`--analyzer session`）が担当し、追加料金は必要ありません。ほかのプログラムを使う場合は `--analyzer command --command "..."` を指定します。プログラムは `brief.json` の場所を最後の引数で受け取り、設計データを標準出力に書きます。
 

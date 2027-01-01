@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw
 from scipy import ndimage
 
 from .bake import make_palette
-from .errors import InputError
+from .errors import DesignError, InputError
 from .mathx import srgb_to_lab
 from .measure import iou
 from .render import VIEWS, Frame, render
@@ -77,6 +77,46 @@ def colours(rgb, count=8):
     share = np.bincount(k, minlength=len(pal)) / len(px)
     order = np.argsort(-share)
     return [("#" + "".join(f"{round(c * 255):02x}" for c in pal[i]), round(float(share[i]), 3)) for i in order]
+
+
+def shades(path, region, colour, count=6):
+    """Real colours of a region from dark to light, as far as they have about the hue of `colour`. Light and shadow of the
+    picture become the steps of the material; neighbouring materials stay out."""
+    img = load(path)
+    h, w = img.shape[:2]
+    x0, y0, x1, y1 = region
+    part = np.s_[int(y0 * h):max(int(np.ceil(y1 * h)), int(y0 * h) + 1), int(x0 * w):max(int(np.ceil(x1 * w)), int(x0 * w) + 1)]
+    px = img[part][..., :3][subject(img)[0][part]]
+    out = steps(px, colour, count)
+    if out is None:
+        raise DesignError(f"sample: almost nothing in that region looks like {colour}; check the region or the colour")
+    return out
+
+
+def steps(px, colour, count=6):
+    """Shades among the pixels px (n,3) that have about the hue of colour, or None."""
+    want = srgb_to_lab(np.array([[int(colour[i:i + 2], 16) for i in (1, 3, 5)]]) / 255)[0]
+    lab = srgb_to_lab(px) if len(px) else np.zeros((0, 3))
+    dim = (lab[:, :1] + 16) / (want[0] + 16)       # the same hue is paler in shade and stronger in light
+    near = np.linalg.norm(lab[:, 1:] - want[1:] * dim, axis=1) < 20
+    if near.sum() < 12:
+        return None
+    px, lab = px[near], lab[near]
+    out = []
+    lo, hi = np.quantile(lab[:, 0], [0.03, 0.97])
+    for a, b in zip(*(np.linspace(lo, hi, count + 1)[i:i + count] for i in (0, 1))):
+        here = (lab[:, 0] >= a - 1e-9) & (lab[:, 0] <= b + 1e-9)
+        if here.sum() < max(3, 0.004 * len(lab)):
+            continue                        # a step the picture does not have
+        mid = np.median(lab[here], 0)
+        c = px[here][np.linalg.norm(lab[here] - mid, axis=1).argmin()]
+        c = "#" + "".join(f"{round(v * 255):02x}" for v in c)
+        if c not in out:
+            out.append(c)
+    if len(out) < 2:                        # a flat picture: make steps around the one colour
+        from .paint import ramp
+        return ["#" + "".join(f"{round(v * 255):02x}" for v in c) for c in ramp({"colour": out[0] if out else colour})]
+    return out
 
 
 def measure(path, height=None, grid=None):

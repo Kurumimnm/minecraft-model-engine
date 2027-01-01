@@ -235,6 +235,96 @@
       "type": "string",
       "maxLength": 4000,
       "description": "what it is made of, in words"
+     },
+     "sample": {
+      "description": "Take the shades from a source picture: real colours of the region that are close in hue to 'colour', from dark to light. Ignored when shades are written out.",
+      "type": "object",
+      "properties": {
+       "image": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$"
+       },
+       "region": {
+        "type": "array",
+        "items": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 1
+        },
+        "minItems": 4,
+        "maxItems": 4,
+        "description": "[x0, y0, x1, y1], 0 to 1 from the top left"
+       },
+       "shades": {
+        "type": "integer",
+        "minimum": 2,
+        "maximum": 12
+       }
+      },
+      "required": [
+       "image",
+       "region"
+      ],
+      "additionalProperties": false
+     },
+     "texture": {
+      "description": "Use the texels of an existing PNG next to the design, unchanged and repeated. Replaces shades and pattern; edges and occlusion are off unless written out.",
+      "type": "object",
+      "properties": {
+       "file": {
+        "type": "string",
+        "maxLength": 4000
+       },
+       "sha256": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+       }
+      },
+      "required": [
+       "file"
+      ],
+      "additionalProperties": false
+     },
+     "weather": {
+      "description": "Other materials that lie on this one, such as moss, soot, rust or snow.",
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+       "type": "object",
+       "properties": {
+        "material": {
+         "type": "string",
+         "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "where": {
+         "enum": [
+          "patches",
+          "bottom",
+          "top",
+          "up",
+          "edges",
+          "corners"
+         ],
+         "description": "patches: anywhere. bottom, top: from that end of the part. up: on sides that look up, hanging over their edge. edges: worn outer edges. corners: where cuboids meet"
+        },
+        "amount": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 1
+        },
+        "scale": {
+         "type": "number",
+         "minimum": 1,
+         "maximum": 64,
+         "description": "texels; the size of one patch"
+        }
+       },
+       "required": [
+        "material",
+        "where"
+       ],
+       "additionalProperties": false
+      }
      }
     },
     "required": [
@@ -1229,6 +1319,119 @@
        }
       },
       "required": [],
+      "additionalProperties": false
+     },
+     "trim": {
+      "type": "array",
+      "maxItems": 16,
+      "description": "Ornament that repeats on the sides of every cuboid of the part. Sides that are too small stay plain.",
+      "items": {
+       "type": "object",
+       "properties": {
+        "type": {
+         "enum": [
+          "border",
+          "bands",
+          "rivets",
+          "motif"
+         ]
+        },
+        "material": {
+         "type": "string",
+         "pattern": "^[a-z][a-z0-9_]*(/[0-9]+)?$",
+         "description": "material, or material/shade"
+        },
+        "faces": {
+         "type": "array",
+         "minItems": 1,
+         "uniqueItems": true,
+         "items": {
+          "enum": [
+           "north",
+           "south",
+           "east",
+           "west",
+           "up",
+           "down"
+          ]
+         }
+        },
+        "on": {
+         "type": "array",
+         "minItems": 1,
+         "uniqueItems": true,
+         "items": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8191,
+          "description": "number of the cuboid inside the part, from 0"
+         },
+         "description": "only these cuboids of the part"
+        },
+        "width": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 64,
+         "description": "texels"
+        },
+        "inset": {
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 64,
+         "description": "texels from the edge"
+        },
+        "spacing": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 256,
+         "description": "texels from one band, rivet or motif to the next"
+        },
+        "rows": {
+         "type": "array",
+         "minItems": 1,
+         "maxItems": 256,
+         "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+         }
+        },
+        "key": {
+         "type": "object",
+         "minProperties": 1,
+         "propertyNames": {
+          "pattern": "^[^. ]$"
+         },
+         "additionalProperties": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(/[0-9]+)?$",
+          "description": "material, or material/shade from 0 = darkest"
+         }
+        }
+       },
+       "required": [
+        "type"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "direct": {
+      "type": "object",
+      "description": "ellipsoid and tube only: build the shape from this many cuboids instead of fitting cuboids to a mesh. `improve` compares both and writes this down when it follows the shape better.",
+      "properties": {
+       "steps": {
+        "type": "integer",
+        "minimum": 2,
+        "maximum": 64
+       },
+       "cross": {
+        "type": "boolean",
+        "description": "crossed cuboids in every step: rounder"
+       }
+      },
+      "required": [
+       "steps"
+      ],
       "additionalProperties": false
      }
     },

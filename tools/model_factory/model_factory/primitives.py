@@ -33,6 +33,7 @@ class Piece:
     mirrored: bool = False
     paint: list = field(default_factory=list)
     name: str = ""
+    index: int = 0                          # which cuboid of the part, as `paint` counts them
 
     @property
     def box(self):
@@ -127,6 +128,103 @@ def _branch(out, m, limb, start, depth=0):
         base = m @ _frame(None, [0, at, 0]) @ _frame(turn_y(c.get("yaw", 0)) @ euler([0, 0, -c.get("pitch", 0)]))
         _branch(out, base, c, start + at, depth + 1)
     return fr
+
+
+def _rounded(out, s, steps, cross):
+    """Cuboids for an ellipsoid or a tube. cross: crossed ones, so that the corners are cut from every side."""
+    share = ((0.94, 0.94),) if not cross else ((1.0, 0.68), (0.68, 1.0)) if s["type"] == "tube" else ((1.0, 0.42), (0.75, 0.75), (0.42, 1.0))
+
+    def put(c, w, h, d, r, along):
+        for k, (a, b) in enumerate(share):
+            out.put(c, [w * a, h * (1 - 0.02 * k), d * b], r, None, [0, along, 0])
+
+    if s["type"] == "ellipsoid":
+        w, h, d = s["size"]
+        at = -np.cos(np.linspace(0, np.pi, steps + 1)) * h / 2         # thinner layers where the shape closes
+        for a, b in zip(at, at[1:]):
+            lo, hi = np.sqrt(np.maximum(1 - (2 * np.array([a, b]) / h) ** 2, 0))
+            wide = 0.35 * max(lo, hi) + 0.65 * np.sqrt(max(1 - ((a + b) / h) ** 2, 0))
+            put([0, (a + b) / 2, 0], w * wide, b - a, d * wide, np.eye(3), (a + b) / 2)
+        return
+    path, radius = np.array(s["path"], float), np.array(s["radius"], float)
+    cum = np.r_[0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
+    t = np.linspace(0, cum[-1], steps + 1)
+    p = np.stack([np.interp(t, cum, path[:, k]) for k in range(3)], 1)
+    dirs = np.diff(p, axis=0)
+    long = np.linalg.norm(dirs, axis=1)
+    if (long < 1e-9).any():
+        raise DesignError("a tube doubles back on itself; give it fewer steps")
+    dirs /= long[:, None]
+    r = _up_to(dirs[0])
+    for k in range(steps):
+        if k:
+            axis = np.cross(dirs[k - 1], dirs[k])
+            n = np.linalg.norm(axis)
+            r = (axis_angle(axis / n, np.arctan2(n, dirs[k - 1] @ dirs[k])) if n > 1e-9 else np.eye(3)) @ r
+        wide = 2 * max(float(np.interp((t[k] + t[k + 1]) / 2, cum, radius)), 1e-9)
+
+        def lap(other):                     # neighbours reach into each other where the tube bends
+            return np.tan(np.arccos(np.clip(dirs[k] @ other, -1, 1)) / 2) * wide / 2
+
+        lo, hi = lap(dirs[k - 1]) if k else 0.0, lap(dirs[k + 1]) if k < steps - 1 else 0.0
+        put((p[k] + p[k + 1]) / 2 + dirs[k] * (hi - lo) / 2, wide, long[k] + lo + hi, wide, r, (t[k] + t[k + 1]) / 2)
+
+
+def surface(s):
+    """Triangles of a MESH shape in its own space, as Blender models it."""
+    if s["type"] == "ellipsoid":
+        n = 6 * s.get("detail", 2)
+        a, b = np.meshgrid(np.linspace(0, np.pi, n + 1), np.linspace(0, 2 * np.pi, 2 * n + 1), indexing="ij")
+        loops = np.stack([np.sin(a) * np.cos(b), np.cos(a), np.sin(a) * np.sin(b)], -1) * np.array(s["size"]) / 2
+        ends = []
+    elif s["type"] == "tube":
+        path, n = np.array(s["path"], float), s.get("sides", 12)
+        loops, r, last = [], None, None
+        for i, (p, wide) in enumerate(zip(path, s["radius"])):
+            d = path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]
+            d = d / np.linalg.norm(d)
+            if r is None:
+                r = _up_to(d)
+            else:
+                axis = np.cross(last, d)
+                k = np.linalg.norm(axis)
+                r = (axis_angle(axis / k, np.arctan2(k, last @ d)) if k > 1e-9 else np.eye(3)) @ r
+            last = d
+            t = np.arange(n + 1) * 2 * np.pi / n
+            loops.append(p + np.stack([np.cos(t) * wide, np.zeros(n + 1), np.sin(t) * wide], 1) @ r.T)
+        loops = np.array(loops)
+        ends = [np.stack([np.broadcast_to(l.mean(0), l[1:].shape), l[:-1], l[1:]], 1) for l in (loops[0], loops[-1])]
+    else:
+        o, z = np.array(s["outline"], float), s["depth"] / 2
+        flat = _ears(o)
+        caps = [np.dstack([o[flat], np.full((*flat.shape, 1), v)]) for v in (-z, z)]
+        loops = np.stack([np.c_[np.r_[o, o[:1]], np.full(len(o) + 1, v)] for v in (-z, z)])
+        ends = [caps[0][:, ::-1], caps[1]]
+    a, b, c, d = loops[:-1, :-1], loops[:-1, 1:], loops[1:, 1:], loops[1:, :-1]
+    return np.concatenate([np.stack([a, b, c], 2).reshape(-1, 3, 3), np.stack([a, c, d], 2).reshape(-1, 3, 3), *ends])
+
+
+def _ears(o):
+    """A flat outline cut into triangles (indices)."""
+    def area(a, b, c):
+        return (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
+
+    left = list(range(len(o)))
+    if sum(o[i - 1][0] * o[i][1] - o[i][0] * o[i - 1][1] for i in left) < 0:
+        left.reverse()
+    out = []
+    while len(left) > 3:
+        for k in range(len(left)):
+            i, j, m = left[k - 1], left[k], left[(k + 1) % len(left)]
+            if area(o[i], o[j], o[m]) <= 0:
+                continue
+            if any(min(area(o[i], o[j], o[q]), area(o[j], o[m], o[q]), area(o[m], o[i], o[q])) >= 0
+                   for q in left if q not in (i, j, m)):
+                continue
+            break
+        out.append((left[k - 1], left[k], left[(k + 1) % len(left)]))
+        del left[k]
+    return np.array([*out, tuple(left)])
 
 
 def _cut(rect, holes):
@@ -319,10 +417,12 @@ def _carry(r, d):
     return r @ _up_to(r.T @ (np.asarray(d, float) / np.linalg.norm(d)))
 
 
-def shape_pieces(s):
+def shape_pieces(s, direct=None):
     """(cuboids in part space, frames of the links when they get bones)."""
     out, kind, links = _Out(), s["type"], []
-    if kind == "box":
+    if direct:
+        _rounded(out, s, direct["steps"], direct.get("cross", False))
+    elif kind == "box":
         out.put([0, 0, 0], s["size"])
     elif kind == "taper":
         _steps(out, np.eye(4), s["size"], s["end"], s["length"], s.get("steps", 4), None, s.get("bend", (0, 0)),
@@ -497,7 +597,7 @@ def expand(d):
             if pid in made:
                 raise DesignError(f"two parts are called '{pid}'")
             made[pid] = {"frame": _flipped(base) if flip else base, "bone": bone, "from": p["id"], "spec": p}
-            if s["type"] in MESH:
+            if s["type"] in MESH and "direct" not in p:
                 for n, (outer, inner) in enumerate(_copies(p)):
                     m = outer0 @ outer @ np.linalg.inv(outer0) @ base @ inner
                     data = _soft(s, unit)
@@ -508,7 +608,7 @@ def expand(d):
                     soft.append(Soft(pid, bone, p["material"], m, data))
                 continue
             try:
-                local, links = shape_pieces(s)
+                local, links = shape_pieces(s, p.get("direct"))
             except DesignError as e:
                 raise DesignError(f"part '{p['id']}': {e}") from e
             shift = np.zeros(3)
@@ -539,7 +639,7 @@ def expand(d):
                 m = outer0 @ outer @ np.linalg.inv(outer0) @ base @ inner if p.get("repeat") else base
                 for k, (c, z, r, mat, tex) in enumerate(local):
                     x = Piece(pid, own[k] if own else bone, mat or p["material"], m[:3, :3] @ (c + shift) + m[:3, 3], z,
-                              m[:3, :3] @ r, tex * unit, False, paint.get(k, []))
+                              m[:3, :3] @ r, tex * unit, False, paint.get(k, []), index=k)
                     if flip:
                         b = x.box.mirrored_x()
                         x = replace(x, center=b.center, rot=b.rot, mirrored=True)

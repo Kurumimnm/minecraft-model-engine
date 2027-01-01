@@ -92,7 +92,44 @@ def check(d, folder=None) -> dict:
     _honest(d, errs, folder)
     if errs:
         raise DesignError("; ".join(errs[:20]))
+    if folder is not None:
+        _from_files(d, Path(folder))
     primitives.expand(d)
+    return d
+
+
+def _beside(folder, name, what):
+    """A file named in a design: next to it or below, nowhere else."""
+    p = (folder / name).resolve()
+    if not p.is_relative_to(folder.resolve()):
+        raise DesignError(f"{what}: '{name}' is outside the folder of the design")
+    if not p.is_file():
+        raise DesignError(f"{what}: there is no file '{name}' next to the design")
+    return p
+
+
+def _from_files(d, folder):
+    """Shades taken from pictures, and the textures that are used as they are."""
+    from . import paint, reference
+    images = {i["id"]: i for i in d["source"].get("images", [])}
+    for name, m in d["materials"].items():
+        if "texture" in m:
+            p = _beside(folder, m["texture"]["file"], f"material '{name}'")
+            m["texture"]["sha256"] = hashlib.sha256(p.read_bytes()).hexdigest()        # a changed file is a changed design
+            m["texture"]["texels"] = paint.texels(p)
+        elif "sample" in m and "shades" not in m:
+            s = m["sample"]
+            if "file" not in images[s["image"]]:
+                raise DesignError(f"material '{name}': image '{s['image']}' has no file to take colours from")
+            p = _beside(folder, images[s["image"]]["file"], f"image '{s['image']}'")
+            m["shades"] = reference.shades(p, s["region"], m["colour"], s.get("shades", 6))
+
+
+def plain(d):
+    """A design as it is written to a file."""
+    d = json.loads(json.dumps(d, default=lambda x: None))
+    for m in d["materials"].values():
+        m.get("texture", {}).pop("texels", None)
     return d
 
 
@@ -141,6 +178,20 @@ def _references(d, errs):
         if "bone" in s and s["bone"] not in bones | both | links | (set() if bones else {"root"}):
             errs.append(f"socket '{s['id']}': unknown bone '{s['bone']}'")
     soft = {"direct_cuboid": False}.get(d["mode"], True)
+
+    def shade(who, v):
+        m, _, n = v.partition("/")
+        if m not in mats:
+            errs.append(f"{who} unknown material '{m}'")
+        elif n and int(n) >= len(d["materials"][m].get("shades", range(6 if "sample" in d["materials"][m] else 5))):
+            errs.append(f"{who} '{v}', but material '{m}' has no shade {n}")
+
+    for i, m in d["materials"].items():
+        if "sample" in m and m["sample"]["image"] not in images:
+            errs.append(f"material '{i}': sample from unknown image '{m['sample']['image']}'")
+        for w in m.get("weather", []):
+            if w["material"] not in mats:
+                errs.append(f"material '{i}': weather of unknown material '{w['material']}'")
     for p in d["parts"]:
         who = f"part '{p['id']}'"
         if "parent" in p and p["parent"] not in parts:
@@ -155,17 +206,26 @@ def _references(d, errs):
             errs.append(f"{who}: '{p['shape']['type']}' is a mesh shape, which mode direct_cuboid does not allow")
         if p.get("keep_mesh") and (d["mode"] != "hybrid" or not mesh):
             errs.append(f"{who}: keep_mesh needs mode hybrid and a mesh shape")
+        if "direct" in p and p["shape"]["type"] not in ("ellipsoid", "tube"):
+            errs.append(f"{who}: 'direct' is only for ellipsoid and tube")
+        if "direct" in p and p.get("keep_mesh"):
+            errs.append(f"{who}: direct and keep_mesh exclude each other")
         if not mesh and "convert" in p:
             errs.append(f"{who}: 'convert' is only for mesh shapes; cuboids are kept exactly")
-        if mesh and "paint" in p:
-            errs.append(f"{who}: paint needs cuboids")
+        for k in ("paint", "trim"):
+            if mesh and "direct" not in p and k in p:
+                errs.append(f"{who}: {k} needs cuboids")
         for a in p.get("paint", []):
             for v in a["key"].values():
-                m, _, n = v.partition("/")
-                if m not in mats:
-                    errs.append(f"{who}: paint uses unknown material '{m}'")
-                elif n and int(n) >= len(d["materials"][m].get("shades", range(5))):
-                    errs.append(f"{who}: '{v}': material '{m}' has no shade {n}")
+                shade(f"{who}: paint uses", v)
+        for t in p.get("trim", []):
+            if (t["type"] == "motif") != ("rows" in t and "key" in t) or (t["type"] != "motif") != ("material" in t):
+                errs.append(f"{who}: trim '{t['type']}' needs " + ("rows and key" if t["type"] == "motif" else "a material, and no rows or key"))
+                continue
+            for v in t["key"].values() if "key" in t else [t["material"]]:
+                shade(f"{who}: trim uses", v)
+            if "key" in t and (bad := set("".join(t["rows"])) - set(t["key"]) - set(". ")):
+                errs.append(f"{who}: trim: the letter '{min(bad)}' is not in the key")
         for i in p.get("evidence", {}).get("from", []):
             if i not in images | {"text"}:
                 errs.append(f"{who}: evidence from unknown image '{i}'")
@@ -284,5 +344,6 @@ def review(d):
 
 
 def save(path, d):
+    d = plain(d)
     dump(Path(path), d) if Path(path).suffix.lower() == ".json" else Path(path).write_text(
         yaml.safe_dump(d, sort_keys=False, allow_unicode=True, width=140), "utf-8", newline="\n")

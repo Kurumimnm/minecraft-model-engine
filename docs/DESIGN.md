@@ -67,6 +67,17 @@ python -m model_factory generate work/statue/design.yaml            # Blenderで
 材質は `colour` に加えて、暗い順の `shades`（絵から拾った色）、`pattern`（`bricks`、`brushed`、`scales`、`facets` など）、`edges`（縁の明るさ）、`occlusion`（隅の暗さ）、`glow`（発光）、`alpha`（半透明）を持ちます。
 模様は部位の空間で描かれるので、隣り合う直方体の間で途切れません。1枚だけ手で描きたい面には `paint` を使います。
 
+| 書く場所 | 項目 | 使い方 |
+|---|---|---|
+| 材質 | `sample: {image: front, region: [x0, y0, x1, y1]}` | 絵の範囲から、`colour` に近い色相の色だけを拾い、暗い順の `shades` にします。範囲は絵の左上が0、右下が1 |
+| 材質 | `texture: {file: skin.png}` | 手持ちのPNGを1ドットも変えずに繰り返して使います。設計データと同じフォルダーか、その下に置きます |
+| 材質 | `weather: [{material: moss, where: up, amount: 0.5}]` | 苔、煤、錆、雪など、上に重なるもの。`where` は `patches`（まだら）、`bottom`、`top`、`up`（上を向いた面と、その縁からの垂れ）、`edges`（擦れた縁）、`corners`（隅） |
+| 部位 | `trim: [{type: border, material: gold, inset: 1}]` | 繰り返しの飾り。`border`（縁取り）、`bands`（横帯）、`rivets`（鋲）、`motif`（文字で描いた模様）。小さすぎて入らない面には付けません |
+
+重なる順番は、材質、`trim`、`weather`、`paint` です。テクスチャの細かさは `texture.density` で全体を、部位の `density` で一部を変えられます。
+
+丸い形を `reference_mesh` で作った場合も、できた直方体には同じ方法で質感を描きます。`direct: {steps: 8, cross: true}` を付けると、楕円体と筒を、変換に頼らず決まった段数の直方体で組み立てます。どちらがよいかは `improve` が比べます。
+
 ## 骨とソケット
 
 動かす予定の部位は、形を作る段階で別の骨にします。`bones` の `part` を書くと、その部位の原点が回転の中心になります。
@@ -86,6 +97,17 @@ python -m model_factory generate work/statue/design.yaml            # Blenderで
 
 `generated/preview/` の `sheet.png`（全方向）、`reference_front.png`（元の絵との比較）、`turn.gif` を必ず見ます。
 元の絵と違うところがあれば `design.yaml` を直して、もう一度 `generate` します。数値は目安で、見た目の合否は人が決めます。
+
+## 自動で整える
+
+```
+python -m model_factory improve work/statue/design.yaml --rounds 4 --minutes 10
+```
+
+- 絵に写っている方向の位置と大きさを少しずつ動かし、輪郭と色が最も合う値を探します。丸い形の作り方、ちらつく面、離れすぎた色も直します。
+- 元の `design.yaml` は変えません。良くなったときだけ、隣に `design.improved.yaml` を書きます。どこかが悪くなった案は採用せず、理由を `improved/report.json` に残します。
+- 動かせるのは `evidence.confirmed` に入れた項目だけで、幅は最大でおよそ1ドットか12%です。小さな飾りが隠れる変更は、数値が上がっても採用しません。
+- **足りない飾りを作ることはできません。** `left_to_do` に、絵のどこが違い、どの部位の近くかが出ます。Claude Codeに `improved/report.json` と `before_after.png` を見せて設計データを直し、もう一度 `improve` を実行してください。
 
 ## 手で直したとき
 

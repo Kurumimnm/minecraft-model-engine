@@ -11,7 +11,7 @@ import logging
 import sys
 from pathlib import Path
 
-from . import __version__, analyze, animation, asset, bbmodel, convert, edit, machine, performance, reference
+from . import __version__, analyze, animation, asset, bbmodel, convert, edit, improve, machine, performance, reference
 from . import config as conf
 from . import design as ds
 from . import generate as gen
@@ -119,6 +119,18 @@ def cmd_generate(a):
     for x in r["conflicts"]:
         log.warning("conflict: %s", json.dumps(x, ensure_ascii=False))
     return 0 if r["status"] == "ok" else EXIT_NEEDS_REVIEW
+
+
+def cmd_improve(a):
+    out = Path(a.out) if a.out else Path(a.design).resolve().parent / "improved"
+    r = improve.improve(a.design, out, a.rounds, a.minutes, a.quality, a.jobs)
+    for when in ("before", "after"):
+        if r[when]:
+            log.info("%-6s %s", when, "  ".join(f"{k} {v}" for k, v in r[when].items() if v is not None))
+    for x in r["left_to_do"]:
+        log.warning("left to do: %s", json.dumps(x, ensure_ascii=False))
+    log.info("%s after %s; the best design is %s", r["status"], r["stopped_by"], r["best"])
+    return EXIT_NEEDS_REVIEW if r["needs_a_person"] else 0
 
 
 def cmd_doctor(a):
@@ -240,6 +252,14 @@ def main(argv=None):
                    help="when model.blend was edited: stop, build from it, or make it again and keep yours under another name")
     c.add_argument("--jobs", type=int, default=0, help="processes to use; the result does not depend on it")
     c.set_defaults(run=cmd_generate)
+    c = s.add_parser("improve", help="nudge a design until it follows its pictures best, and list what is left to do")
+    c.add_argument("design")
+    c.add_argument("--out", help="default: 'improved' next to the design")
+    c.add_argument("--rounds", type=int, default=4, help="at most this many passes over all parts")
+    c.add_argument("--minutes", type=float, default=10, help="time limit for the search")
+    c.add_argument("--quality", choices=list(conf.QUALITY), default="standard", help="for mesh shapes; cuboids are always exact")
+    c.add_argument("--jobs", type=int, default=0, help="processes to use; the result does not depend on it")
+    c.set_defaults(run=cmd_improve)
     c = s.add_parser("make", help="model file in, finished asset, resource pack and .bbmodel out, in a folder next to it")
     c.add_argument("input", nargs="*")
     c.add_argument("--quality", choices=list(conf.QUALITY), default="standard", help="finer takes longer; see README")

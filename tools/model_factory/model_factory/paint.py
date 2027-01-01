@@ -153,76 +153,221 @@ def _stamp(a, mats, shape, flip):
             i, j = y0 + y, x0 + x
             if not (0 <= i < h and 0 <= j < w):
                 raise DesignError(f"paint does not fit: the side has {w} x {h} texels, the drawing reaches column {j}, row {i}")
-            m, _, n = a["key"][c].partition("/")
-            r = ramp(mats[m])
-            yield i, (w - 1 - j if flip else j), r[int(n) if n else len(r) // 2], mats[m].get("glow", 0), mats[m].get("alpha", 1)
+            yield i, (w - 1 - j if flip else j), *_named(a["key"][c], mats)
 
 
 _MIRROR = {"east": "west", "west": "east"}
+_AROUND = ("north", "south", "east", "west")
 
 
-def paint(pieces, d):
-    """[{face: (rgba, glow)}] for every piece."""
-    mats, seed = d["materials"], int(d["texture"]["seed"])
-    density = {p["id"]: p.get("density", d["texture"]["density"]) for p in d["parts"]}
-    number = {m: k for k, m in enumerate(sorted(mats))}
-    ramps = {m: ramp(x) for m, x in mats.items()}
-    from .primitives import other_side
-    near, out = Near(pieces) if pieces else None, []
-    top = max((p.center[1] + np.abs(p.rot[1]) @ p.size / 2 for p in pieces), default=1)
-    for i, p in enumerate(pieces):
-        m, shades = mats[p.material], ramps[p.material]
-        k = density.get(p.part) or density[other_side(p.part)]
-        px = 1 / k
-        around = near.of(i, 3 * px)
-        pat, ps = m.get("pattern", {"type": "speckle", "strength": 0.25}), seed * 131 + number[p.material] * 17
-        glow = m.get("glow", 0.0)
-        worn, dirt = m.get("edges", 0.0 if glow else 0.5), m.get("occlusion", 0.0 if glow else 0.6)
-        rec = {}
-        for face, (nrm, c, u, v) in FACES.items():
-            nrm, c, u, v = (np.array(x, float) for x in (nrm, c, u, v))
-            lu, lv = abs(u) @ p.size, abs(v) @ p.size
-            w, h = (max(1, int(np.floor(x * k + 0.5))) for x in (lu, lv))
-            a, b = (np.arange(w) + 0.5) / w, (np.arange(h) + 0.5) / h
-            local = (c * p.size / 2 + a[None, :, None] * (u * p.size) + b[:, None, None] * (v * p.size)).reshape(-1, 3)
-            q = local * ([-1, 1, 1] if p.mirrored else [1, 1, 1]) + p.tex - nrm * ([-1, 1, 1] if p.mirrored else 1) * px * 0.5
-            ax = int(np.abs(nrm).argmax())
-            tone, line = _pattern(pat, np.floor(q * k + 1e-6).astype(np.int64), np.full(len(q), ax), ps, int((nrm[ax] * (-1 if p.mirrored and ax == 0 else 1)) > 0))
-            level = 0.5 + 0.38 * pat.get("strength", 0.5) * tone
-            at = p.center + local @ p.rot.T
-            n3, u3, v3 = p.rot @ nrm, p.rot @ u, p.rot @ v
-            level += 0.10 * (at[:, 1] / max(top, 1e-6) - 0.5)
-            if worn and min(w, h) >= 3:
-                edge = np.zeros(len(local))
-                gx, gy = np.meshgrid(np.arange(w), np.arange(h))
-                for mask, way in ((gx == 0, -u3), (gx == w - 1, u3), (gy == 0, -v3), (gy == h - 1, v3)):
+def texels(path):
+    """RGBA 0..1 of a texture that is used as it is."""
+    from . import reference
+    img = reference.load(path)
+    if max(img.shape[:2]) > 4096:
+        raise DesignError(f"{path.name} is larger than 4096 texels")
+    return img
+
+
+def _named(ref, mats):
+    """(rgb, glow, alpha) of 'material' or 'material/shade'."""
+    m, _, n = ref.partition("/")
+    r = ramp(mats[m])
+    return r[min(int(n), len(r) - 1) if n else len(r) // 2], mats[m].get("glow", 0.0), mats[m].get("alpha", 1.0)
+
+
+def _trim(t, mats, h, w, flip):
+    """[(mask of h x w, rgb, glow, alpha)] of one repeating ornament. Nothing where it does not fit."""
+    inset, kind = t.get("inset", 0), t["type"]
+    gy, gx = np.mgrid[0:h, 0:w]
+    rim = np.minimum(np.minimum(gx, w - 1 - gx), np.minimum(gy, h - 1 - gy))
+    if kind == "motif":
+        rows, out = t["rows"], []
+        tall, wide, gap = len(rows), max(map(len, rows)), t.get("spacing")
+        nx, ny = ((1 if x <= y else 0) if gap is None else (y + gap) // (x + gap) for x, y in ((wide, w - 2 * inset), (tall, h - 2 * inset)))
+        if nx < 1 or ny < 1:
+            return []
+        gap = gap or 0
+        x0, y0 = (w - nx * (wide + gap) + gap) // 2, (h - ny * (tall + gap) + gap) // 2
+        for c in dict.fromkeys("".join(rows)):
+            if c in ". ":
+                continue
+            one = np.array([[x == c for x in r.ljust(wide, ".")] for r in rows])
+            mask = np.zeros((h, w), bool)
+            for a in range(ny):
+                for b in range(nx):
+                    mask[y0 + a * (tall + gap):y0 + a * (tall + gap) + tall, x0 + b * (wide + gap):x0 + b * (wide + gap) + wide] |= one
+            out.append((mask[:, ::-1] if flip else mask, *_named(t["key"][c], mats)))
+        return out
+    width = t.get("width", 1)
+    if kind == "border":
+        if min(h, w) < 2 * (inset + width) + 1:
+            return []
+        mask = (rim >= inset) & (rim < inset + width)
+    elif kind == "bands":
+        step, room = t.get("spacing", 4 * width), h - 2 * inset
+        n = (room - width) // step + 1 if room > width else 0
+        if n < 1:
+            return []
+        y0 = (h - ((n - 1) * step + width)) // 2
+        mask = (gy >= y0) & (gy < y0 + n * step) & ((gy - y0) % step < width)
+    else:                                   # rivets: in the corners, and evenly between them
+        if min(h, w) < 2 * (inset + width) + 1:
+            return []
+
+        def along(n):
+            span, step = n - 2 * inset - width, t.get("spacing", 6)
+            k = max(1, round(span / step))
+            at = np.floor(np.arange(k + 1) * span / k + 0.5).astype(int) + inset
+            return np.isin(np.arange(n), (at[:, None] + np.arange(width)).ravel())
+        cols, rows = along(w), along(h)
+        ring = (rim >= inset) & (rim < inset + width)
+        mask = ring & cols[None, :] & rows[:, None]
+        mask |= ring & ((gy < inset + width) | (gy >= h - inset - width)) & cols[None, :]
+        mask |= ring & ((gx < inset + width) | (gx >= w - inset - width)) & rows[:, None]
+    return [(mask, *_named(t["material"], mats))]
+
+
+class _Side:
+    """One side of a cuboid while it is painted: texel positions, and what the surroundings do to it."""
+
+    def __init__(self, p, face, k, top, around):
+        nrm, c, u, v = (np.array(x, float) for x in FACES[face])
+        flip = np.array([-1.0, 1, 1]) if p.mirrored else np.ones(3)
+        self.p, self.k, self.px, self.around = p, k, 1 / k, around
+        self.lu, self.lv = abs(u) @ p.size, abs(v) @ p.size
+        self.w, self.h = w, h = tuple(max(1, int(np.floor(x * k + 0.5))) for x in (self.lu, self.lv))
+        self.a, self.b = (np.arange(w) + 0.5) / w, (np.arange(h) + 0.5) / h
+        local = (c * p.size / 2 + self.a[None, :, None] * (u * p.size) + self.b[:, None, None] * (v * p.size)).reshape(-1, 3)
+        self.q = np.floor((local * flip + p.tex - nrm * flip * self.px * 0.5) * k + 1e-6).astype(np.int64)
+        axis = int(np.abs(nrm).argmax())
+        self.ax, self.way = np.full(len(local), axis), int((nrm * flip)[axis] > 0)
+        self.at = p.center + local @ p.rot.T
+        self.n3, self.u3, self.v3 = p.rot @ nrm, p.rot @ u, p.rot @ v
+        self.high = 0.10 * (self.at[:, 1] / max(top, 1e-6) - 0.5)
+        self._edge = self._dirt = None
+
+    def _free(self, s, way):
+        beyond = self.at[s] + way * self.px
+        return ~(_inside(beyond - self.n3 * self.px * 0.5, self.around) | _inside(beyond + self.n3 * self.px * 0.5, self.around))
+
+    @property
+    def edge(self):
+        """1 on free outer edges, -0.7 on those in shade."""
+        if self._edge is None:
+            self._edge = edge = np.zeros(len(self.at))
+            if min(self.w, self.h) >= 3:
+                gx, gy = np.meshgrid(np.arange(self.w), np.arange(self.h))
+                for mask, way in ((gx == 0, -self.u3), (gx == self.w - 1, self.u3), (gy == 0, -self.v3), (gy == self.h - 1, self.v3)):
                     s = mask.ravel()
-                    beyond = at[s] + way * px
-                    free = ~(_inside(beyond - n3 * px * 0.5, around) | _inside(beyond + n3 * px * 0.5, around))
                     lit = 1.0 if way[1] > -0.5 else -0.7        # the lower edge lies in shade
-                    edge[s] = np.where(free & (np.abs(edge[s]) < abs(lit)), lit, edge[s])
-                level += 0.42 * worn * edge
-            if dirt and around:
-                r = np.stack([u3, v3, n3])
-                rays = _DIRS @ r
-                start = at + n3 * px * 0.3
-                hit = np.zeros(len(at))
+                    edge[s] = np.where(self._free(s, way) & (np.abs(edge[s]) < abs(lit)), lit, edge[s])
+        return self._edge
+
+    @property
+    def dirt(self):
+        """0..1, how much is closed in by other cuboids."""
+        if self._dirt is None:
+            self._dirt = np.zeros(len(self.at))
+            if self.around:
+                rays = _DIRS @ np.stack([self.u3, self.v3, self.n3])
+                start = self.at + self.n3 * self.px * 0.3
                 for far, weight in ((1.0, 0.6), (2.6, 0.4)):
-                    hit += weight * _inside(start[:, None] + rays[None] * far * px, around).mean(1)
-                level -= 0.9 * dirt * hit
-            if glow:                        # brightest in the middle
-                e = np.minimum(np.minimum(a, 1 - a)[None, :] * lu, np.minimum(b, 1 - b)[:, None] * lv).ravel() / max(min(lu, lv) / 2, 1e-9)
-                level += 0.22 * (e - 0.4)
-            idx = np.clip(np.floor(level * len(shades)).astype(int), 0, len(shades) - 1)
-            col = shades[idx]
-            if "colour" in pat:
-                col = np.where(line[:, None], rgb(pat["colour"]), col)
-            rgba = np.c_[col, np.full(len(col), m.get("alpha", 1.0))].reshape(h, w, 4)
-            shine = col.reshape(h, w, 3) * glow
-            for s in p.paint:
-                if s["face"] == (_MIRROR.get(face, face) if p.mirrored else face):
-                    for y, x, c3, g, al in _stamp(s, mats, (h, w), p.mirrored):
-                        rgba[y, x], shine[y, x] = [*c3, al], c3 * g
+                    self._dirt += weight * _inside(start[:, None] + rays[None] * far * self.px, self.around).mean(1)
+        return self._dirt
+
+    def coat(self, name, mats, seed, number, worn=None, dirt=None):
+        """(rgba, glow) as if the side were made of one material."""
+        m = mats[name]
+        glow, n = m.get("glow", 0.0), len(self.at)
+        if "texture" in m:
+            img, (u, v) = m["texture"]["texels"], (self.q[np.arange(n), x[self.ax]] for x in (SIDE, UP))
+            rgba = img[(-1 - v) % img.shape[0], u % img.shape[1]].copy()
+            much = 0.42 * m.get("edges", 0.0) * self.edge if "edges" in m else 0
+            much = much - 0.9 * m["occlusion"] * self.dirt if "occlusion" in m else much
+            rgba[:, :3] = np.round(np.clip(rgba[:, :3] * (1 + np.reshape(much, (-1, 1))), 0, 1) * 255) / 255
+            rgba[:, 3] *= m.get("alpha", 1.0)
+            return rgba, rgba[:, :3] * glow
+        shades, pat = ramp(m), m.get("pattern", {"type": "speckle", "strength": 0.25})
+        worn = m.get("edges", 0.0 if glow else 0.5) if worn is None else worn
+        dirt = m.get("occlusion", 0.0 if glow else 0.6) if dirt is None else dirt
+        tone, line = _pattern(pat, self.q, self.ax, seed * 131 + number[name] * 17, self.way)
+        level = 0.5 + 0.38 * pat.get("strength", 0.5) * tone + self.high
+        if worn:
+            level += 0.42 * worn * self.edge
+        if dirt:
+            level -= 0.9 * dirt * self.dirt
+        if glow:                            # brightest in the middle
+            e = np.minimum(np.minimum(self.a, 1 - self.a)[None, :] * self.lu, np.minimum(self.b, 1 - self.b)[:, None] * self.lv)
+            level += 0.22 * (e.ravel() / max(min(self.lu, self.lv) / 2, 1e-9) - 0.4)
+        col = shades[np.clip(np.floor(level * len(shades)).astype(int), 0, len(shades) - 1)]
+        if "colour" in pat:
+            col = np.where(line[:, None], rgb(pat["colour"]), col)
+        return np.c_[col, np.full(n, m.get("alpha", 1.0))], col * glow
+
+    def covered(self, w, seed, low, high):
+        """Where weather lies."""
+        much, where = w.get("amount", 0.4), w["where"]
+        if much <= 0:
+            return np.zeros(len(self.at), bool)
+        cloud = _cloud(seed, self.q.astype(float), w.get("scale", 4))
+        if where == "patches":
+            return cloud > 1 - 2 * much - 1e-9
+        if where in ("bottom", "top"):
+            t = (self.at[:, 1] - low) / max(high - low, 1e-9)
+            return (t if where == "bottom" else 1 - t) + 0.14 * cloud < much
+        if where == "edges":
+            return (self.edge > 0) & (_hash(seed, *self.q.T, self.ax) < much)
+        if where == "corners":
+            return self.dirt > 0.5 * (1 - much) + 0.04 + 0.1 * cloud
+        if self.n3[1] > 0.6:
+            return cloud > 1 - 2 * min(1.0, 0.35 + much) - 1e-9
+        if abs(self.v3[1]) < 0.6:
+            return np.zeros(len(self.at), bool)
+        gx, gy = (x.ravel() for x in np.meshgrid(np.arange(self.w), np.arange(self.h)))
+        down = gy if self.v3[1] < 0 else self.h - 1 - gy
+        free = self._free(down == 0, self.v3 * np.sign(self.v3[1]))      # in the order of the columns
+        u = self.q[np.arange(len(gx)), SIDE[self.ax]]
+        return free[gx] & (down < np.floor(much * w.get("scale", 4) * (0.2 + 1.3 * _hash(seed + 1, u, self.ax))))
+
+
+def paint(pieces, d, only=None):
+    """[{face: (rgba, glow)}] for every piece; None for those not in `only` (parts)."""
+    mats, seed = d["materials"], int(d["texture"]["seed"])
+    spec = {p["id"]: p for p in d["parts"]}
+    from .primitives import other_side
+    number = {m: k for k, m in enumerate(sorted(mats))}
+    near, out = Near(pieces) if pieces else None, []
+    reach = [(p.center[1], np.abs(p.rot[1]) @ p.size / 2) for p in pieces]
+    top, span = max((c + r for c, r in reach), default=1), {}
+    for p, (c, r) in zip(pieces, reach):
+        lo, hi = span.get(p.part, (np.inf, -np.inf))
+        span[p.part] = min(lo, c - r), max(hi, c + r)
+    for i, p in enumerate(pieces):
+        if only is not None and p.part not in only:
+            out.append(None)
+            continue
+        part = spec.get(p.part) or spec[other_side(p.part)]
+        k = part.get("density", d["texture"]["density"])
+        around, rec = near.of(i, 3 / k), {}
+        for face in FACES:
+            s = _Side(p, face, k, top, around)
+            rgba, shine = s.coat(p.material, mats, seed, number)
+            rgba, shine = rgba.reshape(s.h, s.w, 4), shine.reshape(s.h, s.w, 3)
+            drawn = _MIRROR.get(face, face) if p.mirrored else face
+            for t in part.get("trim", []):
+                if p.index in t.get("on", [p.index]) and drawn in t.get("faces", _AROUND if t["type"] in ("bands", "motif") else FACES):
+                    for mask, c3, g, al in _trim(t, mats, s.h, s.w, p.mirrored):
+                        rgba[mask], shine[mask] = [*c3, al], c3 * g
+            for n, w in enumerate(mats[p.material].get("weather", [])):
+                mask = s.covered(w, seed * 131 + number[w["material"]] * 17 + 1009 * (n + 1), *span[p.part]).reshape(s.h, s.w)
+                if mask.any():
+                    a, b = s.coat(w["material"], mats, seed, number, 0.2)
+                    rgba[mask], shine[mask] = a.reshape(s.h, s.w, 4)[mask], b.reshape(s.h, s.w, 3)[mask]
+            for x in p.paint:
+                if x["face"] == drawn:
+                    for y, x_, c3, g, al in _stamp(x, mats, (s.h, s.w), p.mirrored):
+                        rgba[y, x_], shine[y, x_] = [*c3, al], c3 * g
             rec[face] = rgba, shine
         out.append(rec)
     return out
@@ -241,6 +386,12 @@ def atlas(images, d):
 def tile(name, d, size=64):
     """A repeating square of a material, for shapes Blender models: (rgba, glow)."""
     m = d["materials"][name]
+    if "texture" in m:
+        img = m["texture"]["texels"]
+        if size % img.shape[0] or size % img.shape[1]:
+            raise DesignError(f"material '{name}': on a mesh shape a texture has to repeat evenly within {size} texels")
+        img = np.tile(img, (size // img.shape[0], size // img.shape[1], 1)) * [1, 1, 1, m.get("alpha", 1.0)]
+        return img, img[..., :3] * m.get("glow", 0.0)
     shades, pat = ramp(m), m.get("pattern", {"type": "speckle", "strength": 0.25})
     gy, gx = np.mgrid[0:size, 0:size]
     q = np.stack([gx.ravel(), size - 1 - gy.ravel(), np.zeros(size * size, int)], 1)

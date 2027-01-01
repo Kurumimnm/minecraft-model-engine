@@ -69,10 +69,17 @@ def _aside(p):
 
 # ---------------------------------------------------------------- design -> scene
 
+def _looks(d, name):
+    """A material and everything that lies on it, as one number."""
+    m = d["materials"][name]
+    return _sha([m, *(d["materials"][w["material"]] for w in m.get("weather", []))])
+
+
 def scene(d, folder):
     """Writes the textures and scene.json for Blender; returns (scene, signature of every part)."""
     pieces, soft, bones, sockets, made = primitives.expand(d)
     images = paint.paint(pieces, d)
+    told = ds.plain(d)                      # what a change is measured against
     rgba, glow, uv = paint.atlas(images, d)
     asset.save_png(folder / "base.png", rgba)
     shines = (glow > 0).any()
@@ -90,8 +97,8 @@ def scene(d, folder):
         m[:3, :3], m[:3, 3] = p.rot, p.center
         objects.append({"name": p.name, "part": p.part, "bone": p.bone, "material": name, "matrix": asset.num(m, 9),
                         "size": asset.num(p.size, 9), "uv": rects})
-        signs.setdefault(p.part, []).append([objects[-1]["matrix"], objects[-1]["size"], p.bone, _sha(d["materials"][p.material]),
-                                             p.paint])
+        signs.setdefault(p.part, []).append([objects[-1]["matrix"], objects[-1]["size"], p.bone, _looks(told, p.material),
+                                             p.paint, made[p.part]["spec"].get("trim")])
     for s in soft:
         name = s.material + "_tile"
         if name not in mats:
@@ -105,7 +112,7 @@ def scene(d, folder):
         density = made[s.part]["spec"].get("density", d["texture"]["density"])
         objects.append({"name": s.name, "part": s.part, "bone": s.bone, "material": name, "matrix": asset.num(s.matrix, 9),
                         "data": s.data, "tile": TILE / density})
-        signs.setdefault(s.part, []).append([objects[-1]["matrix"], s.data, s.bone, _sha(d["materials"][s.material])])
+        signs.setdefault(s.part, []).append([objects[-1]["matrix"], s.data, s.bone, _looks(told, s.material)])
     lo, hi = ds.bounds(pieces, soft)
     size = float((hi - lo).max())
     kids = {b["id"]: [c for c in bones if c["parent"] == b["id"]] for b in bones}
@@ -115,7 +122,7 @@ def scene(d, folder):
         p = made[i]["spec"].get("parent")
         return both.get(p, p) if p and i != made[i]["from"] else p
 
-    data = {"id": d["id"], "design_sha256": _sha(d), "textureSize": [rgba.shape[1], rgba.shape[0]],
+    data = {"id": d["id"], "design_sha256": _sha(told), "textureSize": [rgba.shape[1], rgba.shape[0]],
             "materials": [mats[k] for k in sorted(mats)], "objects": objects,
             "bones": [{"id": b["id"], "parent": b["parent"], "pivot": asset.num(b["pivot"], 9),
                        "length": max(size / 40, min([float(np.linalg.norm(c["pivot"] - b["pivot"])) for c in kids[b["id"]]] or [size / 12]))}
@@ -161,6 +168,27 @@ def settings(d, data, quality="standard"):
            "joints": {"fill": False, "regroup": False}, "quality": {"fineness": fine}, "parts": parts}
     conf.parse(cfg)
     return cfg
+
+
+def painter(d):
+    """Cuboids fitted to mesh shapes get the same kind of texture as all others, instead of cut-outs of a stretched square."""
+    _, soft, _, _, made = primitives.expand(d)
+    look = {}
+    for s in soft:
+        if not made[s.part]["spec"].get("keep_mesh"):
+            look.setdefault(s.part, (s.material, s.matrix[:3, 3]))
+
+    def run(items):
+        pieces = []
+        for it in items:
+            b = it["box"]
+            name, foot = look.get(it["part"], (next(iter(d["materials"])), np.zeros(3)))
+            pieces.append(primitives.Piece(it["part"], "", name, b.center, b.size, b.rot, b.rot.T @ (b.center - foot)))
+        for it, rec in zip(items, paint.paint(pieces, d, set(look)) if look else ()):
+            if rec is not None:
+                it["images"] = rec
+
+    return run
 
 
 def _thickness(s):
@@ -316,7 +344,7 @@ def generate(path, out, quality="standard", jobs=0, blend="ask"):
     files["config"].write_text("# Written by generate from the design. Change the design, not this file.\n"
                                + yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True), "utf-8", newline="\n")
     use = jobs or machine.jobs()
-    man = convert.convert(glb, conf.load(files["config"]), root, True, use)
+    man = convert.convert(glb, conf.load(files["config"]), root, True, use, painter(d))
     a = asset.read(root)
     mk._pack(out / "pack", root, a)
     clips = {n: asset.read_clip(a, root, n) for n in a["animations"]}
