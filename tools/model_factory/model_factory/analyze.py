@@ -43,9 +43,13 @@ def session(brief, folder, command=None):
 def command(brief, folder, command=None):
     if not command:
         raise InputError("the analyzer 'command' needs --command")
-    args = command if isinstance(command, list) else shlex.split(command, posix=sys.platform != "win32")
+    brief = str((folder / "brief.json").resolve())
+    if isinstance(command, str) and sys.platform == "win32":
+        args = f"{command} {subprocess.list2cmdline([brief])}"     # Windows splits the line itself, quotes included; no shell
+    else:
+        args = [*(command if isinstance(command, list) else shlex.split(command)), brief]
     try:
-        r = subprocess.run([*args, str((folder / "brief.json").resolve())], capture_output=True, text=True, encoding="utf-8",
+        r = subprocess.run(args, capture_output=True, text=True, encoding="utf-8",
                            errors="replace", timeout=3600)
     except (OSError, subprocess.TimeoutExpired) as e:
         raise InputError(f"the analyzer could not run: {e}") from e

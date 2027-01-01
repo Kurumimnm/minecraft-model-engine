@@ -205,7 +205,10 @@ def test_wrong_input_is_refused(tmp_path):
 def test_a_folder_from_somebody_else_starts_no_program(tmp_path):
     out, mark = tmp_path / "work", tmp_path / "ran"
     out.mkdir()
-    told = {"analyzer": "command", "command": f"{sys.executable} -c \"open(r'{mark}', 'w')\"", "text": "a stone lamp"}
+    tool = tmp_path / "my tools" / "look.py"                # a space in the path has to work on every system
+    tool.parent.mkdir()
+    tool.write_text("import pathlib, sys\nassert pathlib.Path(sys.argv[1]).name == 'brief.json'\npathlib.Path(__file__).parents[1].joinpath('ran').touch()\n", "utf-8")
+    told = {"analyzer": "command", "command": f'"{sys.executable}" "{tool}"', "text": "a stone lamp"}
     (out / "pipeline.json").write_text(json.dumps({"tool": pipeline.TOOL, "version": 1, "options": told, "kind": "brief", "input": [], "steps": {}}), "utf-8")
     assert pipeline.Run(out, [], {}).run() == InputError.exit_code
     after = json.loads((out / "pipeline.json").read_text("utf-8"))
