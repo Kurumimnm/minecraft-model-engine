@@ -25,6 +25,10 @@ python -m model_factory apply build/asset edited.bbmodel --out build/asset_edite
 python -m model_factory evaluate build/asset_edited input.glb --config asset.yaml     # 原型と比べ直す
 ```
 
+## 画面で作る
+
+`python -m model_factory studio` で、素材を入れるだけで完成まで進む画面が開きます。[STUDIO.md](../../docs/STUDIO.md)
+
 ## 画像や文章から作る
 
 設計データの書き方は [docs/DESIGN.md](../../docs/DESIGN.md) にあります。造形には次のどちらかが必要です。

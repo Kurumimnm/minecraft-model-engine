@@ -1,0 +1,241 @@
+import json
+import os
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import numpy as np
+import pytest
+import yaml
+
+from model_factory import asset, cli, designer, machine, studio
+
+blender = pytest.mark.skipif(not machine.describe()["can_generate"], reason="needs Blender or the bpy module")
+
+PARTS = {"schemaVersion": 1, "title": "t", "unit": "pixel", "size": [8, 20, 8], "mode": "direct_cuboid",
+         "materials": {"stone": {"colour": "#888888"}, "lamp": {"colour": "#ffcc66", "glow": 1}},
+         "parts": [{"id": "post", "role": "structure", "material": "stone", "anchor": "bottom", "shape": {"type": "box", "size": [8, 16, 8]}},
+                   {"id": "light", "role": "detail", "material": "lamp", "at": [0, 18, 0], "shape": {"type": "box", "size": [4, 4, 4]}}]}
+
+
+@pytest.fixture
+def fake(tmp_path, monkeypatch):
+    place = tmp_path / "fake"
+    place.mkdir()
+    (place / "design.yaml").write_text(yaml.safe_dump(PARTS), "utf-8")
+    here = Path(__file__).with_name("fake_claude.py")
+    if sys.platform == "win32":
+        exe = place / "claude.cmd"
+        exe.write_text(f'@"{sys.executable}" "{here}" %*\r\n', "utf-8")
+    else:
+        exe = place / "claude"
+        exe.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{here}" "$@"\n', "utf-8")
+        exe.chmod(0o755)
+    monkeypatch.setenv("FAKE_CLAUDE", str(place))
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "must-not-be-used")
+    monkeypatch.setenv("PATH", f"{place}{os.pathsep}{os.environ['PATH']}")
+    return place
+
+
+def conf(place, **x):
+    (place / "conf.json").write_text(json.dumps(x), "utf-8")
+
+
+def asked(place):
+    f = place / "asked.jsonl"
+    return [json.loads(x) for x in f.read_text("utf-8").splitlines()] if f.is_file() else []
+
+
+def run(out, *more):
+    return cli.main(["pipeline", "--out", str(out), "--jobs", "1", "--auto", *more])
+
+
+@blender
+def test_from_words_to_a_model_without_a_hand(tmp_path, fake):
+    conf(fake, broken=True)
+    out = tmp_path / "out"
+    assert run(out, "--text", "石の柱。上が光る", "--id", "test:post") in (0, 10)
+    kinds = [x["kind"] for x in asked(fake)]
+    assert kinds[:4] == ["start", "again", "look", "look"]          # a wrong design is corrected, then it looks until nothing is left
+    assert [x["resumed"] for x in asked(fake)[:2]] == [None, "s1"]
+    assert "石の柱" in (out / "brief/brief.json").read_text("utf-8")
+    s = json.loads((out / "pipeline.json").read_text("utf-8"))
+    assert s["finished"] and s["steps"]["inspect"]["status"] == "done"
+    assert (out / "brief/draft/sides.png").is_file() and len(list((out / "brief/history").glob("*.yaml"))) >= 2
+    assert (out / "model/pack/pack.mcmeta").is_file()
+
+    n = len(asked(fake))
+    assert run(out) in (0, 10) and len(asked(fake)) == n            # nothing left to do: nothing is asked again
+
+    assert run(out, "--ask", "石を青くして") in (0, 10)
+    new = asked(fake)[n:]
+    assert new[0]["kind"] == "ask" and "石を青くして" in new[0]["text"]
+    assert yaml.safe_load((out / "brief/design.yaml").read_text("utf-8"))["materials"]["stone"]["colour"] == "#3366cc"
+    assert json.loads((out / "pipeline.json").read_text("utf-8"))["answer"]["changed"]
+
+
+@blender
+def test_goes_on_after_an_interruption(tmp_path, fake):
+    conf(fake, fail={"look": "You've hit your session limit"})
+    out = tmp_path / "out"
+    assert run(out, "--text", "石の柱", "--id", "test:post") not in (0, 10)
+    assert "session limit" in json.loads((out / "pipeline.json").read_text("utf-8"))["steps"]["design"]["error"]
+    assert run(out) in (0, 10)
+    assert [x["kind"] for x in asked(fake)].count("start") == 1      # the design that was there is used
+
+
+def test_a_design_that_never_passes_stops(tmp_path, fake):
+    (fake / "design.yaml").write_text(yaml.safe_dump({**PARTS, "parts": []}), "utf-8")
+    assert run(tmp_path / "out", "--text", "x", "--id", "test:post") not in (0, 10)
+    assert [x["kind"] for x in asked(fake)] == ["start"] + ["again"] * designer.REPAIRS
+
+
+@pytest.fixture
+def web(tmp_path, fake):
+    s = studio.Studio(tmp_path / "home")
+    server = studio.Server(("127.0.0.1", 0), studio.handler(s))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    port = server.server_address[1]
+
+    def call(path, data=None, key=s.key, **head):
+        if data is not None:
+            head = {"X-Studio": "1", **head}
+            data = data if isinstance(data, bytes) else json.dumps(data).encode()
+        r = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data, {"Cookie": f"studio_{port}={key}", **{k.replace("_", "-"): v for k, v in head.items()}})
+        try:
+            with urllib.request.urlopen(r, timeout=60) as a:
+                b = a.read()
+                return a.status, json.loads(b) if "json" in a.headers["Content-Type"] else b
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read() or b"{}")
+    call.studio = s
+    yield call
+    s.close()
+    server.shutdown()
+    server.server_close()
+
+
+def until(call, name, *states, seconds=240):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        d = call(f"/project/{name}")[1]
+        if d["status"] in states:
+            return d
+        time.sleep(0.2)
+    raise AssertionError(f"{d['status']}: {d['log'][-20:]}")
+
+
+def test_only_this_page_is_answered(web, tmp_path):
+    assert web("/api/state")[0] == 200 and web("/")[0] == 200
+    assert web("/api/state", key="wrong")[0] == 403 and web("/", key="")[0] == 403
+    assert web("/api/state", Host="evil.example")[0] == 403          # a name that somebody points at this computer
+    assert web("/create", {"id": "a"}, X_Studio="")[0] == 403
+    name = web("/create", {"id": "a", "settings": {"text": "x"}})[1]["name"]
+    (tmp_path / "home" / "secret.png").write_bytes(b"x")
+    for p in ("../secret.png", "%2e%2e/secret.png", "..%2fsecret.png", "studio.json", "input/../../secret.png"):
+        assert web(f"/files/{name}/{p}")[0] == 404, p
+    assert web("/project/..")[0] == 404 and web("/download/../pack.zip")[0] == 404
+
+
+def test_what_is_put_in_is_checked(web, tmp_path):
+    for bad in ({"height": 99}, {"quality": "x"}, {"rounds": 50}, {"forward": "--write"}, {"project": str(tmp_path / "nowhere")}):
+        assert web("/create", {"id": "a", "settings": bad})[0] == 400, bad
+    name = web("/create", {"id": "a"})[1]["name"]
+    assert web("/create", {"id": "a"})[1]["name"] == f"{name}-2"     # never over another one
+    assert web(f"/start/{name}", {})[0] == 400                       # nothing to go by
+    assert web(f"/upload/{name}?title=x.exe", b"x")[0] == 400 and web(f"/upload/{name}?title=x.png&view=up", b"x")[0] == 400
+    assert web(f"/upload/{name}?title=../../a.glb", b"x")[1] == {"file": "01.glb"}
+    assert web(f"/upload/{name}?title=b.png", b"x")[0] == 200
+    assert web(f"/start/{name}", {})[0] == 400                       # a model and a picture
+    assert web(f"/play/{name}", {})[0] == 409 and web(f"/download/{name}/glb")[0] == 404
+
+
+def test_claude_has_to_be_there(web, fake):
+    conf(fake, login=False)
+    name = web("/create", {"id": "a", "settings": {"text": "x"}})[1]["name"]
+    assert web(f"/start/{name}", {})[0] == 409
+    assert web("/login", {})[0] == 200
+    web.studio.login.wait(30)
+    assert web(f"/start/{name}", {})[0] == 200
+    web(f"/stop/{name}", {})
+
+
+@blender
+def test_picture_to_download_in_the_page(web, tmp_path):
+    a = np.zeros((80, 60, 4))
+    a[10:70, 15:45] = [0.5, 0.5, 0.5, 1]
+    asset.save_png(tmp_path / "a.png", a)
+    name = web("/create", {"id": "post", "settings": {"title": "柱", "text": "-石の柱", "height": 1.25, "rounds": 1}})[1]["name"]
+    assert web(f"/upload/{name}?title=a.png&view=front", (tmp_path / "a.png").read_bytes())[0] == 200
+    assert web(f"/start/{name}", {})[0] == 200 and web(f"/start/{name}", {})[0] == 409
+    d = until(web, name, "done", "failed")
+    assert d["status"] == "done", d["log"]
+    assert d["counts"]["cuboids"] >= 2 and {"pack.zip", "bbmodel", "glb", "design"} <= set(d["downloads"])
+    assert d["pictures"]["original"] and d["pictures"]["draft"] and d["pictures"]["result"]
+    for p in sum(d["pictures"].values(), []):
+        assert web(f"/files/{name}/{p}")[0] == 200
+    assert web(f"/download/{name}/pack.zip")[1][:2] == b"PK" and web(f"/download/{name}/glb")[1][:4] == b"glTF"
+    lines = studio.scene(tmp_path / "home" / name / "work/model/asset", "studio_x")
+    assert lines[0] == "packs studio_x" and lines[-1] == "play" and any("/summon" in x for x in lines)
+
+
+@blender
+def test_stop_and_go_on(web, fake):
+    conf(fake, slow=1.5)
+    name = web("/create", {"id": "post", "settings": {"text": "石の柱", "rounds": 0}})[1]["name"]
+    other = web("/create", {"id": "post", "settings": {"text": "石の柱", "rounds": 0}})[1]["name"]
+    web(f"/start/{name}", {}), web(f"/start/{other}", {})
+    end = time.monotonic() + 60
+    while not asked(fake) and time.monotonic() < end:
+        time.sleep(0.1)
+    assert web(f"/project/{other}")[1]["status"] == "queued"         # one at a time
+    web(f"/stop/{other}", {}), web(f"/stop/{name}", {})
+    d = until(web, name, "stopped", "failed", "done", seconds=20)
+    assert d["status"] == "stopped" and not d["error"]
+    conf(fake)
+    web(f"/start/{name}", {})
+    assert until(web, name, "done", "failed")["status"] == "done"
+
+
+@blender
+def test_a_wish_is_taken_up_again(web, fake):
+    name = web("/create", {"id": "post", "settings": {"text": "石の柱", "rounds": 0}})[1]["name"]
+    assert web(f"/ask/{name}", {"text": "  "})[0] == 400
+    web(f"/start/{name}", {})
+    assert until(web, name, "done", "failed")["status"] == "done"
+    conf(fake, fail={"ask": "You've hit your session limit"})
+    web(f"/ask/{name}", {"text": "青く"})
+    d = until(web, name, "done", "failed")
+    assert d["status"] == "failed" and "session limit" in d["error"] and d["downloads"]     # the model is still there
+    web(f"/start/{name}", {})
+    assert until(web, name, "done", "failed")["status"] == "done"
+    assert [x["kind"] for x in asked(fake)].count("ask") == 2
+    web(f"/start/{name}", {})
+    until(web, name, "done", "failed")
+    assert [x["kind"] for x in asked(fake)].count("ask") == 2
+
+
+@blender
+def test_a_design_that_cannot_be_built_goes_back(tmp_path, fake, monkeypatch):
+    from model_factory import errors, generate
+    real, calls = generate.generate, []
+
+    def once(*a, **k):
+        calls.append(1)
+        if len(calls) == 1:
+            raise errors.DesignError("no room on the texture")
+        return real(*a, **k)
+    monkeypatch.setattr(generate, "generate", once)
+    conf(fake, repaint=True)
+    assert run(tmp_path / "out", "--text", "石の柱", "--id", "test:post", "--rounds", "0") in (0, 10)
+    assert asked(fake)[1]["kind"] == "again" and "no room on the texture" in asked(fake)[1]["text"]
+
+
+def test_a_file_that_is_not_there_is_named(tmp_path, fake):
+    (fake / "design.yaml").write_text(yaml.safe_dump({**PARTS, "motion": "motion.yaml"}), "utf-8")
+    assert run(tmp_path / "out", "--text", "x", "--id", "test:post", "--rounds", "0") == 4
+    assert "motion の行を消して" in asked(fake)[1]["text"]
+    assert "motion:" not in (tmp_path / "out/brief/guide/design.yaml").read_text("utf-8")

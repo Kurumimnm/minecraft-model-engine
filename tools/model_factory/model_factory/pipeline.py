@@ -7,6 +7,9 @@
 
 Every step leaves its result in the folder and a line in pipeline.json: done, failed or waiting, with a fingerprint of what
 it was made from. Starting again with the same folder goes on where it stopped, and repeats only what changed.
+
+With `auto` nobody has to write the design: Claude Code does, looks at what it drew, and corrects it (designer.py). `ask` tells
+it what to change afterwards.
 """
 from __future__ import annotations
 
@@ -18,10 +21,10 @@ import shutil
 import time
 from pathlib import Path
 
-from . import analyze, animation, asset, deploy, edit, effects, generate, improve, make, performance, remake
+from . import analyze, animation, asset, deploy, designer, edit, effects, generate, improve, make, performance, remake
 from . import config as conf
 from . import design as ds
-from .errors import EXIT_NEEDS_REVIEW, FactoryError, InputError, OutputError
+from .errors import EXIT_NEEDS_REVIEW, ConfigError, FactoryError, InputError, OutputError, ValidationError
 
 log = logging.getLogger("model_factory")
 TOOL = "model_factory pipeline"
@@ -71,6 +74,8 @@ class Run:
         self.out, self.jobs = Path(out).resolve(), jobs
         self.file = self.out / "pipeline.json"
         self.command = told.pop("command", None)            # never stored: a folder from somebody else must not start programs
+        self.stopped = None                                 # what the last step that failed said
+        self.auto, self.rounds, self.wish = told.pop("auto", False), told.pop("rounds", None), told.pop("ask", None)     # neither is this
         if self.out.exists() and any(self.out.iterdir()):
             try:
                 self.state = json.loads(self.file.read_text("utf-8"))
@@ -156,12 +161,15 @@ class Run:
 
     def design(self):
         f = self.source()
+        broken = self.auto and designer.unfinished(f.parent)
 
         def go():
+            if self.auto and (broken or not f.is_file()):
+                designer.Designer(f.parent, designer.ROUNDS if self.rounds is None else self.rounds).write()
             if not f.is_file():
                 raise Wait(f"read {f.parent / 'brief.json'} and {analyze.GUIDE}, look at the pictures, and write {f}. Then start the same command again")
             return {"design": None}
-        return _hash(f.is_file()), go
+        return _hash(f.is_file(), *(["unfinished"] if self.auto and designer.unfinished(f.parent) else [])), go
 
     def check(self):
         f = self.source()
@@ -320,7 +328,53 @@ class Run:
 
     def run(self, until=None, write=False):
         """Returns the exit code."""
+        if self.wish:
+            if not self.briefed or not self.source().is_file():
+                raise InputError("there is no design here yet that could be changed")
+            self.save()
+            try:
+                changed = designer.Designer(self.source().parent).change(self.work, self.wish)
+            except FactoryError as e:
+                log.error("design    failed: %s. The model stays as it was", e)
+                return e.exit_code
+            self.state["answer"] = {"ask": self.wish, "changed": changed}
+        code = self._pass(until, write)
+        for _ in range(designer.ROUNDS):                    # the checks let it through, but it cannot be built
+            step = next((n for n in ("rig", "generate") if self.state["steps"].get(n, {}).get("status") == "failed"), None)
+            if not (self.auto and self.briefed and step and isinstance(self.stopped, (ConfigError, ValidationError))):
+                break
+            try:
+                if not designer.Designer(self.source().parent).repair(step, str(self.stopped)):
+                    break
+            except FactoryError as e:
+                log.error("design    failed: %s", e)
+                return e.exit_code
+            code = self._pass(until, write)
+        if not self.auto or not self.briefed or until or code not in (0, EXIT_NEEDS_REVIEW) or not self.state.get("finished"):
+            return code
+        # what only shows in the finished model goes back to the designer, once for a design
+        wrong, now = self._wrong(), _hash(self.source())
+        if not wrong or self.state.get("polished") == now:
+            return code
+        try:
+            again = designer.Designer(self.source().parent).finish(self.work, wrong)
+        except FactoryError as e:                           # the model is complete; this would only have made it better
+            log.warning("design    could not look at the finished model: %s", e)
+            return code
+        self.state["polished"] = _hash(self.source())
+        self.save()
+        return self._pass(until, write) if again else code
+
+    def _wrong(self):
+        s = self.state["steps"]
+        g = s.get("generate", {})
+        return [*s.get("rig", {}).get("notes", []), *(x for x in g.get("reasons", []) if "motion" not in x and not x.startswith("clip ")),
+                *(f"動き '{n}': {json.dumps(x, ensure_ascii=False)}" for n, xs in s.get("inspect", {}).get("motion_issues", {}).items() for x in xs[:6])]
+
+    def _pass(self, until, write):
+        """All steps once."""
         self.write, review = write, []
+        self.state["finished"] = False
         names = [n for n, _ in self.steps()]
         if until and until not in names:
             raise InputError(f"there is no step '{until}' here; the steps are {', '.join(names)}")
@@ -343,7 +397,7 @@ class Run:
                 log.warning("%-9s waiting: %s", name, w)
                 return EXIT_NEEDS_REVIEW
             except (FactoryError, OSError, ValueError) as e:
-                self.state["steps"][name] = {"status": "failed", "error": str(e)}
+                self.state["steps"][name], self.stopped = {"status": "failed", "error": str(e)}, e
                 self.save()
                 log.error("%-9s failed: %s. What was finished is kept; correct it and start the same command again", name, e)
                 return getattr(e, "exit_code", 1)
@@ -356,6 +410,6 @@ class Run:
                                                                  ensure_ascii=False)[:800])
             if name == until:
                 break
-        self.state["review"] = review
+        self.state["review"], self.state["finished"] = review, name == names[-1]
         self.save()
         return EXIT_NEEDS_REVIEW if review else 0

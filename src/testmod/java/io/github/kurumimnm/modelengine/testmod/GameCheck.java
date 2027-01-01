@@ -68,6 +68,7 @@ import net.neoforged.neoforge.common.NeoForge;
  * bench name n         time of n frames, at most 15 seconds
  * distance chunks      render distance
  * limit fps            frame limit, 0 for none; vertical sync off
+ * play                 hand the game over to the person and keep it open, in creative mode at the place of the camera
  * record name seconds  30 pictures a second, name-0000.png and so on
  * </pre>
  * The results also go to check-report.json. With the property {@code model_engine.check.world} the game opens this flat
@@ -82,6 +83,7 @@ final class GameCheck {
     private double[] camera = {0, 0, 0, 0, 0};
     private CameraRenderState seen;
     private boolean busy;
+    private boolean playing;
     private int missed;
     private String record;
     private int recordLeft;
@@ -118,10 +120,17 @@ final class GameCheck {
         NeoForge.EVENT_BUS.addListener(RenderFrameEvent.Post.class, e -> frame());
         NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent.AfterLevel.class,
                 e -> seen = e.getLevelRenderState().cameraRenderState);
-        NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeFov.class, e -> e.setFOV(50));
+        NeoForge.EVENT_BUS.addListener(ViewportEvent.ComputeFov.class, e -> {
+            if (!playing) {
+                e.setFOV(50);
+            }
+        });
     }
 
     private void frame() {
+        if (playing) {
+            return;
+        }
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null || mc.gui.overlay() != null || busy) {
             if (world != null && !opening && !started && mc.level == null && mc.gui.overlay() == null && mc.gui.screen() != null) {
@@ -250,6 +259,13 @@ final class GameCheck {
                 mc.options.enableVsync().set(false);
                 mc.options.framerateLimit().set(fps == 0 ? Options.UNLIMITED_FRAMERATE_CUTOFF : fps);
                 wait = 5;
+            }
+            case "play" -> {
+                mc.gui.hud.toggle();
+                mc.options.inactivityFpsLimit().set(InactivityFpsLimit.AFK);
+                mc.player.connection.sendCommand("gamemode creative");
+                playing = true;
+                ModelEngine.LOGGER.info("CHECK now playing");
             }
             case "record" -> {
                 record = a[1];

@@ -13,6 +13,8 @@ python -m model_factory pipeline --out work            # 続きから。終わ�
 python -m model_factory pipeline --out work --write    # MODへのコピーまで行う
 ```
 
+**設計までClaude Codeに任せるには `--auto` を付けます。** 画面で同じことをするなら [STUDIO.md](STUDIO.md) を見てください。
+
 ## 入力ごとの流れ
 
 | 入力 | 流れ |

@@ -10,11 +10,13 @@ Minecraftのキューブ造形を保ったまま、高品質なモデル、ア�
 | 動き（`animate`、`make --motion`） | 骨格に合わせた待機、歩行、走行、飛行などの自動制作（段階13）を実装済み。手順は [docs/MOTION.md](docs/MOTION.md) |
 | エフェクト（`effect`） | 文章や設定からの炎、煙、光線、衝撃波、残像などの制作（段階14）を実装済み。手順は [docs/EFFECTS.md](docs/EFFECTS.md) |
 | まとめて実行（`pipeline`、`deploy`） | 画像、文章、3Dモデルから、MODへの配置までを1つのコマンドで行う仕組み（段階17）を実装済み。手順は [docs/PIPELINE.md](docs/PIPELINE.md) |
+| 画面での自動制作（`studio`） | 素材を入れると、Claude Codeの呼び出しを含めて完成まで自動で進む画面を実装済み。手順は [docs/STUDIO.md](docs/STUDIO.md) |
 | Asset Factory（`tools/model_factory`） | 段階1と、実用モデル向けの改善（段階8）を実装済み。使い方は [README](tools/model_factory/README.md) |
 | Hybrid Model Runtime | 描画（段階2）、アニメーション（段階3）、統合確認（段階4）、部分メッシュ（段階5）、LODとモデルビューア（段階7、`/modelviewer`）を実装済み |
 | Combat VFX Runtime | エフェクトと時間軸（段階6）を実装済み |
 
-- **まず1体作る: [docs/PIPELINE.md](docs/PIPELINE.md)**
+- **画面だけで作る: [docs/STUDIO.md](docs/STUDIO.md)**（`studio.command` か `studio.bat` をダブルクリック）
+- コマンドで1体作る: [docs/PIPELINE.md](docs/PIPELINE.md)
 - **使い方: [docs/GUIDE.md](docs/GUIDE.md)**（見本MOD: [examples/mymod](examples/mymod)）
 - 仕様書: [docs/SPEC.md](docs/SPEC.md)
 - 段階0の調査と計画: [docs/stage-0-survey.md](docs/stage-0-survey.md)

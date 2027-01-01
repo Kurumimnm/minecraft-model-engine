@@ -1,4 +1,4 @@
-"""python -m model_factory design|generate|improve|rig|animate|effect|make|pipeline|deploy|inspect|convert|doctor|preview|validate|motion|export|apply|evaluate
+"""python -m model_factory design|generate|improve|rig|animate|effect|make|pipeline|studio|deploy|inspect|convert|doctor|preview|validate|motion|export|apply|evaluate
 
 Exit codes: 0 ok, 1 other error, 2 wrong usage, 3 bad input, 4 bad config, 5 output refused, 6 invalid asset,
 7 not implemented yet, 10 converted but below the quality thresholds.
@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import __version__, analyze, animate, animation, asset, autorig, bbmodel, convert, edit, effects, improve, machine, performance, pipeline, reference, remake, skeleton
+from . import __version__, analyze, animate, animation, asset, autorig, bbmodel, convert, edit, effects, improve, machine, performance, pipeline, reference, remake, skeleton, studio
 from . import config as conf
 from . import deploy as dp
 from . import design as ds
@@ -235,6 +235,7 @@ def cmd_effect(a):
 def cmd_pipeline(a):
     told = {k: getattr(a, k) for k in (*pipeline.OPTIONS, "command") if k != "text" and hasattr(a, k)}
     told["improve"] = a.improve or None
+    told.update(auto=a.auto, rounds=a.rounds, ask=a.ask)
     told["project"] = str(Path(a.project).resolve()) if a.project else None
     r = pipeline.Run(a.out, a.input, {**told, "text": _words(a.text, a.text_file)}, a.redo, a.jobs)
     code = r.run(a.until, a.write)
@@ -456,6 +457,9 @@ def main(argv=None):
     c.add_argument("--forward", help="the axis a 3D model faces, such as -z")
     c.add_argument("--analyzer", choices=list(analyze.ANALYZERS))
     c.add_argument("--command", help="for --analyzer command")
+    c.add_argument("--auto", action="store_true", help="let Claude Code on this computer write the design and correct it after looking at it; counts against your Claude plan")
+    c.add_argument("--rounds", type=int, choices=range(0, 7), help="with --auto: how often it compares its design with the original (default 2)")
+    c.add_argument("--ask", metavar="TEXT", help="have Claude Code change the finished design, such as: make the horns longer")
     c.add_argument("--improve", action="store_true", help="also search for a design that follows the pictures better")
     c.add_argument("--rig", metavar="auto|TEMPLATE|none")
     c.add_argument("--motion", metavar="auto|FILE|none")
@@ -467,6 +471,11 @@ def main(argv=None):
     c.add_argument("--redo", metavar="STEP", help="do this step and all after it again")
     c.add_argument("--jobs", type=int, default=0)
     c.set_defaults(run=cmd_pipeline)
+    c = s.add_parser("studio", help="all of it in the browser: upload, settings, progress and result")
+    c.add_argument("--folder", default="~/ModelStudio", help="where the models are kept (default: ~/ModelStudio)")
+    c.add_argument("--port", type=int, default=8765)
+    c.add_argument("--no-browser", action="store_true", help="only print the address")
+    c.set_defaults(run=lambda a: studio.serve(a.folder, a.port, not a.no_browser))
     c = s.add_parser("deploy", help="put a result into a mod project; shows the plan first")
     c.add_argument("result", help="folder written by generate, make or pipeline")
     c.add_argument("project", help="folder of the mod project")
