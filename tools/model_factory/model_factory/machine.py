@@ -129,7 +129,7 @@ def _bpy():
 def run_blender(script, *args, timeout=900):
     """Runs a script of this package in the background, in Blender or in the bpy module. (finished process, hint)."""
     exe = blender()
-    hint = "" if exe else " (no Blender found. Install it from blender.org, name it in the environment variable MODEL_FACTORY_BLENDER, or `pip install bpy`)"
+    hint = "" if exe else " (no Blender found. Install it from blender.org, name it in the environment variable MODEL_FACTORY_BLENDER, or `pip install bpy`, which needs Python 3.13)"
     cmd = [exe, "--background", "--factory-startup", "--disable-autoexec", "--python", str(script)] if exe else [sys.executable, "-P", str(script)]     # -P: our modules must not shadow Blender's
     return subprocess.run([*cmd, "--", *map(str, args)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout), hint
 

@@ -46,9 +46,17 @@ jobs:
           "$py" -m model_factory doctor
           "$py" -m model_factory validate "$RUNNER_TEMP/my models/robot 1_cuboid/asset"
           "$py" -m pip install -q pytest pytest-xdist
-          "$py" -m pip install -q bpy
           echo "py=$py" >> "$GITHUB_ENV"
       - name: Tests
         shell: bash
         working-directory: tools/model_factory
         run: '"../../$py" -m pytest -q -n auto --durations=5'
+      - name: Designs through the real Blender
+        shell: bash
+        # the launcher takes the newest Python of the computer; the bpy module exists for 3.13 only
+        run: |
+          python -m venv .blender
+          py=.blender/bin/python; [ -x "$py" ] || py=.blender/Scripts/python.exe
+          "$py" -m pip install -q -e "tools/model_factory[test]" bpy
+          "$py" -m model_factory doctor | grep '"can_generate": true'
+          cd tools/model_factory && "../../$py" -m pytest -q --durations=5 tests/test_design.py tests/test_generate.py
