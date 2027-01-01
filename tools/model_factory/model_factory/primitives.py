@@ -540,10 +540,17 @@ def expand(d):
         frame(i)
     first = next(iter(declared), "root")
 
+    carried = {}
+    for b in d.get("bones", []):
+        for i in b.get("parts", []):
+            if i in carried:
+                raise DesignError(f"part '{i}' is listed at the bones '{carried[i]}' and '{b['id']}'")
+            carried[i] = b["id"]
+
     def bone_of(p):
-        while "bone" not in p and "parent" in p:
+        while "bone" not in p and p["id"] not in carried and "parent" in p:
             p = parts[p["parent"]]
-        return p.get("bone", first)
+        return p.get("bone", carried.get(p["id"], first))
 
     def pivot(b):
         if "pivot" in b:
@@ -589,7 +596,8 @@ def expand(d):
             if o in parts:
                 raise DesignError(f"part '{p['id']}' is mirrored onto '{o}', which is also written out")
             b = bone_of(p)
-            sides.append((o, next((k for k, v in both.items() if v == b), b), True))
+            there = other_side(b)            # the bone of the other side, mirrored or written out
+            sides.append((o, there if there in declared else b, True))
         s, base = p["shape"], frame(p["id"])
         up = p.get("parent")
         outer0 = frame(up) if up else np.eye(4)

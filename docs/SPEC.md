@@ -160,11 +160,11 @@ Blender/Python、Blockbench、NumPy、Trimesh、Open3D、JOML、必要に応じj
 |9 設計データ|画像、文章から `design.yaml`。確認できた内容と推定を分ける|実装済み（[報告](stage-9-10-report.md)）|
 |10 自動造形|Blenderによる Direct Cuboid / Reference Mesh / Hybrid|実装済み（同上）|
 |11 テクスチャ|材質ごとのドット絵、発光、手描きの保護|実装済み（[報告](stage-11-15-report.md)）|
-|12 自動リギング|骨のないモデルへの骨と関節の付与|未着手。設計データに書いた骨は出力される|
+|12 自動リギング|骨のないモデルへの骨と関節の付与|実装済み（[報告](stage-12-report.md)、[使い方](RIG.md)）|
 |13 アニメーション|動作の生成、IK、ループ、イベント|未着手|
 |14 VFX制作支援|ソケット、タイムライン、エフェクトの作成補助|未着手。設計データに書いたソケットは出力される|
 |15 品質の自動改善|採点、再生成、改善しないときの停止|実装済み（同上）。動きの自然さの評価は段階13で扱う|
 |16 Blockbench往復と編集保護|読み込み、手直しの取り込み、競合の通知|実装済み。デスクトップ版での手作業は未確認|
-|17 統合CLI|`pipeline`、`deploy`（dry-run付き）など|`design`、`generate`、`improve` のみ|
+|17 統合CLI|`pipeline`、`deploy`（dry-run付き）など|`design`、`generate`、`improve`、`rig` のみ|
 
 設計データの形式は `schemas/model_engine/v1/design.schema.json` を正とする。画像解析の担当は差し替えられる。有料APIを必須にしない。

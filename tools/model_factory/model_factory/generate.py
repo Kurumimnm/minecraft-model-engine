@@ -17,6 +17,7 @@ import json
 import logging
 import math
 import shutil
+import tempfile
 import time
 from pathlib import Path
 
@@ -24,11 +25,11 @@ import numpy as np
 import yaml
 from PIL import Image
 
-from . import asset, bbmodel, convert, edit, machine, paint, primitives, reference
+from . import asset, autorig, bbmodel, convert, edit, machine, paint, primitives, reference, skeleton
 from . import config as conf
 from . import design as ds
 from . import make as mk
-from .errors import FactoryError, OutputError
+from .errors import DesignError, FactoryError, OutputError
 from .render import Frame, Soup, render
 
 log = logging.getLogger("model_factory")
@@ -249,6 +250,25 @@ def against(d, soup, folder, where):
 
 def prototype_soup(glb, cfg):
     return convert.Prototype(glb, conf.parse(cfg)).soup()
+
+
+def rig(path, template="auto", spine=None, segments=None):
+    """Bones for a design that has none: (prototype, skeleton, text of the design with bones, notes, what was found)."""
+    path = Path(path)
+    d = ds.load(path)
+    if d.get("bones"):
+        raise DesignError(f"{path.name} already has bones; remove them first to get a suggestion")
+    with tempfile.TemporaryDirectory() as t:
+        t = Path(t)
+        data, _ = scene(d, t)
+        blender("build", t / "scene.json", t / "model.blend", t / "model.glb")
+        proto = convert.Prototype(t / "model.glb", conf.parse({"input": settings(d, data).get("input", {})}))
+    found, notes, info = autorig.suggest(proto, template, spine, segments)
+    sk = skeleton.attach(proto, {**found, "replace": True}, ["*"])
+    more, extra = autorig.design_bones(proto, sk, d)
+    text = path.read_text("utf-8").rstrip() + "\n" + more
+    ds.check(yaml.safe_load(text))
+    return proto, sk, text, notes + extra, info
 
 
 # ---------------------------------------------------------------- the whole way

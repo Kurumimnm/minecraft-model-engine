@@ -58,6 +58,8 @@ Blenderなどで作り、`.glb` で書き出します。`.gltf`、`.obj`、`.ble
 | 武器や発射口の位置に `socket_名前` の空オブジェクトを置く | `socket_lamp` はSocket `lamp` になり、エフェクトや別モデルを付けられる |
 | 光らせる面は材質の発光（Emission）にする | 暗い場所でも光る |
 
+骨のないモデルには、`make` に `--rig auto` を付けると自動で骨が入ります（[RIG.md](RIG.md)）。
+
 原型がまだなければ、見本の `examples/mymod/prototype/robot.glb` で以降の手順を試せます。
 
 ## 2. 変換する

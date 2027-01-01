@@ -51,6 +51,7 @@ DEFAULTS = {
     "animations": {"include": ["*"], "loop": [], "once": [], "events": [],
                    "trim_start": True,          # drop the empty time before the first key
                    "position_tolerance": 0.001, "rotation_tolerance": 0.1},
+    "rig": None,                            # bones for a model without any: a rig file (see `rig suggest`)
     "sockets": ["socket_*", "socket.*"],      # source nodes that become attachment points
     "motion": {"gap": 0.03125, "penetration": 0.15, "turn_speed": 1080.0,   # blocks, blocks, degrees per second
                "stretch": 1.6},             # mesh parts: longest edge compared with the rest pose
@@ -184,6 +185,11 @@ def parse(data) -> dict:
             raise ConfigError(f"'manual.{k}' must be changed or a list of ids")
     if cfg["manual"]["asset"] is not None and not isinstance(cfg["manual"]["asset"], str):
         raise ConfigError("'manual.asset' must be the folder of an asset")
+    if cfg["rig"] is not None and not isinstance(cfg["rig"], (str, dict)):
+        raise ConfigError("'rig' must be the name of a rig file")
+    if isinstance(cfg["rig"], dict):
+        from .skeleton import parse as rig_of
+        rig_of(cfg["rig"])
     if not isinstance(cfg["lods"], list) or len(cfg["lods"]) > 4 or not all(
             isinstance(x, dict) and set(x) == {"pixels", "detail"} for x in cfg["lods"]):
         raise ConfigError("'lods' must be a list of at most 4 {pixels, detail}")
@@ -254,6 +260,9 @@ def load(path) -> dict:
         raise ConfigError(f"config is not valid YAML: {e}") from e
     if cfg["manual"]["asset"]:              # relative to the config, wherever the command is started
         cfg["manual"]["asset"] = str((Path(path).parent / cfg["manual"]["asset"]).resolve())
+    if isinstance(cfg["rig"], str):
+        from .skeleton import read
+        cfg["rig"] = read(Path(path).parent / cfg["rig"])
     return cfg
 
 

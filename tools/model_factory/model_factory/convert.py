@@ -15,7 +15,7 @@ import numpy as np
 import yaml
 from PIL import Image
 
-from . import __version__, animation, asset, bbmodel, edit, evaluate, exact, fit, machine, meshpart, plan, rig, source
+from . import __version__, animation, asset, bbmodel, edit, evaluate, exact, fit, machine, meshpart, plan, rig, skeleton, source
 from . import config as conf
 from . import geometry as geo
 from .bake import FACES, bake, face_quad
@@ -66,6 +66,10 @@ class Prototype:
         for c in np.flatnonzero(~self.closed):
             s = self.component == c
             self.sheet[s] = geo.sheet_faces(self.tri[s], False)
+        if cfg["rig"]:
+            skeleton.attach(self, cfg["rig"], [n for p in cfg["parts"] if p["strategy"] == "exact" for n in p["match"].get("nodes", [])])
+            self.__dict__.pop("occupancy", None)
+            self.tri = m.tri
         if cfg["joints"]["regroup"]:
             n = rig.regroup(self)
             if n:

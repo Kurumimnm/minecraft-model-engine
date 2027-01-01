@@ -18,7 +18,7 @@ from pathlib import Path
 
 import yaml
 
-from . import animation, asset, bbmodel, convert, machine
+from . import animation, asset, autorig, bbmodel, convert, machine, skeleton
 from . import config as conf
 from .errors import FactoryError, InputError
 
@@ -30,7 +30,7 @@ KINDS = (".glb", ".gltf", ".obj", ".blend")
 def start_config(cfg, info, keep_mode=False):
     """The text of an editable config with one entry per suggested part."""
     start = {"schemaVersion": 1, "id": cfg["id"], "mode": cfg["mode"] if keep_mode else "detailed_cuboid", "seed": 0,
-             "input": cfg["input"], "texture": cfg["texture"], "joints": cfg["joints"], "defaults": cfg["defaults"],
+             "input": cfg["input"], "texture": cfg["texture"], "joints": cfg["joints"], **({"rig": "rig.yaml"} if cfg["rig"] else {}), "defaults": cfg["defaults"],
              **({"quality": {"fineness": cfg["quality"]["fineness"]}} if cfg["quality"]["fineness"] != 1 else {}),
              "parts": [{"id": q["id"], "match": q["match"], **q["settings"]} for q in info["parts"]]}
     return ("# Automatic part split. Edit match rules and add per-part settings; see tools/model_factory/README.md\n"
@@ -49,6 +49,35 @@ def fresh(quality="standard", height=None, forward=None, split=True, name=None):
     return conf.parse(data)
 
 
+def look(config, height, forward):
+    """How a model is turned and scaled: as in its config, or as `make` does it."""
+    return conf.load(config) if config else fresh(height=height, forward=forward)
+
+
+def _rig(path, cfg, which, work):
+    """Writes work/rig.yaml and its picture, and puts the rig into the config."""
+    file = work / "rig.yaml"
+    if which in autorig.TEMPLATES:
+        rig, notes, info = autorig.suggest(convert.Prototype(path, cfg), which)
+        for n in notes:
+            log.warning("rig: %s", n)
+        text = autorig.text(rig)
+        log.info("skeleton: %s with %d bones; see rig.png, correct rig.yaml and run again if a joint is off", info["template"], len(rig["bones"]))
+    else:
+        rig = skeleton.read(which)
+        text = Path(which).read_text("utf-8")
+    if file.exists() and file.read_text("utf-8") != text and not (Path(which).exists() and file.samefile(which)):
+        n = 1
+        while (old := work / f"rig.old{n}.yaml").exists():
+            n += 1
+        file.rename(old)
+        log.info("kept the previous skeleton as %s", old.name)
+    file.write_text(text, "utf-8", newline="\n")
+    cfg["rig"] = rig
+    proto = convert.Prototype(path, cfg)
+    skeleton.picture(proto, skeleton.parse(rig), work / "rig.png")
+
+
 def _pack(folder, root, d):
     shutil.rmtree(folder, ignore_errors=True)
     space, name = d["id"].split(":")
@@ -58,7 +87,7 @@ def _pack(folder, root, d):
         {"pack": {"description": d["id"], "min_format": 65, "max_format": 9999}}), "utf-8", newline="\n")
 
 
-def make(path, quality="standard", height=None, forward=None, jobs=0, redo=False, out=None):
+def make(path, quality="standard", height=None, forward=None, jobs=0, redo=False, out=None, rig=None):
     """(manifest, folder). An existing config.yaml is used as it is, unless redo asks for a new one."""
     path = Path(path)
     if path.suffix.lower() not in KINDS:
@@ -71,9 +100,13 @@ def make(path, quality="standard", height=None, forward=None, jobs=0, redo=False
     began = time.monotonic()
     if c.exists() and not redo:
         log.info("using the settings in %s; quality, height and direction come from there", c)
+        if rig and not conf.load(c)["rig"]:
+            raise InputError(f"{c} was made without a skeleton; pass --redo to make new settings with one")
     else:
         cfg = fresh(quality, height, forward, name=f"local:{conf.slug(path.stem)}")
         log.info("looking at %s", path.name)
+        if rig:
+            _rig(path, cfg, rig, work)
         info = convert.inspect(path, cfg, work / "parts.png")
         for w in info["warnings"]:
             log.warning("%s", w)

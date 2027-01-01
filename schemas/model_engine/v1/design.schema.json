@@ -360,7 +360,15 @@
       "pattern": "^[a-z][a-z0-9_]{0,63}$",
       "description": "use the origin of this part as the pivot"
      },
-     "mirror": {
+     "parts": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$"
+       },
+       "description": "parts this bone carries, with everything below them; the same as 'bone' in the part"
+      },
+      "mirror": {
       "type": "boolean"
      }
     },

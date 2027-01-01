@@ -80,6 +80,8 @@ python -m model_factory generate work/statue/design.yaml            # Blenderで
 
 ## 骨とソケット
 
+骨を書いていない設計には、`rig suggest design.yaml` で提案を書き足せます（[RIG.md](RIG.md)）。骨の側に `parts: [部位, ...]` と書いて、受け持つ部位を並べることもできます。
+
 動かす予定の部位は、形を作る段階で別の骨にします。`bones` の `part` を書くと、その部位の原点が回転の中心になります。
 このとき部位の原点を関節の位置に置いてください。武器や発射口には `sockets` を置きます。
 

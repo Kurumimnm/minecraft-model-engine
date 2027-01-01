@@ -9,6 +9,8 @@ python -m model_factory make input.glb --quality high --height 3     # 下の作
 python -m model_factory design brief --out work --id mymod:statue --image front=statue.png   # 設計データを書くための資料を集める
 python -m model_factory generate work/design.yaml                    # 設計データ → Blenderで造形 → Model Engineの出力
 python -m model_factory improve work/design.yaml                     # 元の絵に近づくように設計データを整え、残った違いを一覧にする
+python -m model_factory make statue.glb --rig auto                   # 骨のないモデルに骨を付けて変換（docs/RIG.md）
+python -m model_factory rig suggest statue.glb                       # 骨格の提案だけを作り、手で直す
 python -m model_factory doctor                                       # メモリ、CPU、Blenderの検出結果
 python -m model_factory inspect input.glb --write-config asset.yaml
 python -m model_factory convert input.glb --config asset.yaml --out build/asset

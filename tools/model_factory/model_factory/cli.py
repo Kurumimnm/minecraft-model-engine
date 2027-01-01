@@ -1,4 +1,4 @@
-"""python -m model_factory design|generate|make|inspect|convert|doctor|preview|validate|motion|export|apply|evaluate
+"""python -m model_factory design|generate|improve|rig|make|inspect|convert|doctor|preview|validate|motion|export|apply|evaluate
 
 Exit codes: 0 ok, 1 other error, 2 wrong usage, 3 bad input, 4 bad config, 5 output refused, 6 invalid asset,
 7 not implemented yet, 10 converted but below the quality thresholds.
@@ -11,7 +11,9 @@ import logging
 import sys
 from pathlib import Path
 
-from . import __version__, analyze, animation, asset, bbmodel, convert, edit, improve, machine, performance, reference
+import numpy as np
+
+from . import __version__, analyze, animation, asset, autorig, bbmodel, convert, edit, improve, machine, performance, reference, skeleton
 from . import config as conf
 from . import design as ds
 from . import generate as gen
@@ -64,7 +66,7 @@ def cmd_make(a):
         raise InputError("name at least one model, or pass --ask")
     code = 0
     for p in a.input:
-        man, work = mk.make(p, a.quality, a.height, a.forward, a.jobs, a.redo)
+        man, work = mk.make(p, a.quality, a.height, a.forward, a.jobs, a.redo, rig=a.rig)
         code = max(code, _report(man, work))
     return code
 
@@ -119,6 +121,40 @@ def cmd_generate(a):
     for x in r["conflicts"]:
         log.warning("conflict: %s", json.dumps(x, ensure_ascii=False))
     return 0 if r["status"] == "ok" else EXIT_NEEDS_REVIEW
+
+
+def cmd_rig(a):
+    p, picture = Path(a.model), Path(a.picture) if a.picture else None
+    if picture:
+        _refuse(picture, a.force)
+    if a.what == "check":
+        proto = convert.Prototype(p, mk.look(a.config, a.height, a.forward))
+        sk = skeleton.attach(proto, skeleton.read(a.rig))
+        notes = []
+    else:
+        out = Path(a.out) if a.out else p.with_name(p.stem + ".rigged.yaml" if p.suffix.lower() in (".yaml", ".yml", ".json") else p.stem + ".rig.yaml")
+        _refuse(out, a.force)
+        if p.suffix.lower() in (".yaml", ".yml", ".json"):
+            if p.suffix.lower() == ".json":
+                raise InputError("bones can be added to a design written as YAML, not JSON")
+            proto, sk, text, notes, info = gen.rig(p, a.template, a.spine, a.segments)
+        else:
+            proto = convert.Prototype(p, mk.look(a.config, a.height, a.forward))
+            rig, notes, info = autorig.suggest(proto, a.template, a.spine, a.segments)
+            sk, text = skeleton.attach(proto, {**rig, "replace": True}), autorig.text(rig)
+        out.write_text(text, "utf-8", newline="\n")
+        picture = picture or out.with_suffix(".png")
+        _print(info)
+        log.info("wrote %s", out)
+    if picture:
+        skeleton.picture(proto, sk, picture)
+        log.info("wrote %s", picture)
+    used = np.bincount(proto.mesh.face_bone, minlength=len(sk.bones))
+    log.info("template %s: %d bones, %d of them carry surface, %d sockets", sk.template, len(sk.bones), (used > 0).sum(), len(sk.sockets))
+    notes += [w for w in proto.mesh.warnings if w.startswith("rig")]
+    for n in notes:
+        log.warning("%s", n)
+    return EXIT_NEEDS_REVIEW if notes else 0
 
 
 def cmd_improve(a):
@@ -260,12 +296,32 @@ def main(argv=None):
     c.add_argument("--quality", choices=list(conf.QUALITY), default="standard", help="for mesh shapes; cuboids are always exact")
     c.add_argument("--jobs", type=int, default=0, help="processes to use; the result does not depend on it")
     c.set_defaults(run=cmd_improve)
+    c = s.add_parser("rig", help="give bones to a model that has none")
+    w = c.add_subparsers(dest="what", required=True)
+    for name, text in (("suggest", "find joints in the shape and write a rig to correct; for a design, a copy with bones"),
+                       ("check", "try a rig on its model and show which bone carries what")):
+        b = w.add_parser(name, help=text)
+        b.add_argument("model", help="glb, gltf, obj, blend" + (", or a design.yaml" if name == "suggest" else ""))
+        if name == "check":
+            b.add_argument("rig")
+        else:
+            b.add_argument("--template", choices=autorig.TEMPLATES, default="auto")
+            b.add_argument("--spine", type=int, help="bones of the trunk")
+            b.add_argument("--segments", type=int, help="bones of a tail, a wing or a long body")
+            b.add_argument("--out", help="default: NAME.rig.yaml next to the model, NAME.rigged.yaml for a design")
+        b.add_argument("--picture", metavar="FILE", help="the model coloured by bone" + (" (default: next to the rig)" if name == "suggest" else ""))
+        b.add_argument("--config", help="the config the model is converted with, for its direction and size")
+        b.add_argument("--height", type=float, help="without --config: blocks")
+        b.add_argument("--forward", help="without --config: the axis the model faces, such as -z")
+        b.add_argument("--force", action="store_true")
+    c.set_defaults(run=cmd_rig)
     c = s.add_parser("make", help="model file in, finished asset, resource pack and .bbmodel out, in a folder next to it")
     c.add_argument("input", nargs="*")
     c.add_argument("--quality", choices=list(conf.QUALITY), default="standard", help="finer takes longer; see README")
     c.add_argument("--height", type=float, help="blocks")
     c.add_argument("--forward", help="the axis the model faces, such as -z")
     c.add_argument("--jobs", type=int, default=0, help="processes to use; the result does not depend on it")
+    c.add_argument("--rig", metavar="TEMPLATE|FILE", help="give a model without bones a skeleton: auto, another template, or a rig file")
     c.add_argument("--redo", action="store_true", help="suggest new settings; the old config.yaml is kept under another name")
     c.add_argument("--ask", action="store_true", help="ask for everything, in Japanese; used by the double-click launchers")
     c.set_defaults(run=cmd_make)

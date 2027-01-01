@@ -170,6 +170,7 @@ def _references(d, errs):
             errs.append(f"bone '{b['id']}': unknown parent '{b['parent']}'")
         if "part" in b and b["part"] not in parts:
             errs.append(f"bone '{b['id']}': unknown part '{b['part']}'")
+        errs += [f"bone '{b['id']}': unknown part '{i}'" for i in b.get("parts", []) if i not in parts]
     links = {f"{s}_{k:02d}" for p in d["parts"] if p["shape"]["type"] == "chain" and p["shape"].get("bones")
              for s in (p["id"], primitives.other_side(p["id"])) if s for k in range(1, 257)}
     for s in d.get("sockets", []):

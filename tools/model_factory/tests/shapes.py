@@ -454,3 +454,64 @@ def horned(horns=(0.5, 0.5), claws=True):
                 else:
                     quad(*q)
     return (np.array(v, float) - [3.5, 0, 2.5]) / 4, np.array(f), names
+
+
+# ---------------------------------------------------------------- bodies in one piece, without bones
+
+def _mid(at, size):
+    at, size = np.array(at, float), np.array(size, float) / 2
+    return at - size, at + size
+
+
+def _both(b):
+    lo, hi = b
+    return [b, (np.array([-hi[0], lo[1], lo[2]]), np.array([-lo[0], hi[1], hi[2]]))]
+
+
+#: in pixels, front = -Z. Abstract: a trunk with whatever sticks out of it
+BODIES = {
+    "upright": [_mid((0, 18, 0), (8, 12, 4)), _mid((0, 28, 0), (8, 8, 8)), *_both(_mid((2.5, 6, 0), (3, 12, 4))),
+                *_both(_mid((2.5, 1, -3), (3, 2, 2))), *_both(_mid((5, 22.5, 0), (4, 3, 4))), *_both(_mid((6.5, 18, 0), (3, 12, 4)))],
+    "four": [_mid((0, 12, 0), (10, 8, 18)), _mid((0, 16, -12), (8, 8, 8)), *_both(_mid((3, 4, -7), (4, 8, 4))),
+             *_both(_mid((3, 4, 7), (4, 8, 4))), _mid((0, 13, 12), (2, 2, 8))],
+    "six": [_mid((0, 8, 0), (8, 5, 20)), *(x for z in (-7, 0, 7) for b in (_mid((8, 8, z), (10, 2, 2)), _mid((12, 4, z), (2, 9, 2)))
+                                           for x in _both(b))],
+    "flying": [_mid((0, 20, 0), (5, 5, 12)), _mid((0, 22, -8), (4, 4, 5)), _mid((0, 20, 10), (4, 1, 9)), *_both(_mid((12, 21, 0), (20, 1, 8)))],
+    "long": [*(_mid((0, 2, z), (4, 4, 4)) for z in range(-28, 30, 2)), _mid((0, 3, -31), (7, 5, 6))],
+    "cube": [_mid((0, 8, 0), (16, 16, 16))],
+}
+
+
+def voxel_body(name, soft=0, fine=2):
+    """(vertices, triangles): one closed surface around the boxes of BODIES. soft: rounds of smoothing."""
+    boxes = BODIES[name]
+    lo, hi = np.min([b[0] for b in boxes], 0), np.max([b[1] for b in boxes], 0)
+    g = np.zeros(np.round((hi - lo) * fine).astype(int) + 2, bool)
+    for a, b in boxes:
+        a, b = (np.round((x - lo) * fine).astype(int) + 1 for x in (a, b))
+        g[a[0]:b[0], a[1]:b[1], a[2]:b[2]] = True
+    v, f, e = {}, [], np.eye(3, dtype=int)
+    for ax in range(3):
+        for s in (0, 1):
+            for c in np.argwhere(g & ~np.roll(g, 1 - 2 * s, ax)) - 1:
+                a, b = e[(ax + 1) % 3], e[(ax + 2) % 3]
+                a, b = (a, b) if s else (b, a)
+                q = c + s * e[ax]
+                i = [v.setdefault(tuple(x.tolist()), len(v)) for x in (q, q + a, q + a + b, q + b)]
+                f += [(i[0], i[1], i[2]), (i[0], i[2], i[3])]
+    v, f = np.array(list(v), float), np.array(f)
+    edge = np.unique(np.sort(np.vstack([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), 1), axis=0)
+    for _ in range(soft):
+        to, n = np.zeros_like(v), np.zeros(len(v))
+        for i, j in ((0, 1), (1, 0)):
+            np.add.at(to, edge[:, i], v[edge[:, j]])
+            np.add.at(n, edge[:, i], 1)
+        v = (v + to / n[:, None]) / 2
+    return (v / fine + lo) / 16, f
+
+
+def body_file(path, name, soft=0):
+    g = Glb()
+    v, f = voxel_body(name, soft)
+    g.add("body", v, f, g.material("plain", (0.5, 0.55, 0.6, 1)))
+    return g.save(path)
