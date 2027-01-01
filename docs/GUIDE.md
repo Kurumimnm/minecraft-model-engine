@@ -102,7 +102,7 @@ python -m model_factory validate build/robot
 python -m model_factory export build/robot --format bbmodel --out robot.bbmodel
 ```
 
-Blockbenchで形、色、動きを直して保存したら、取り込みます。骨と動きは保たれます。
+Blockbenchで形、色、動きを直し、**Ctrl+Alt+S（File → Save Project）** で保存して取り込みます。Ctrl+Sの場合は、画像を別に保存するか聞かれたら「Skip」を選びます。骨と動きは保たれます。
 
 ```
 python -m model_factory apply build/robot robot.bbmodel --out build/robot_edited
@@ -240,4 +240,4 @@ gradlew.bat gpuCheck        # Windows。MacとLinuxは ./gradlew gpuCheck
 - Windows、RTX 5070 TiのPC、シェーダーMOD
 - 通常のランチャーで `mods` に2つのjarを入れた起動（開発環境からの起動だけ確認）
 - Tripo AIの実際の出力。骨のない一体型メッシュは、似せて作ったもので確認しています
-- Blockbench本体で動きを表示、編集、保存した往復。読み書きの計算は自動テストで確認しています
+- Windows版とmacOS版のBlockbench（Linux用の公式版で確認。[報告](stage-16-report.md)）

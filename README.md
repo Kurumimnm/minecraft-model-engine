@@ -28,3 +28,4 @@ Minecraftのキューブ造形を保ったまま、高品質なモデル、ア�
 - 段階12の結果（自動リギング）: [docs/stage-12-report.md](docs/stage-12-report.md)
 - 段階13の結果（アニメーション制作）: [docs/stage-13-report.md](docs/stage-13-report.md)
 - 段階14の結果（エフェクト制作）: [docs/stage-14-report.md](docs/stage-14-report.md)
+- 段階16の結果（Blockbenchでの実機検証）: [docs/stage-16-report.md](docs/stage-16-report.md)

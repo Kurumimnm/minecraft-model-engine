@@ -164,7 +164,7 @@ Blender/Python、Blockbench、NumPy、Trimesh、Open3D、JOML、必要に応じj
 |13 アニメーション|動作の生成、IK、ループ、イベント|実装済み（[報告](stage-13-report.md)、[使い方](MOTION.md)）|
 |14 VFX制作支援|ソケット、タイムライン、エフェクトの作成補助|実装済み（[報告](stage-14-report.md)、[使い方](EFFECTS.md)）|
 |15 品質の自動改善|採点、再生成、改善しないときの停止|実装済み（[報告](stage-11-15-report.md)）。動きは関節、めり込み、足の滑りを測る（段階13）|
-|16 Blockbench往復と編集保護|読み込み、手直しの取り込み、競合の通知|実装済み。デスクトップ版での手作業は未確認|
+|16 Blockbench往復と編集保護|読み込み、手直しの取り込み、競合の通知|実装済み。公式デスクトップ版5.2.4で確認（[報告](stage-16-report.md)）|
 |17 統合CLI|`pipeline`、`deploy`（dry-run付き）など|`design`、`generate`、`improve`、`rig`、`animate`、`effect` のみ|
 
 設計データの形式は `schemas/model_engine/v1/design.schema.json` を正とする。画像解析の担当は差し替えられる。有料APIを必須にしない。
