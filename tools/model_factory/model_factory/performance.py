@@ -17,12 +17,16 @@ def validate(path: Path):
         d = json.loads(path.read_text("utf-8"))
     except (OSError, ValueError) as e:
         raise ValidationError(f"{path}: {e}") from e
+    check(d, kind, path.name)
+
+
+def check(d, kind, name):
     errs = [f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:200]}"
             for e in Draft202012Validator(schema(kind)).iter_errors(d)]
     if not errs:
         errs = _effect(d) if kind == "vfx" else _timeline(d)
     if errs:
-        raise ValidationError(f"{path.name}: " + "; ".join(errs[:10]))
+        raise ValidationError(f"{name}: " + "; ".join(errs[:10]))
 
 
 def _curves(layer, where):

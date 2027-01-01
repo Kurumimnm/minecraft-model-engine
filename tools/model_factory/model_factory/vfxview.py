@@ -500,15 +500,12 @@ def screen(points, view, frame, size):
     return (xy[..., 0] + 1) * size / 2 - 0.5, (1 - xy[..., 1]) * size / 2 - 0.5, z, w
 
 
-def over(rgb, depth, drawn, view, frame, textures, culled=()):
+def over(rgb, depth, drawn, view, frame, textures):
     """Blends quads over a picture with its depth, far ones first."""
     size = len(rgb)
     cam = _camera(view)
     jobs = []
     for additive, texture, q, uv, c in drawn:
-        if texture in culled:
-            n = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])
-            q, uv, c = (v[n @ cam[2] < 0] for v in (q, uv, c))
         far = (q.mean(1) - frame.center) @ cam[2]
         jobs += [(far[i], additive, texture, q[i], uv[i], c[i]) for i in range(len(q))]
     jobs.sort(key=lambda j: -j[0])

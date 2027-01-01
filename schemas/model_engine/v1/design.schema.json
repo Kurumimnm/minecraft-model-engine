@@ -103,6 +103,12 @@
    "minLength": 1,
    "description": "what the model does: a motion file next to the design (motion.schema.json), or auto for the motions that suit its skeleton. Needs bones"
   },
+  "effects": {
+   "type": "string",
+   "minLength": 1,
+   "maxLength": 200,
+   "description": "what can be seen around the model: an effect file next to the design (effects.schema.json)"
+  },
   "mode": {
    "enum": [
     "direct_cuboid",
@@ -366,14 +372,14 @@
       "description": "use the origin of this part as the pivot"
      },
      "parts": {
-       "type": "array",
-       "items": {
-        "type": "string",
-        "pattern": "^[a-z][a-z0-9_]{0,63}$"
-       },
-       "description": "parts this bone carries, with everything below them; the same as 'bone' in the part"
+      "type": "array",
+      "items": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9_]{0,63}$"
       },
-      "mirror": {
+      "description": "parts this bone carries, with everything below them; the same as 'bone' in the part"
+     },
+     "mirror": {
       "type": "boolean"
      }
     },

@@ -1,4 +1,4 @@
-"""python -m model_factory design|generate|improve|rig|animate|make|inspect|convert|doctor|preview|validate|motion|export|apply|evaluate
+"""python -m model_factory design|generate|improve|rig|animate|effect|make|inspect|convert|doctor|preview|validate|motion|export|apply|evaluate
 
 Exit codes: 0 ok, 1 other error, 2 wrong usage, 3 bad input, 4 bad config, 5 output refused, 6 invalid asset,
 7 not implemented yet, 10 converted but below the quality thresholds.
@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import __version__, analyze, animate, animation, asset, autorig, bbmodel, convert, edit, improve, machine, performance, reference, skeleton
+from . import __version__, analyze, animate, animation, asset, autorig, bbmodel, convert, edit, effects, improve, machine, performance, reference, skeleton
 from . import config as conf
 from . import design as ds
 from . import generate as gen
@@ -77,12 +77,7 @@ def _print(x):
 
 def cmd_design(a):
     if a.what == "brief":
-        text = a.text
-        if a.text_file:
-            try:
-                text = Path(a.text_file).read_text("utf-8")
-            except (OSError, UnicodeDecodeError) as e:
-                raise InputError(f"cannot read {a.text_file}: {e}") from e
+        text = _words(a.text, a.text_file)
         images = []
         for x in a.image or []:
             view, eq, p = x.partition("=")
@@ -201,6 +196,39 @@ def cmd_animate(a):
         log.warning("%s", n)
     _print({k: {**v, "issues": found[k]} for k, v in infos.items()})
     return EXIT_NEEDS_REVIEW if any(found.values()) else 0
+
+
+def _words(text, file):
+    if not file:
+        return text
+    try:
+        return Path(file).read_text("utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        raise InputError(f"cannot read {file}: {e}") from e
+
+
+def cmd_effect(a):
+    if a.what == "suggest":
+        out = Path(a.out)
+        _refuse(out, a.force)
+        text, spec, lost = effects.suggest(a.asset, _words(a.text, a.text_file))
+        out.write_text(text, "utf-8", newline="\n")
+        _print({"effects": {e["id"]: [l["use"] for l in e["layers"]] for e in spec["effects"]}, "timelines": {t["id"]: t["events"] for t in spec["timelines"]},
+                "not_understood": lost})
+        log.info("wrote %s", out)
+        for x in lost:
+            log.warning("not understood: %s", x)
+        return EXIT_NEEDS_REVIEW if lost else 0
+    if a.what == "make":
+        r = effects.make(a.asset, effects.read(a.effects), a.out, a.force)
+        _print({k: r[k] for k in ("effects", "timelines", "kept_by_hand")})
+        for n in r["notes"]:
+            log.warning("%s", n)
+        log.info("%d effects and %d timelines -> %s", len(r["effects"]), len(r["timelines"]), a.out)
+        return EXIT_NEEDS_REVIEW if r["kept_by_hand"] else 0
+    for p in effects.film(a.asset, a.pack, a.out, a.timeline, a.size):
+        log.info("wrote %s", p)
+    return 0
 
 
 def cmd_convert(a):
@@ -361,6 +389,26 @@ def main(argv=None):
     b.add_argument("--out", required=True, metavar="DIR")
     b.add_argument("--size", type=int, default=300)
     c.set_defaults(run=cmd_animate)
+    c = s.add_parser("effect", help="fire, smoke, beams and so on for an asset, in time with its clips")
+    w = c.add_subparsers(dest="what", required=True)
+    b = w.add_parser("suggest", help="write an effect file, from a description when there is one")
+    b.add_argument("asset")
+    b.add_argument("--text", help="Japanese or English, such as '着地で衝撃波と土煙'. Name sockets by their id")
+    b.add_argument("--text-file")
+    b.add_argument("--out", required=True, metavar="FILE")
+    b.add_argument("--force", action="store_true")
+    b = w.add_parser("make", help="effects, textures and timelines of an effect file, as a resource and data pack")
+    b.add_argument("asset")
+    b.add_argument("effects")
+    b.add_argument("--out", required=True, metavar="DIR")
+    b.add_argument("--force", action="store_true", help="also replace files changed by hand; they are kept under another name")
+    b = w.add_parser("film", help="GIFs, a strip of moments and an MP4 of clips and effects together")
+    b.add_argument("asset")
+    b.add_argument("pack", help="the folder written by effect make")
+    b.add_argument("--timeline", action="append")
+    b.add_argument("--out", required=True, metavar="DIR")
+    b.add_argument("--size", type=int, default=320)
+    c.set_defaults(run=cmd_effect)
     c = s.add_parser("make", help="model file in, finished asset, resource pack and .bbmodel out, in a folder next to it")
     c.add_argument("input", nargs="*")
     c.add_argument("--quality", choices=list(conf.QUALITY), default="standard", help="finer takes longer; see README")

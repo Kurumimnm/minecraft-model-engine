@@ -1,0 +1,30 @@
+# 灯籠の歩行機械の見た目の効果。書き方は docs/EFFECTS.md
+schemaVersion: 1
+effects:
+  - id: core_light                  # 炉心の灯り
+    color: "#ffb347"
+    seconds: 3.6
+    layers: [{use: glow, size: 0.5}, {use: embers, size: 0.3, amount: 0.6}]
+  - id: chimney                     # 煙突の煙
+    seconds: 3.6
+    layers: [{use: smoke, size: 0.45, color: ["#4a4540", "#8a8580"]}]
+  - id: step_dust
+    layers: [{use: dust, size: 0.5}]
+  - id: heavy_landing               # 着地
+    layers:
+      - {use: shockwave, size: 0.7}
+      - {use: dust, size: 1.6, amount: 2}
+      - {use: debris, size: 0.7}
+      - {use: shake}
+timelines:
+  - id: walk
+    clip: walk
+    events:
+      - {effect: core_light, socket: core}
+      - {effect: chimney, socket: "smoke_*"}
+      - {at: step_*, effect: step_dust, where: foot}
+  - id: land
+    clip: land
+    seconds: 1.0
+    events:
+      - {at: land, effect: heavy_landing}

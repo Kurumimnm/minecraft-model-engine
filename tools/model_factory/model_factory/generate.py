@@ -3,6 +3,7 @@
     <out>/model.blend, model.glb   the prototype; open and edit it in Blender
     <out>/asset, pack, *.bbmodel   the result, as `make` writes it
     <out>/preview/                 pictures, and the comparison with the source pictures
+    <out>/effects/                 effects and timelines; also copied into pack/
     <out>/report.json              what was done, measured and not taken over
     <out>/build/                   the data handed to Blender, textures, a copy of the design
     <out>/edited/                  work done by hand in Blockbench; survives every new run
@@ -25,7 +26,7 @@ import numpy as np
 import yaml
 from PIL import Image
 
-from . import animate, asset, autorig, bbmodel, convert, edit, machine, paint, primitives, reference, skeleton
+from . import animate, asset, autorig, bbmodel, convert, edit, effects, machine, paint, primitives, reference, skeleton
 from . import config as conf
 from . import design as ds
 from . import make as mk
@@ -323,6 +324,7 @@ def generate(path, out, quality="standard", jobs=0, blend="ask"):
         if not d.get("bones"):
             raise DesignError("'motion' needs bones; `rig suggest` adds them to a design")
         spec = None if d["motion"] == "auto" else animate.read(path.parent / d["motion"])
+    shine = effects.read(path.parent / d["effects"]) if d.get("effects") else None
     last = _opened(out)
     summary, notes = ds.review(d)
     for n in notes:
@@ -378,12 +380,23 @@ def generate(path, out, quality="standard", jobs=0, blend="ask"):
     a = asset.read(root)
     mk._pack(out / "pack", root, a)
     clips = {n: asset.read_clip(a, root, n) for n in a["animations"]}
+    vfx = None
+    if shine:
+        vfx = effects.make(root, shine, out / "effects")
+        for n in vfx["notes"]:
+            log.warning("%s", n)
+        for x in ("assets", "data"):
+            if (out / "effects" / x).is_dir():
+                shutil.copytree(out / "effects" / x, out / "pack" / x, dirs_exist_ok=True)
     files["bbmodel"].write_text(json.dumps(bbmodel.export(a, root, clips), ensure_ascii=False, allow_nan=False), "utf-8", newline="\n")
     pictures(root, out / "preview")
     mine = [k for k, x in man["animations"].items() if x.get("source") is None]
     if clips:
         films = animate.film(a, root, list(clips), out / "preview" / "motions", infos={k: x.get("made") for k, x in man["animations"].items()})
         log.info("motions to look at: %s", films[-1])
+    if vfx and vfx["timelines"]:
+        films = effects.film(root, out / "effects", out / "preview" / "effects")
+        log.info("effects to look at: %s", films[-1])
     if mine and not (changed and blend == "use"):           # an edited scene is never touched
         asset.dump(build / "clips.json", {"bones": a["bones"], "clips": clips})
         blender("actions", files["blend"], build / "clips.json", build / "actions.blend")
@@ -402,7 +415,8 @@ def generate(path, out, quality="standard", jobs=0, blend="ask"):
         "built_from": "edited model.blend" if changed and blend == "use" else "design",
         "files": {**{k: _file(p) for k, p in files.items()}, "blend": made}, "seconds": round(time.monotonic() - began, 1),
         "animations": {k: {x: v[x] for x in ("made", "duration", "loop", "keys", "issues") if x in v} for k, v in man["animations"].items()},
-        "not_included": [*([] if clips else ["animations (name a motion file in the design)"]), "VFX"],
+        "not_included": [*([] if clips else ["animations (name a motion file in the design)"]), *([] if vfx else ["effects (name an effect file in the design)"])],
+        "effects": {k: vfx[k] for k in ("effects", "timelines", "kept_by_hand", "notes")} if vfx else {},
         "note": "The numbers find mistakes. Whether the design is right is decided by looking at preview/."})
     asset.dump(out / "report.json", report)
     return report

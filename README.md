@@ -8,6 +8,7 @@ Minecraftのキューブ造形を保ったまま、高品質なモデル、ア�
 | 画像、文章からの造形（`design`、`generate`） | 設計データ（段階9）、Blenderによる自動造形（段階10）、テクスチャ制作（段階11）、自動改善（段階15、`improve`）を実装済み。書き方は [docs/DESIGN.md](docs/DESIGN.md)、例は [examples/designs](examples/designs) |
 | 骨格（`rig`、`make --rig`） | 骨のないモデルへの自動リギング（段階12）を実装済み。手順は [docs/RIG.md](docs/RIG.md) |
 | 動き（`animate`、`make --motion`） | 骨格に合わせた待機、歩行、走行、飛行などの自動制作（段階13）を実装済み。手順は [docs/MOTION.md](docs/MOTION.md) |
+| エフェクト（`effect`） | 文章や設定からの炎、煙、光線、衝撃波、残像などの制作（段階14）を実装済み。手順は [docs/EFFECTS.md](docs/EFFECTS.md) |
 | Asset Factory（`tools/model_factory`） | 段階1と、実用モデル向けの改善（段階8）を実装済み。使い方は [README](tools/model_factory/README.md) |
 | Hybrid Model Runtime | 描画（段階2）、アニメーション（段階3）、統合確認（段階4）、部分メッシュ（段階5）、LODとモデルビューア（段階7、`/modelviewer`）を実装済み |
 | Combat VFX Runtime | エフェクトと時間軸（段階6）を実装済み |
@@ -26,3 +27,4 @@ Minecraftのキューブ造形を保ったまま、高品質なモデル、ア�
 - 段階11と15の結果（テクスチャ、自動改善）: [docs/stage-11-15-report.md](docs/stage-11-15-report.md)
 - 段階12の結果（自動リギング）: [docs/stage-12-report.md](docs/stage-12-report.md)
 - 段階13の結果（アニメーション制作）: [docs/stage-13-report.md](docs/stage-13-report.md)
+- 段階14の結果（エフェクト制作）: [docs/stage-14-report.md](docs/stage-14-report.md)

@@ -27,6 +27,7 @@ materials:
   rune: {colour: "#57e3ee", kind: 光る溝, glow: 1, pattern: {type: none}}
   moss: {colour: "#6f8f3e", kind: 苔, pattern: {type: speckle, scale: 2, strength: 0.9}, edges: 0.2, sample: {image: front, region: [0.17, 0.815, 0.36, 0.93]}}
 motion: motion.yaml
+effects: effects.yaml
 bones:
   - {id: root}
   - {id: crystal, parent: root, pivot: [0, 40, 0]}

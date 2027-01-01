@@ -182,6 +182,8 @@ static final class RobotRenderer extends ModelEntityRenderer<Robot> {
 
 ## 5. エフェクトと時間軸を付ける
 
+文章や短い設定から作る方法は [EFFECTS.md](EFFECTS.md) にあります。ここでは、できあがるファイルの中身を説明します。
+
 エフェクト（見た目）と時間軸（いつ何が起きるか）は別のファイルです。
 
 `assets/mymod/model_engine/spark.vfx.json`
@@ -217,7 +219,7 @@ Timelines.start(entity, Identifier.fromNamespaceAndPath("mymod", "show"), Target
 
 ## まだできないこと
 
-- エフェクトを画面上で編集するエディターはありません。JSONを書きます。
+- エフェクトを画面上で編集するエディターはありません。`effects.yaml` を書き、GIFで確かめます（[EFFECTS.md](EFFECTS.md)）。
 - ゲームの実行中のIK（地形への足合わせ）、視線追従、動きの重ね合わせ、布の物理計算はありません。IKと重ね合わせは、動きを作るときに使えます（[MOTION.md](MOTION.md)）。
 - 音は扱いません。
 - 武器や防具など、アイテムとしての表示クラスはありません。用意してあるのはEntity用です。

@@ -37,6 +37,7 @@ materials:
   needle: {colour: "#c8321f", kind: 赤い針, glow: 0.6, pattern: {type: none}}
   soot: {colour: "#26242a", kind: 煤, pattern: {type: speckle, scale: 2, strength: 0.5}}
 motion: motion.yaml
+effects: effects.yaml
 bones:
   - {id: body, pivot: [0, 18, 0]}
   - {id: core, parent: body, pivot: [0, 20, 0]}
