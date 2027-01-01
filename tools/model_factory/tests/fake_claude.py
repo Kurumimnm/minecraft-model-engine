@@ -12,6 +12,7 @@ import yaml
 place = Path(os.environ["FAKE_CLAUDE"])
 conf = json.loads((place / "conf.json").read_text("utf-8")) if (place / "conf.json").is_file() else {}
 args = sys.argv[1:]
+sys.stdout.reconfigure(encoding="utf-8")                        # as the real one, also on Windows
 
 
 def say(x):
