@@ -310,6 +310,28 @@ def bounds(pieces, soft):
     return pts.min(0), pts.max(0)
 
 
+def hidden(d):
+    """Ids of the bones of another form, which only some motions show, as they are written or mirrored."""
+    out = set()
+    for b in d.get("bones", []):
+        if b.get("hidden"):
+            out |= {b["id"], primitives.other_side(b["id"])} if b.get("mirror") else {b["id"]}
+    return out
+
+
+def without(pieces, bones, gone):
+    """Those that are usually seen: not on a hidden bone or on one that it carries."""
+    parent = {b["id"]: b["parent"] for b in bones}
+
+    def off(b):
+        while b is not None:
+            if b in gone:
+                return True
+            b = parent[b]
+        return False
+    return [p for p in pieces if not off(p.bone)] if gone else list(pieces)
+
+
 LIMBS = {"leg", "arm", "wing", "tail", "neck", "head", "foot", "hand", "thigh", "shin", "shank", "trunk", "tentacle"}
 
 
@@ -328,7 +350,11 @@ def open_joints(pieces, bones, slack=1 / 32):
 def review(d):
     """(summary, things worth a look). Nothing here stops a build."""
     pieces, soft, bones, sockets, made = primitives.expand(d)
-    lo, hi = bounds(pieces, soft)
+    gone = hidden(d)
+    seen, seen_soft = without(pieces, bones, gone), without(soft, bones, gone)
+    if not seen and not seen_soft:
+        raise DesignError("every part is on a hidden bone; the form that is usually seen must not be hidden")
+    lo, hi = bounds(seen, seen_soft)
     want = np.array(d["size"]) / (16 if d["unit"] == "pixel" else 1)
     got, notes = hi - lo, []
     for n, (a, b) in zip(("width", "height", "depth"), zip(got, want)):
@@ -351,10 +377,10 @@ def review(d):
                      + ", ".join(f"{b} on {p}" for b, p in torn) + ". Let the pieces reach into each other there")
     gone = unseen(d)
     apart = []
-    if len(pieces) > 1:                     # meant for floating things, a mistake for everything else
-        lab, _, share = heaps([p.box for p in pieces], 1 / 32, 1 / 64)
+    if len(seen) > 1:                       # meant for floating things, a mistake for everything else
+        lab, _, share = heaps([p.box for p in seen], 1 / 32, 1 / 64)
         main = int(np.argmax(share))
-        apart = [sorted({p.part for p, l in zip(pieces, lab) if l == k}) for k in range(len(share)) if k != main]
+        apart = [sorted({p.part for p, l in zip(seen, lab) if l == k}) for k in range(len(share)) if k != main]
     return {"id": d["id"], "mode": d["mode"], "analyzer": d["source"]["analyzer"], "size_blocks": np.round(got, 4).tolist(),
             "bounds_blocks": [np.round(lo, 4).tolist(), np.round(hi, 4).tolist()],
             "parts": len(made), "cuboids": len(pieces), "meshes": len(soft), "bones": len(bones), "sockets": len(sockets),

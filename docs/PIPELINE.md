@@ -68,7 +68,7 @@ Minecraftを開き、平らなワールドに、動きごとにモデルを並�
 
 Claude Codeは、次の順に進めてください。
 
-1. `pipeline` を実行し、設計で止まったら `brief.json` と絵、[DESIGN.md](DESIGN.md) を読んで `design.yaml` を書き、続ける。
+1. `pipeline` を実行し、設計で止まったら `brief.json` と絵、[DESIGN.md](DESIGN.md) を読む。まず `concept.md` に、何を作るか、らしさ、どう動くか、動くと輪郭がどう変わるか、変形に要る部品をまとめ、それを形にする `design.yaml` を書く。その題材らしい動きは `motion.yaml` に書き（[MOTION.md](MOTION.md)）、`design.yaml` に `motion: motion.yaml` を足して続ける。細かい判断は依頼者に聞かず、自分で決めて `concept.md` に残す。
 2. できあがったら `model/preview/` の `sheet.png`、`quality.png`、`reference_*.png`、`motions/motions.png` を見て、元の絵と比べる。おかしい所は `design.yaml` を直し、`pipeline` を続ける。
 3. `play` でMinecraftを開き、依頼者に見てもらう。**見た人が良いと言うまで、MODへ書き込まない。**
 4. `deploy` を `--write` なしで実行して予定を見せ、了解を得てから `--write` を付ける。

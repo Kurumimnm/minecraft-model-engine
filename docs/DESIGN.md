@@ -97,6 +97,8 @@ python -m model_factory generate work/statue/design.yaml            # Blenderで
 エフェクトは `effects: effects.yaml` で指定します（[EFFECTS.md](EFFECTS.md)）。動きは `motion: motion.yaml` で指定します（`auto` も可。[MOTION.md](MOTION.md)）。動かす予定の部位は、形を作る段階で別の骨にします。`bones` の `part` を書くと、その部位の原点が回転の中心になります。
 このとき部位の原点を関節の位置に置いてください。武器や発射口には `sockets` を置きます。
 
+動きの中だけで現れる別の姿（転がるときの球、閉じた殻など）は、別の部品で作り、その骨に `hidden: true` を付けます。普段は見えず、大きさや「地面から浮いている」などの検査にも入りません。見せるのは `motion.yaml` の `show` か `size` です（[MOTION.md](MOTION.md) の「形を変える」）。
+
 ## 見えたものと、決めたもの
 
 このデータの最も大切な決まりです。

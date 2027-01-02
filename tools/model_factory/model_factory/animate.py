@@ -26,9 +26,9 @@ from .motions import FORWARD, FPS, MAKERS, Maker, State, Take, whole
 from .render import Frame, Soup, render
 
 log = logging.getLogger("model_factory")
-COMMON = {"id", "type", "duration", "weight", "energy", "follow", "layers", "events"}
+COMMON = {"id", "type", "duration", "weight", "energy", "follow", "layers", "events", "show", "hide"}
 OWN = {"walk": {"speed", "stride", "gait", "lift"}, "turn": {"direction", "degrees_per_second", "gait", "lift"}, "fly": {"degrees", "speed"},
-       "jump": {"rise"}, "periodic": {"motions", "plant"}, "keys": {"keys", "loop", "plant"}, "retarget": {"from"}}
+       "jump": {"rise"}, "periodic": {"motions", "plant", "speed"}, "keys": {"keys", "loop", "plant", "speed"}, "retarget": {"from"}}
 OWN["run"] = OWN["walk"]
 NEEDS = {"periodic": "motions", "keys": "keys", "retarget": "from"}
 SOFTER = 0.82               # made motions are calmed down by this much when parts run into each other
@@ -112,9 +112,13 @@ def text(d, body: Body) -> str:
 
 def bake(d, spec, limits=animation.LIMITS, tolerance=(0.001, 0.1)):
     """Clips and what is known about them: ({id: clip}, {id: info}, notes)."""
+    d = asset.shown(d)
     if any(not np.allclose(b["scale"], 1, atol=1e-6) for b in d["bones"]):
         raise ConfigError("motions need bones without a scale")
-    body = Body(d, spec.get("limbs"))
+    gone = hidden(d, spec)
+    below = {b["id"] for b in d["bones"] if any(a in gone for a in animation._line(b["id"], {x["id"]: x["parent"] for x in d["bones"]}))}
+    # the build of the body is the one that is usually seen
+    body = Body({**d, "cuboids": [c for c in d["cuboids"] if c["bone"] not in below]} if below else d, spec.get("limbs"))
     clips, infos, poses, notes = {}, {}, {}, []
     style = spec.get("style", {})
     told = sorted(spec["clips"], key=lambda c: bool(c.get("layers")))
@@ -122,7 +126,7 @@ def bake(d, spec, limits=animation.LIMITS, tolerance=(0.001, 0.1)):
         take, local = _one(body, {**c, "energy": c.get("energy", 1.0) * calm})
         if c.get("layers"):
             local = _layered(d, body, c, take, local, poses, notes)
-        clip = _clip(d, body, take, local, c, tolerance)
+        clip = _clip(d, body, take, _forms(body, c, local, gone), c, tolerance, gone)
         bad = [i for i in animation.check_motion(d, clip, 40, limits) if i["kind"] in ("penetration", "sudden_turn", "joint_gap", "mesh_stretch")]
         return sum(_over(i, limits) - 1 for i in bad) + 2 * (1 - calm) if bad else 0, calm, take, local, clip
 
@@ -155,6 +159,32 @@ def bake(d, spec, limits=animation.LIMITS, tolerance=(0.001, 0.1)):
         notes += poses[k][0].notes
     order = [c["id"] for c in spec["clips"]]
     return {k: clips[k] for k in order}, {k: infos[k] for k in order}, [*dict.fromkeys(notes)]
+
+
+def _matching(body, names, where):
+    out = {b for b in body.order if any(fnmatch.fnmatchcase(b, p) for p in names)}
+    for p in names:
+        if not any(fnmatch.fnmatchcase(b, p) for b in body.order):
+            raise ConfigError(f"{where}: no bone matches '{p}'")
+    return out
+
+
+def hidden(d, spec):
+    """Bones that are only there in the clips that show them."""
+    ids = [b["id"] for b in d["bones"]]
+    for p in spec.get("hidden", []):
+        if not any(fnmatch.fnmatchcase(b, p) for b in ids):
+            raise ConfigError(f"hidden: no bone matches '{p}'")
+    return {b for b in ids if any(fnmatch.fnmatchcase(b, p) for p in spec.get("hidden", []))}
+
+
+def _forms(body, c, local, gone):
+    """Another form of the body: what this clip shows and hides. A size written for a bone in the clip itself comes first."""
+    where = f"clip '{c['id']}'"
+    show, hide = _matching(body, c.get("show", []), where), _matching(body, c.get("hide", []), where)
+    own = {b for k in c.get("keys", []) for b in k.get("size", {})}
+    off = ((gone - show) | hide) - own
+    return [{b: (t, q, np.full(3, asset.HIDDEN) if b in off else s) for b, (t, q, s) in p.items()} for p in local]
 
 
 def _over(i, limits):
@@ -203,9 +233,10 @@ def _layered(d, body, c, take, local, poses, notes):
             i = min(int(x * m), m - 1)
             f = x * m - i
             for b in mine:
-                (t0, q0, _), (t1, q1, _) = op[i][b], op[i + 1][b]
+                (t0, q0, s0), (t1, q1, s1) = op[i][b], op[i + 1][b]
                 t, q = t0 + (t1 - t0) * f, animation.slerp(q0, q1, f)
                 at, aq, s = out[k][b]
+                s = s * (1 + (s0 + (s1 - s0) * f - 1) * w)
                 rt, rq = rest[b]
                 if add:
                     dq = quat_to_mat(rq).T @ quat_to_mat(q)
@@ -215,26 +246,26 @@ def _layered(d, body, c, take, local, poses, notes):
     return out
 
 
-def _clip(d, body, take, local, c, tolerance):
+def _clip(d, body, take, local, c, tolerance, gone=()):
     n = len(local) - 1
     times = np.linspace(0, take.duration, n + 1)
     tracks = []
     for b in d["bones"]:
         i = b["id"]
-        for channel, k, tol, still in (("translation", 0, tolerance[0], 1e-5), ("rotation", 1, tolerance[1], 0.01)):
+        for channel, k, tol, still in (("translation", 0, tolerance[0], 1e-5), ("rotation", 1, tolerance[1], 0.01), ("scale", 2, 0.002, 1e-4)):
             vs = [np.array(p[i][k], float) for p in local]
             if take.loop:
                 vs[-1] = vs[0].copy()
-            if k:
+            if k == 1:
                 for a in range(1, n + 1):
                     if vs[a] @ vs[a - 1] < 0:
                         vs[a] = -vs[a]
-            if all(animation.differ(np.array(b[channel], float), v) < still for v in vs):
+            if all(animation.differ(np.array(b[channel], float), v) < still for v in vs) and not (k == 2 and i in gone):
                 continue
             t, v = animation.reduce_keys(list(times), vs, False, tol)
             if len(t) == 2 and animation.differ(v[0], v[1]) < still:
                 t, v = t[:1], v[:1]
-            tracks.append({"bone": i, "channel": channel, "interpolation": "linear", "times": asset.num(t), "values": asset.num(v, 9 if k else 6)})
+            tracks.append({"bone": i, "channel": channel, "interpolation": "linear", "times": asset.num(t), "values": asset.num(v, 9 if k == 1 else 6)})
     events = sorted([*take.events, *({"time": e["time"], "name": e["name"]} for e in c.get("events", []))], key=lambda e: e["time"])
     if any(e["time"] > take.duration for e in events):
         raise ConfigError(f"clip '{c['id']}': an event lies after the end at {take.duration:.3f} s")
@@ -370,6 +401,7 @@ def add(root, spec, out, force=False):
     if out.resolve() == root.resolve() or root.resolve() in out.resolve().parents:
         raise InputError("write the animated asset into another folder; the original stays as it is")
     clips, infos, notes = bake(d, spec)
+    gone = hidden(d, spec)
     man = json.loads((root / "manifest.json").read_text("utf-8")) if (root / "manifest.json").is_file() else {"tool": "model_factory", "id": d["id"]}
     asset.prepare_output(out, force)
     for x in out.iterdir():
@@ -383,7 +415,7 @@ def add(root, spec, out, force=False):
         d["animations"][k] = f"animations/{k}.json"
         found[k] = animation.check_motion(d, c) + problems(infos[k], leg)
         man.setdefault("animations", {})[k] = {**entry(c, infos[k]), "issues": found[k]}
-    asset.dump(out / "model.json", d)
+    asset.dump(out / "model.json", asset.hide(d, gone))
     asset.dump(out / "manifest.json", man)
     asset.validate(d, out)
     return infos, notes, found

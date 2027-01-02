@@ -317,3 +317,60 @@ def vec_at(body, bone):
     """Where a wing bone leads to at rest, as a direction."""
     v = body.at["wing_outer_r"] - body.at["wing_inner_r"] if bone == "wing_inner_r" else np.array([1.0, 0, 0])
     return v / np.linalg.norm(v)
+
+
+# ---------------------------------------------------------------- motions that change the shape
+
+def sized(a, clip, bone, t):
+    return np.array(animation.sample(a, clip, t)[bone][2])
+
+
+def test_a_part_grows_and_goes_away():
+    d = doll("upright")
+    clips, _, _ = bake(d, {"id": "squash", "type": "keys", "keys": [{"time": 0, "size": {"head": 1}}, {"time": 0.5, "ease": "linear", "size": {"head": [1.2, 0.6, 1.2]}}, {"time": 1, "ease": "linear", "size": {"head": 0}}]},
+                       {"id": "pulse", "type": "periodic", "duration": 1, "motions": [{"bones": "head", "size": [0.1, -0.2, 0.1]}]})
+    a = asset.hide(d, set())
+    assert np.allclose(sized(a, clips["squash"], "head", 0.5), [1.2, 0.6, 1.2], atol=1e-3)
+    gone = sized(a, clips["squash"], "head", 1.0)
+    assert (gone > 0).all() and (gone < 0.01).all()                 # the game cannot take a size of zero
+    ys = [sized(a, clips["pulse"], "head", t)[1] for t in np.linspace(0, 1, 41)]
+    assert min(ys) == pytest.approx(0.8, abs=0.01) and max(ys) == pytest.approx(1.2, abs=0.01)
+
+
+def test_another_form_shows_only_where_it_is_asked_for():
+    d = doll("upright")
+    spec = {"schemaVersion": 1, "hidden": ["head"], "clips": [
+        {"id": "idle", "type": "idle"}, {"id": "roll", "type": "keys", "loop": True, "speed": 3, "energy": 0.5, "show": ["head"], "keys": [{"time": 0}, {"time": 0.5, "ease": "linear", "turn": {"head": [-360, 0, 0]}}]}]}
+    animate.parse(spec)
+    clips, infos, _ = animate.bake(d, spec)
+    a = asset.hide(d, {"head"})
+    assert (sized(a, clips["idle"], "head", 0.3) < 0.01).all() and np.allclose(sized(a, clips["roll"], "head", 0.3), 1)
+    assert infos["roll"]["speed"] == 3
+    half = asset.bone_matrices(a, animation.sample(a, clips["roll"], 0.25))["head"][:3, :3]
+    assert half[1, 1] == pytest.approx(-1, abs=0.01)                # a whole turn stays a whole turn, however little energy there is
+
+
+@pytest.mark.skipif(not machine.describe()["can_generate"], reason="needs Blender or the bpy module")
+def test_another_form_is_built_hidden_at_its_real_size(tmp_path):
+    from model_factory import generate
+    from model_factory.errors import FactoryError
+    design = {"schemaVersion": 1, "id": "test:form", "title": "t", "unit": "pixel", "size": [8, 16, 8], "source": {"analyzer": "manual"}, "mode": "direct_cuboid",
+              "materials": {"stone": {"colour": "#888888"}}, "bones": [{"id": "root"}, {"id": "body", "parent": "root", "pivot": [0, 8, 0]}, {"id": "ball", "parent": "root", "pivot": [0, 6, 0], "hidden": True}],
+              "parts": [{"id": "block", "role": "structure", "bone": "body", "material": "stone", "anchor": "bottom", "shape": {"type": "box", "size": [8, 16, 8]}},
+                        {"id": "round", "role": "structure", "bone": "ball", "material": "stone", "anchor": "bottom", "shape": {"type": "box", "size": [24, 12, 12]}}]}
+    (tmp_path / "design.yaml").write_text(yaml.safe_dump(design), "utf-8")
+    with pytest.raises(FactoryError, match="need a motion file"):      # nothing would ever show it
+        generate.generate(tmp_path / "design.yaml", tmp_path / "no", jobs=1)
+    (tmp_path / "design.yaml").write_text(yaml.safe_dump({**design, "motion": "motion.yaml"}), "utf-8")
+    (tmp_path / "motion.yaml").write_text(yaml.safe_dump({"schemaVersion": 1, "clips": [{"id": "idle", "type": "idle"}, {"id": "run", "type": "keys", "loop": True, "speed": 3, "show": ["ball"], "hide": ["body"],
+        "keys": [{"time": 0}, {"time": 0.5, "ease": "linear", "turn": {"ball": [-360, 0, 0]}}]}]}), "utf-8")
+    out = tmp_path / "out"
+    generate.generate(tmp_path / "design.yaml", out, jobs=1)
+    d = asset.read(out / "asset")
+    low = asset.bone_matrices(d)["ball"]
+    assert abs(np.linalg.det(low[:3, :3])) < 1e-6
+    run = asset.read_clip(d, out / "asset", "run")
+    pose = animation.sample(d, run, 0.2)
+    assert np.allclose(pose["ball"][2], 1, atol=1e-3) and max(pose["body"][2]) < 0.01
+    full = {c["id"]: c for c in d["cuboids"]}
+    assert max(max(c["size"]) for c in full.values()) == pytest.approx(1.5, abs=1e-3)      # the hidden form keeps its real size in the file

@@ -39,7 +39,7 @@ LIMIT = 600 * 2 ** 20
 NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,60}")
 TAKES = (*analyze.KINDS, ".glb", ".gltf", ".obj", ".blend")
 WINDOWS = sys.platform == "win32"
-SETTINGS = {"title": str, "text": str, "height": (int, float), "rounds": int, "motion": bool, "effects": str, "quality": str, "style": str,
+SETTINGS = {"title": str, "text": str, "moves": str, "height": (int, float), "rounds": int, "motion": bool, "effects": str, "quality": str, "style": str,
             "forward": str, "project": str, "write": bool}
 
 
@@ -111,8 +111,9 @@ class Project:
             args += ["--id", f"local:{x['id']}"]
             if model:
                 args += ["--style", s.get("style", "remake")]
-            if s.get("text", "").strip():
-                args.append("--text=" + s["text"].strip())
+            text = "\n".join(x for x in (s.get("text", "").strip(), f"動きの希望: {s['moves'].strip()}" if s.get("moves", "").strip() else "") if x)
+            if text:
+                args.append("--text=" + text)
             if s.get("height"):
                 args.append(f"--height={s['height'] if model else round(s['height'] * 16)}")
             if model and s.get("forward"):
@@ -135,6 +136,7 @@ class Project:
         if not out["original"]:
             out["original"] = [f"work/brief/source/{n}.png" for n in ("perspective", "front", "right") if (w / "source" / f"{n}.png").is_file()]
         out["draft"] = [str(x.relative_to(self.folder).as_posix()) for x in (w / "draft" / "sides.png", w / "draft" / "head.png", *sorted((w / "draft").glob("compare_*.png"))) if x.is_file()]
+        out["film"] = [str(x.relative_to(self.folder).as_posix()) for x in sorted((w / "draft" / "motion").glob("*.png"))]
         out["result"] = [str(x.relative_to(self.folder).as_posix()) for x in (p / "turn.gif", p / "sheet.png", *sorted(p.glob("reference_*.png")), p / "quality.png") if x.is_file()]
         out["motions"] = [str(x.relative_to(self.folder).as_posix()) for x in sorted((p / "motions").glob("*.gif"))]
         for k, v in out.items():
@@ -190,6 +192,18 @@ class Studio:
             (p.folder / "input").mkdir(parents=True)
             p.save({"id": ident, "title": s.pop("title", "").strip() or ident, "created": time.time(), "settings": s, "files": []})
         return {"name": name}
+
+    def again(self, p):
+        """The same things put in and the same settings, for another design. The one that is there stays."""
+        x = p.about()
+        with self.lock:
+            n = self.create({"id": x["id"], "settings": {**x["settings"], "title": x.get("title") or x["id"]}})["name"]
+            q = Project(self.home / n)
+            for f in x["files"]:
+                shutil.copyfile(p.folder / "input" / f["file"], q.folder / "input" / f["file"])
+            q.save({**q.about(), "files": x["files"]})
+        self.start(q)
+        return {"name": n}
 
     def upload(self, p, title, view, stream, length):
         end = Path(title).suffix.lower()
@@ -249,17 +263,24 @@ class Studio:
         names = [f["name"] for f in self.files(p)]
         return {**self.brief(p), "id": f"local:{x['id']}", "settings": x["settings"], "files": x["files"], "error": x.get("error"), "began": x.get("began"), "ended": x.get("ended"),
                 "steps": {k: {a: v.get(a) for a in ("status", "seconds", "skipped", "error", "review", "for", "plan", "placed")} for k, v in s.get("steps", {}).items()},
-                "traced": s.get("kind") == "model" and s.get("options", {}).get("style") == "trace", "answer": s.get("answer"),
+                "traced": s.get("kind") == "model" and s.get("options", {}).get("style") == "trace", "answer": s.get("answer"), "concept": self.concept(p),
                 "log": lines[-400:], "pictures": p.pictures(), "downloads": names,
                 "counts": {"cuboids": len(m.get("cuboids", [])), "bones": len(m.get("bones", [])), "clips": list(m.get("animations", {}))} if m else None,
                 "game": self.playing(p), "ahead": self.queued.index(p.name) if p.name in self.queued else 0}
+
+    def concept(self, p):
+        """What Claude wrote down before it designed."""
+        try:
+            return (p.work / "brief" / "concept.md").read_text("utf-8", errors="replace")[:20_000]
+        except OSError:
+            return None
 
     def files(self, p):
         w = p.work / "model"
         out = []
         if (w / "pack" / "pack.mcmeta").is_file():
             out.append({"name": "pack.zip", "path": None})
-        for n, f in (("bbmodel", next(iter(sorted(w.glob("*.bbmodel"))), None)), ("glb", w / "model.glb"), ("blend", w / "model.blend"), ("design", p.work / "brief" / "design.yaml"), ("video", w / "preview/motions/motions.mp4")):
+        for n, f in (("bbmodel", next(iter(sorted(w.glob("*.bbmodel"))), None)), ("glb", w / "model.glb"), ("blend", w / "model.blend"), ("design", p.work / "brief" / "design.yaml"), ("motion", p.work / "brief" / "motion.yaml"), ("video", w / "preview/motions/motions.mp4")):
             if f and f.is_file():
                 out.append({"name": n, "path": f})
         return out
@@ -270,6 +291,8 @@ class Studio:
         if not f:
             raise Refused(404, "まだできていません")
         ident = p.about()["id"]
+        if name == "motion":                        # the name the design calls it by
+            return f["path"], "motion.yaml"
         if f["path"]:
             return f["path"], f"{ident}{f['path'].suffix}"
         b, root = io.BytesIO(), p.work / "model" / "pack"
@@ -283,7 +306,7 @@ class Studio:
 
     def start(self, p, ask=None):
         x = p.about()
-        if not x["files"] and not x["settings"].get("text", "").strip():
+        if not x["files"] and not any(x["settings"].get(k, "").strip() for k in ("text", "moves")):
             raise Refused(400, "画像か3Dモデルを入れるか、どんなものかを文章で書いてください")
         models = [f for f in x["files"] if Path(f["file"]).suffix.lower() in make.KINDS]
         if models and len(x["files"]) > 1:
@@ -602,10 +625,10 @@ def handler(studio):
                 return self._send(200, studio.create(x))
             if part == ["login"]:
                 return self._send(200, studio.log_in())
-            if len(part) == 2 and part[0] in ("start", "stop", "ask", "play", "show"):
+            if len(part) == 2 and part[0] in ("start", "stop", "ask", "again", "play", "show"):
                 p = studio.project(part[1])
                 do = {"start": lambda: studio.start(p), "stop": lambda: studio.stop(p), "ask": lambda: studio.start(p, str(x.get("text") or "")),
-                      "play": lambda: studio.play(p), "show": lambda: _show(p.work if p.work.is_dir() else p.folder) or {}}[part[0]]
+                      "again": lambda: studio.again(p), "play": lambda: studio.play(p), "show": lambda: _show(p.work if p.work.is_dir() else p.folder) or {}}[part[0]]
                 return self._send(200, do())
             raise Refused(404, "not found")
     return Handler

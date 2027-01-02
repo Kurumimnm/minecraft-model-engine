@@ -327,6 +327,11 @@ def generate(path, out, quality="standard", jobs=0, blend="ask", motion=None):
         if not d.get("bones"):
             raise DesignError("'motion' needs bones; `rig suggest` adds them to a design")
         spec = None if d["motion"] == "auto" else animate.read(path.parent / d["motion"])
+    gone = ds.hidden(d)
+    if gone:
+        if not spec:
+            raise DesignError("hidden bones need a motion file whose clips show them (motion: motion.yaml)")
+        spec["hidden"] = sorted(gone | set(spec.get("hidden", [])))
     shine = effects.read(path.parent / d["effects"]) if d.get("effects") else None
     last = _opened(out)
     summary, notes = ds.review(d)
@@ -381,6 +386,12 @@ def generate(path, out, quality="standard", jobs=0, blend="ask", motion=None):
     use = jobs or machine.jobs()
     man = convert.convert(glb, conf.load(files["config"]), root, True, use, painter(d))
     a = asset.read(root)
+    if spec and spec.get("hidden"):                 # only now: until here every form was compared with its prototype
+        for p in (root / "model.json", *sorted(root.glob("lod[0-9]/model.json"))):
+            m = json.loads(p.read_text("utf-8"))
+            asset.dump(p, asset.hide(m, animate.hidden(m, spec)))
+        a = asset.read(root)
+        asset.validate(a, root)
     mk._pack(out / "pack", root, a)
     clips = {n: asset.read_clip(a, root, n) for n in a["animations"]}
     vfx = None
@@ -395,12 +406,16 @@ def generate(path, out, quality="standard", jobs=0, blend="ask", motion=None):
     if vfx and vfx["timelines"]:
         effects.show(root, out)
     if mine and not (changed and blend == "use"):           # an edited scene is never touched
-        asset.dump(build / "clips.json", {"bones": a["bones"], "clips": clips})
+        asset.dump(build / "clips.json", {"bones": asset.shown(a)["bones"], "clips": clips})
         blender("actions", files["blend"], build / "clips.json", build / "actions.blend")
         shutil.move(build / "actions.blend", files["blend"])
         made = _file(files["blend"])
-    shutil.copy(root / "preview" / "quality.png", out / "preview" / "quality.png")
-    follows = against(d, prototype_soup(glb, cfg), path.parent, out / "preview")
+    if a["bones"] == asset.shown(a)["bones"]:
+        shutil.copy(root / "preview" / "quality.png", out / "preview" / "quality.png")
+        follows = against(d, prototype_soup(glb, cfg), path.parent, out / "preview")
+    else:                                           # the prototype has all forms in one place
+        (out / "preview" / "quality.png").unlink(missing_ok=True)
+        follows = against(d, asset.soup(a, root), path.parent, out / "preview")
     worst = min((v["iou"] for v in man["views"].values()), default=None)
     report.update({
         "status": "needs_review" if man["status"] != "ok" or conflicts or notes else "ok",

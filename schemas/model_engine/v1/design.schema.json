@@ -381,6 +381,10 @@
      },
      "mirror": {
       "type": "boolean"
+     },
+     "hidden": {
+      "type": "boolean",
+      "description": "another form of the body: not there, except in motions that show it. Everything this bone carries comes and goes with it"
      }
     },
     "required": [

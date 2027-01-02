@@ -30,10 +30,16 @@ if args[:2] == ["auth", "status"]:
 if args[:2] == ["auth", "login"]:
     (place / "conf.json").write_text(json.dumps({**conf, "login": True}), "utf-8")
     raise SystemExit
+if args == ["--help"]:
+    print("--permission-prompts <mode>" if conf.get("new", True) else "--resume")
+    raise SystemExit
+assert ("--permission-prompts" in args) == conf.get("new", True)
 assert args[0] == "-p" and "Bash" not in args[args.index("--tools") + 1] and "--strict-mcp-config" in args
+assert "許可" in args[args.index("--append-system-prompt") + 1]
 assert "ANTHROPIC_API_KEY" not in os.environ
 text = sys.stdin.buffer.read().decode("utf-8")
-kind = ("start" if "熟練" in text else "again" if "検査した結果" in text else "look" if "設計どおりに" in text else "final" if "Blenderで造形し" in text else "ask")
+kind = ("start" if "熟練" in text else "again" if "検査した結果" in text else "look" if "設計どおりに" in text else "final" if "Blenderで造形し" in text
+        else "move" if "次は動きです" in text else "watch" if "動きを絵にしました" in text else "decide" if "何も変わっていません" in text else "ask")
 resumed = args[args.index("--resume") + 1] if "--resume" in args else None
 with open(place / "asked.jsonl", "a", encoding="utf-8") as f:
     f.write(json.dumps({"kind": kind, "resumed": resumed, "text": text}, ensure_ascii=False) + "\n")
@@ -59,12 +65,23 @@ def write(d, tool):
 
 
 said = "DESIGN_IS_GOOD"
-if kind == "start":
+if kind in conf.get("hesitate", []):                            # as the real one sometimes does
+    said = "ファイルを書いてもよろしいですか？"
+elif kind == "start" or kind == "decide" and not out.is_file():
     use("Read", "brief.json")
     for p in sorted(Path("source").glob("*.png")):
         use("Read", p)
+    use("Write", "concept.md")
+    idea = place / "concept.md"
+    Path("concept.md").write_text(idea.read_text("utf-8") if idea.is_file() else "## これは何か\n- 灯りの付いた柱\n\n## 自分で決めたこと\n- 色は灰色にした\n", "utf-8")
     write({**design(), **({"size": "big"} if conf.get("broken") else {})}, "Write")
     said = "資料の形と色から設計しました。"
+elif kind == "move" or kind == "decide" and asked[-2] == "move":
+    use("Write", "motion.yaml")
+    Path("motion.yaml").write_text((place / "motion.yaml").read_text("utf-8"), "utf-8")
+    said = "動きを書きました。"
+elif kind == "decide":
+    pass
 elif kind == "again":
     d = design()
     if conf.get("repaint"):

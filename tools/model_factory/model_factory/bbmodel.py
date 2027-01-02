@@ -16,7 +16,7 @@ import numpy as np
 from PIL import Image
 
 from . import bbanim
-from .asset import num, safe_path
+from .asset import num, safe_path, shown
 from .config import slug
 from .errors import InputError, NotImplementedYet
 from .mathx import euler_zyx_deg, mat_from_euler_zyx_deg, mat_to_quat, quat_to_mat
@@ -33,6 +33,7 @@ def _id(asset, *what):
 def export(d, root, clips=None) -> dict:
     """clips: {id: clip} to include. Bending meshes become rigid ones on their main bone; `edit.apply` puts the
     weights back."""
+    d = shown(d)                            # bones that appear only in some motions: their clips say where
     if any(not np.allclose(b["scale"], 1) for b in d["bones"]):
         raise InputError("Blockbench groups have no scale; bake bone scales first")
     aid = d["id"]

@@ -216,6 +216,21 @@ def read_clip(d, root, name) -> dict:
     return c
 
 
+HIDDEN = 0.001                              # size of a bone that is there only in some motions
+
+
+def shown(d):
+    """The asset with its hidden bones in full size."""
+    if not any(max(b["scale"]) <= 2 * HIDDEN for b in d["bones"]):
+        return d
+    return {**d, "bones": [{**b, "scale": [1.0] * 3} if max(b["scale"]) <= 2 * HIDDEN else b for b in d["bones"]]}
+
+
+def hide(d, names):
+    """The asset with these bones, and all they carry, shrunk to nothing at rest."""
+    return {**d, "bones": [{**b, "scale": [HIDDEN] * 3} if b["id"] in names else b for b in d["bones"]]}
+
+
 def bone_matrices(d, pose=None):
     """Model-space matrices at rest, or for {bone: (translation, rotation, scale)}."""
     by, out = {b["id"]: b for b in d["bones"]}, {}

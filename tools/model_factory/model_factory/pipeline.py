@@ -165,7 +165,7 @@ class Run:
 
         def go():
             if self.auto and (broken or not f.is_file()):
-                designer.Designer(f.parent, designer.ROUNDS if self.rounds is None else self.rounds).write()
+                designer.Designer(f.parent, designer.ROUNDS if self.rounds is None else self.rounds, self.state["options"]["motion"] == "auto").write()
             if not f.is_file():
                 raise Wait(f"read {f.parent / 'brief.json'} and {analyze.GUIDE}, look at the pictures, and write {f}. Then start the same command again")
             return {"design": None}
@@ -216,6 +216,11 @@ class Run:
                     "reasons": r["prototype_to_cuboids"]["reasons"], "review": r["status"] != "ok"}
         bb = self._hand()
         return _hash(f, near, *(p for p in near if p.is_file()), o["quality"], motion, Path(motion) if motion and motion != "auto" else None, bb), go
+
+    def _design(self):
+        """Changes when the design or its motions do."""
+        f = self.source()
+        return _hash(f, *(p for p in [f.parent / "motion.yaml"] if p.is_file()))
 
     def _motion(self, d):
         m = self.state["options"]["motion"]
@@ -353,7 +358,7 @@ class Run:
         if not self.auto or not self.briefed or until or code not in (0, EXIT_NEEDS_REVIEW) or not self.state.get("finished"):
             return code
         # what only shows in the finished model goes back to the designer, once for a design
-        wrong, now = self._wrong(), _hash(self.source())
+        wrong, now = self._wrong(), self._design()
         if not wrong or self.state.get("polished") == now:
             return code
         try:
@@ -361,7 +366,7 @@ class Run:
         except FactoryError as e:                           # the model is complete; this would only have made it better
             log.warning("design    could not look at the finished model: %s", e)
             return code
-        self.state["polished"] = _hash(self.source())
+        self.state["polished"] = self._design()
         self.save()
         return self._pass(until, write) if again else code
 

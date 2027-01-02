@@ -14,6 +14,7 @@ import numpy as np
 from scipy import ndimage
 from scipy.interpolate import PchipInterpolator
 
+from .asset import HIDDEN
 from .body import Body, rotation, swing, unit, unvec, vec
 from .errors import ConfigError
 
@@ -30,6 +31,7 @@ class State:
     turns: dict = field(default_factory=dict)       # bone -> rotation vector in model axes, relative to its parent
     moves: dict = field(default_factory=dict)
     reach: dict = field(default_factory=dict)       # limb -> offset of its end from rest
+    sizes: dict = field(default_factory=dict)       # bone -> factors along x, y, z; what it carries is scaled with it
     pitch: dict = field(default_factory=dict)       # leg -> rotation vector of its foot
     down: set = field(default_factory=set)          # legs that carry weight
     stand: dict = field(default_factory=dict)       # those on their toes -> (toe at rest, where it stands now)
@@ -624,11 +626,17 @@ class Maker:
                         s.turn(b, axis * self.deg(m.get("degrees", 0)) * wave(x) + axis * math.radians(m.get("offset", 0)))
                     if "move" in m:
                         s.moves[b] = s.moves.get(b, 0) + np.array(m["move"], float) * wave(x) * self.energy
+                    if "size" in m:
+                        s.sizes[b] = s.sizes.get(b, 1) * (1 + _three(m["size"]) * wave(x) * self.energy)
             out.append(s)
-        take = Take(T, True, out)
+        take = Take(T, True, out, info=self._travel(c, T))
         if c.get("plant"):
             self.fit_legs(take)
         return take
+
+    def _travel(self, c, T):
+        """What the game needs to know of a motion that goes somewhere."""
+        return {"gait": c["type"], "speed": c["speed"], "stride": round(c["speed"] * T, 3)} if c.get("speed") else {}
 
     def keys(self, c):
         """Poses at times, with easing between them."""
@@ -640,7 +648,7 @@ class Maker:
         tracks = {}
         limbs = {l.name: l for l in self.b.limbs} | {b: l for l in self.b.limbs for b in l.bones}
         for k in ks:
-            for what in ("turn", "move", "reach"):
+            for what in ("turn", "move", "reach", "size"):
                 for b, v in k.get(what, {}).items():
                     if b not in self.b.parent:
                         raise ConfigError(f"clip '{c['id']}': unknown bone '{b}'")
@@ -648,16 +656,21 @@ class Maker:
                         if limbs.get(b) is None or limbs[b].kind not in ("leg", "arm"):
                             raise ConfigError(f"clip '{c['id']}': '{b}' is no leg or arm that can reach")
                         b = limbs[b].name
-                    tracks.setdefault((what, b), []).append((k["time"], k.get("ease", "sine"), np.array(v, float)))
+                    tracks.setdefault((what, b), []).append((k["time"], k.get("ease", "sine"), _three(v) if what == "size" else np.array(v, float)))
+        # a roll has to come round, whatever the style says about the size of motions
+        whole_ = {key for key, v in tracks.items() if key[0] == "turn" and max(np.abs(x[2]).max() for x in v) > 180}
         if loop:
-            for v in tracks.values():
+            for key, v in tracks.items():
+                if key in whole_ and v[0][0] > 0 and not (v[0][2] % 360).any():      # only the end of a roll is named
+                    v.insert(0, (0.0, v[0][1], np.zeros(3)))
                 if v[-1][0] < T - 1e-9:
                     v.append((T, v[0][1], v[0][2]))
 
-        def at(track, t):
+        def at(track, t, what):
             if t <= track[0][0]:
                 first = track[0]
-                return first[2] * ease("sine", t / first[0]) if first[0] > 0 and not loop else first[2]
+                rest = 1.0 if what == "size" else 0.0
+                return rest + (first[2] - rest) * ease("sine", t / first[0]) if first[0] > 0 and not loop else first[2]
             for (t0, _, a), (t1, e, b) in zip(track, track[1:]):
                 if t <= t1:
                     return a + (b - a) * ease(e, (t - t0) / (t1 - t0))
@@ -669,19 +682,21 @@ class Maker:
             if c.get("plant"):
                 self.plant(s)
             for (what, b), track in tracks.items():
-                v = at(track, t)
+                v = at(track, t, what)
                 if what == "turn":
-                    s.turn(b, unvec_euler(v) * self.energy)
+                    s.turn(b, unvec_euler(v) * (1 if (what, b) in whole_ else self.energy))
                 elif what == "move":
                     if b == self.b.main:
                         s.shift = s.shift + v
                     else:
                         s.moves[b] = v
+                elif what == "size":
+                    s.sizes[b] = v
                 else:
                     s.reach[b] = v
                     s.down.discard(b)
             out.append(s)
-        take = Take(T, loop, out)
+        take = Take(T, loop, out, info=self._travel(c, T))
         if c.get("plant"):
             self.fit_legs(take)
         return take
@@ -714,6 +729,8 @@ class Maker:
                 goal = reach[l.name][0]
                 reach[l.name] = goal + UP * (b.lo[1] + max(s.reach[l.name][1], 0) - low), None
             out = b.solve(turns, moves, reach, flat)
+        for k, v in s.sizes.items():
+            out[k] = out[k][0], out[k][1], np.maximum(v, HIDDEN)
         return out
 
     def fit_legs(self, take, most=None, vault=False, reach=REACH):
@@ -794,6 +811,10 @@ class Maker:
                 for k, s in enumerate(take.frames):
                     s.turn(x, turn[k] + blow)
                 d, p = d2, p2
+
+
+def _three(v):
+    return np.array([v] * 3 if isinstance(v, (int, float)) else v, float)
 
 
 def spring(v, hz, step, loop):

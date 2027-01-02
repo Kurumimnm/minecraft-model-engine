@@ -51,7 +51,7 @@ form{display:grid;gap:var(--s5);max-width:820px}
 .field{display:grid;gap:6px;min-width:0}
 .field>label:not(.check),.lab{font-weight:600}
 input[type=text],input[type=number],select,textarea{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:8px 10px}
-textarea{min-height:92px;resize:vertical}
+textarea{min-height:92px;resize:vertical}textarea.short{min-height:64px}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:var(--s5) var(--s4);align-items:start}
 .seg{display:flex;border:1px solid var(--line);border-radius:4px;overflow:hidden;background:var(--panel)}
 .seg label{flex:1;text-align:center;padding:8px 4px;cursor:pointer;border-right:1px solid var(--line)}.seg label:last-child{border:0}
@@ -79,6 +79,7 @@ details{border-top:1px solid var(--line);padding-top:var(--s3)}summary{cursor:po
 .feed{list-style:none;margin:0;padding:0;max-height:430px;overflow-y:auto;font-size:13px;display:grid;gap:var(--s2);align-content:start}
 .feed li{padding-left:var(--s3);border-left:2px solid var(--line);overflow-wrap:anywhere}.feed .say{border-color:var(--grass);color:var(--ink);font-size:14px}.feed .ask{border-color:var(--wait);font-size:14px}.feed .bad{border-color:var(--bad);color:var(--bad)}
 .box{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:var(--s4);display:grid;gap:var(--s3)}
+.idea{margin-top:var(--s5);max-width:none}.idea>div{display:grid;gap:var(--s2);max-width:72ch}.idea h3{font-size:14px;margin-top:var(--s2)}.idea ul{margin:0;padding-left:1.3em}.idea li,.idea p{overflow-wrap:anywhere}
 .after{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:var(--s4);margin-top:var(--s5)}
 .after .box{align-content:start}
 @media (max-width:1000px){.cols{grid-template-columns:minmax(0,1fr)}.steps{grid-auto-flow:row;grid-template-columns:repeat(4,1fr);row-gap:var(--s3)}}
@@ -142,6 +143,7 @@ function fresh(){
   el("h2",{},"画像か3Dモデルを、ここに置いてください"),el("p",{class:"soft small"},"画像は向きの違うものを何枚でも。全身が写り、背景が無地のものが向いています。文章だけでも作れます。"),el("button",{type:"button",class:"btn",onclick:()=>pick.click()},"ファイルを選ぶ"),pick);
  const form=el("form",{onsubmit:make},el("h1",{},"どんなモデルを作りますか"),drop,el("ul",{class:"files",id:"files"}),
   el("div",{class:"field"},el("label",{for:"text"},"説明と希望"),el("textarea",{id:"text",name:"text",maxlength:"4000",placeholder:"例: 大天使。白い衣と金の飾り、6枚の翼。顔はやさしく、とても美しく"})),
+  el("div",{class:"field"},el("label",{for:"moves"},"どう動いてほしいか（空欄なら、Claudeが考えます）"),el("textarea",{id:"moves",name:"moves",class:"short",maxlength:"2000",placeholder:"例: 急ぐときは丸まって転がる。怒ると殻のとげが伸びる"}),el("span",{class:"small soft"},"途中で質問はしません。書いていないことは、Claudeが題材に合わせて決めます")),
   el("div",{class:"two"},
    el("div",{class:"field"},el("label",{for:"height"},"高さ（ブロック）"),el("input",{id:"height",name:"height",type:"number",min:"0.25",max:"32",step:"0.25",value:"3",required:true}),el("span",{class:"small soft"},"プレイヤーは約1.8ブロック")),
    el("div",{class:"field"},el("span",{class:"lab"},"仕上がり"),seg("rounds",[["1","早い"],["2","標準"],["4","丁寧"]],"2"),el("span",{class:"small soft"},"元の絵と見比べて直す回数。丁寧ほど時間とClaudeの利用枠を使います")),
@@ -157,10 +159,10 @@ function fresh(){
 }
 async function make(e){
  e.preventDefault();const f=e.target,v=new FormData(f),b=$("#make"),say=t=>$("#up").textContent=t;$(".err",f)?.remove();
- if(!files.length&&!v.get("text").trim())return alertIn(f,Error("画像か3Dモデルを入れるか、説明を書いてください"));
+ if(!files.length&&!v.get("text").trim()&&!v.get("moves").trim())return alertIn(f,Error("画像か3Dモデルを入れるか、説明を書いてください"));
  b.disabled=true;
  try{const text=v.get("text").trim();
-  const{name}=await post("create",{id:v.get("id"),settings:{title:v.get("id"),text,height:+v.get("height"),rounds:+v.get("rounds"),motion:v.has("motion"),effects:v.get("effects"),style:v.get("style")||"remake",forward:v.get("forward")||"",project:v.get("project"),write:v.has("write")}});
+  const{name}=await post("create",{id:v.get("id"),settings:{title:v.get("id"),text,moves:v.get("moves"),height:+v.get("height"),rounds:+v.get("rounds"),motion:v.has("motion"),effects:v.get("effects"),style:v.get("style")||"remake",forward:v.get("forward")||"",project:v.get("project"),write:v.has("write")}});
   for(const[i,x]of files.entries()){say(`ファイルを渡しています ${i+1}/${files.length}`);await post(`upload/${name}?`+new URLSearchParams({title:x.f.name,view:x.view}),x.f)}
   say("始めています");await post("start/"+name);await go(name);
  }catch(x){alertIn(f,x);b.disabled=false;say("")}
@@ -181,6 +183,9 @@ function feed(lines){
   else if(/Claude Code reads the brief/.test(l))out.push(["","Claudeが資料を見て設計しています。数分から20分ほどかかります"]);
   else if(m=l.match(/compares with the original, round (\d+) of (\d+)/))out.push(["",`設計を描いて、元と見比べています（${m[1]}/${m[2]}回目）`]);
   else if(/nothing left to correct/.test(l))out.push(["","見比べた結果、直すところはありませんでした"]);
+  else if(/Claude Code writes the motions/.test(l))out.push(["","Claudeが、このモデルの動きを考えています"]);
+  else if(m=l.match(/watches the motions, round (\d+) of (\d+)/))out.push(["",`動きを絵にして、狙いどおりか見ています（${m[1]}/${m[2]}回目）`]);
+  else if(/decides by itself/.test(l))out.push(["","質問で止まらないように、自分で決めて進めてもらっています"]);
   else if(/looks at the finished model/.test(l))out.push(["","完成品を見て、気になる所を確かめています"]);
   else if(/changes what was asked for/.test(l))out.push(["","依頼の所を直しています"]);
   else if(m=l.match(/^INFO design\s+to correct: (.*)/))out.push(["","設計の検査で見つかった誤りを直します"]);
@@ -192,17 +197,17 @@ function feed(lines){
 function steps(d){
  const names=d.traced?["convert","effect","inspect"]:["brief","design","check","rig","generate","effect","inspect"];if(d.settings.project)names.push("deploy");
  const busy=d.status==="running";let now=busy?names.find(n=>d.steps[n]?.status!=="done"):null;
- if(busy){const last=[...d.log].reverse().find(l=>/^(===|INFO (\w+)\s+(\.\.\.|nothing changed|looks at|changes what|compares))/.test(l))||"";const m=last.match(/^INFO (\w+)/);if(m&&names.includes(m[1])&&!/nothing changed/.test(last))now=m[1];else if(/^===.* ask:/.test(last))now="design"}
+ if(busy){const last=[...d.log].reverse().find(l=>/^(===|INFO (\w+)\s+(\.\.\.|nothing changed|looks at|changes what|compares|watches|Claude Code writes))/.test(l))||"";const m=last.match(/^INFO (\w+)/);if(m&&names.includes(m[1])&&!/nothing changed/.test(last))now=m[1];else if(/^===.* ask:/.test(last))now="design"}
  return el("ol",{class:"steps"},names.map(n=>{const s=d.steps[n]||{},c=n===now?"now":s.status||"";
   return el("li",{class:c,"aria-current":n===now?"step":null},el("b",{},STEPS[n][0]),el("span",{},n===now?STEPS[n][1]:s.status==="done"?(s.skipped?(n==="rig"?"設計どおり":"なし"):s.seconds?mins(s.seconds):"済み"):s.status==="failed"?"止まりました":s.status==="waiting"?(n==="deploy"?"確認待ち":"待っています"):""))}));
 }
-const TABS=[["result","完成"],["motions","動き"],["draft","設計の途中"],["original","元"]];
-const CLIP={idle:"待機",walk:"歩く",run:"走る",turn_left:"左を向く",turn_right:"右を向く",jump:"跳ぶ",land:"着地",fly:"飛ぶ",float:"浮く",slither:"這う"};
+const TABS=[["result","完成"],["motions","動き"],["film","動きの下絵"],["draft","形の下絵"],["original","元"]];
+const CLIP={idle:"待機",walk:"歩く",run:"走る",turn_left:"左を向く",turn_right:"右を向く",jump:"跳ぶ",land:"着地",fly:"飛ぶ",float:"浮く",glide:"滑空",slither:"這う"};
 function gallery(d){
  const have=TABS.filter(([k])=>d.pictures[k]?.length);
  if(!have.length)return el("div",{class:"stage"},el("p",{},"絵ができると、ここに出ます。"));
  const k=have.some(([t])=>t===tab)?tab:have[0][0],pics=d.pictures[k],i=Math.min(k===tab?shot:0,pics.length-1);
- const url=p=>`/files/${d.name}/${p}`,label=p=>{const n=p.split("/").pop().split(".")[0];return k==="motions"?CLIP[n]||n:n.startsWith("reference_")||n.startsWith("compare_")?"元、結果、違い":{turn:"1回転",sheet:"全方向",quality:"細部",sides:"全方向",head:"顔"}[n]||"元の絵"};
+ const url=p=>`/files/${d.name}/${p}`,label=p=>{const n=p.split("/").pop().split(".")[0];return k==="motions"||k==="film"?CLIP[n]||n:n.startsWith("reference_")||n.startsWith("compare_")?"元、結果、違い":{turn:"1回転",sheet:"全方向",quality:"細部",sides:"全方向",head:"顔"}[n]||"元の絵"};
  return el("div",{},el("div",{class:"tabs",role:"tablist"},have.map(([t,x])=>el("button",{role:"tab","aria-selected":String(t===k),onclick:()=>{tab=t;shot=0;draw()}},x))),
   el("div",{class:"stage"},el("img",{src:url(pics[i]),alt:label(pics[i])})),
   el("div",{class:"thumbs"},pics.length>1&&pics.map((p,n)=>el("button",{"aria-pressed":String(n===i),onclick:()=>{tab=k;shot=n;draw()}},el("img",{src:url(p),alt:""}),label(p)))));
@@ -212,16 +217,29 @@ function result(d){
  const busy=["running","queued"].includes(d.status),out=[];
  if(!d.downloads.includes("pack.zip"))return null;
  const g=d.game,act=f=>async e=>{const b=e.target;b.disabled=true;try{await f();await tick()}catch(x){alertIn(b.closest(".box"),x)}b.disabled=false};
- const dl={"pack.zip":"リソースパック","bbmodel":"Blockbench","glb":"GLB","blend":"Blender","video":"動きの動画","design":"設計データ"};
+ const dl={"pack.zip":"リソースパック","bbmodel":"Blockbench","glb":"GLB","blend":"Blender","video":"動きの動画","design":"設計データ","motion":"動きの設計"};
  out.push(el("section",{class:"box"},el("h2",{},"ゲームで見る"),el("p",{class:"small soft"},"Minecraftを開き、平らなワールドに、動きごとにモデルを並べます。"),
   el("div",{class:"row"},el("button",{class:"btn go",disabled:busy||["starting","playing"].includes(g?.state),onclick:act(()=>post("play/"+d.name))},"Minecraftを開く"),
    el("span",{class:"small soft"},{starting:"起動しています。初回は数分かかります",playing:"開いています",closed:"閉じました"}[g?.state]||"")),
   g?.state==="failed"&&el("p",{class:"err small"},"起動できませんでした。"+g.why)));
  out.push(el("section",{class:"box"},el("h2",{},"受け取る"),el("div",{class:"row"},Object.entries(dl).filter(([k])=>d.downloads.includes(k)).map(([k,t])=>el("a",{class:"btn",href:`/download/${d.name}/${k}`,download:""},t)),el("button",{class:"btn",onclick:act(()=>post("show/"+d.name))},"フォルダーを開く")),
   d.counts&&el("p",{class:"small soft"},`ID ${d.id}　直方体 ${d.counts.cuboids}個　骨 ${d.counts.bones}本　動き ${d.counts.clips.length}種類`)));
- if(!d.traced)out.push(el("section",{class:"box"},el("h2",{},"直してもらう"),el("textarea",{id:"wish",maxlength:"4000","aria-label":"直したいところ",placeholder:"例: 翼をもう少し大きく。顔の目を青く光らせて"}),
-  el("div",{class:"row"},el("button",{class:"btn",disabled:busy,onclick:act(async()=>{await post("ask/"+d.name,{text:$("#wish").value});$("#wish").value="";tab=null})},"直して作り直す"),el("span",{class:"small soft"},busy?"作業が終わると頼めます":d.answer&&!d.answer.changed?"前回の依頼では、設計は変わりませんでした。理由は作業の記録にあります":""))));
+ if(!d.traced)out.push(el("section",{class:"box"},el("h2",{},"直してもらう"),el("textarea",{id:"wish",maxlength:"4000","aria-label":"直したいところ",placeholder:"例: 翼をもう少し大きく。走るときは体を低く伸ばして"}),
+  el("div",{class:"row"},el("button",{class:"btn",disabled:busy,onclick:act(async()=>{await post("ask/"+d.name,{text:$("#wish").value});$("#wish").value="";tab=null})},"直して作り直す"),el("span",{class:"small soft"},busy?"作業が終わると頼めます":d.answer&&!d.answer.changed?"前回の依頼では、設計は変わりませんでした。理由は作業の記録にあります":"")),
+  el("p",{class:"small soft"},"狙いから違うときは、同じ素材と設定で最初から考え直せます。今のモデルは残ります。"),
+  el("div",{class:"row"},el("button",{class:"btn",disabled:busy,onclick:act(async()=>{const{name}=await post("again/"+d.name);await go(name)})},"別の案をもう1つ作る"))));
  return el("div",{class:"after"},out);
+}
+let ideaOpen=true;
+function idea(d){
+ if(!d.concept)return null;
+ const out=[];let list=null;
+ for(const raw of d.concept.split("\n")){const l=raw.replace(/\*\*|`/g,"").trimEnd();let m;
+  if(!l.trim()){list=null;continue}
+  if(m=l.match(/^#+\s*(.*)/)){list=null;out.push(el("h3",{},m[1]))}
+  else if(m=l.match(/^\s*(?:[-*]|\d+\.)\s+(.*)/)){if(!list)out.push(list=el("ul"));list.append(el("li",{},m[1]))}
+  else{list=null;out.push(el("p",{},l))}}
+ return el("details",{class:"box idea",open:ideaOpen,ontoggle:e=>ideaOpen=e.target.open},el("summary",{},"Claudeの考え"),el("div",{},out));
 }
 function draw(){
  const d=data;if(!d||d.name!==open_)return;
@@ -232,7 +250,7 @@ function draw(){
  $("#main").replaceChildren(...[setup(),
   el("div",{class:"top"},el("div",{},el("h1",{},d.title),el("p",{class:"soft"},el("span",{},d.status==="queued"?`順番待ち（前に${d.ahead+1}件）`:STATUS[d.status]),el("span",{id:"clock"}))),button),
   d.error&&!busy&&el("div",{class:"help"},why?el("p",{},why):el("p",{},"途中で止まりました。できたところまでは残っています。"),el("p",{class:"small soft"},plain(d.error))),
-  steps(d),el("div",{class:"cols"},gallery(d),el("section",{class:"box"},el("h2",{},"作業の記録"),el("ul",{class:"feed"},log.map(([c,t])=>el("li",{class:c},t))))),result(d)].filter(Boolean));
+  steps(d),el("div",{class:"cols"},gallery(d),el("section",{class:"box"},el("h2",{},"作業の記録"),el("ul",{class:"feed"},log.map(([c,t])=>el("li",{class:c},t))))),idea(d),result(d)].filter(Boolean));
  const f=$(".feed");f.scrollTop=low?f.scrollHeight:at;
  const w=$("#wish");if(w&&keep){w.value=keep.v;if(keep.f){w.focus();w.setSelectionRange(keep.s,keep.s)}}
  clock();

@@ -235,7 +235,7 @@ def test_a_design_that_cannot_be_built_goes_back(tmp_path, fake, monkeypatch):
 
 
 def test_a_file_that_is_not_there_is_named(tmp_path, fake):
-    (fake / "design.yaml").write_text(yaml.safe_dump({**PARTS, "motion": "motion.yaml"}), "utf-8")
+    (fake / "design.yaml").write_text(yaml.safe_dump({**PARTS, "motion": "moves.yaml"}), "utf-8")
     assert run(tmp_path / "out", "--text", "x", "--id", "test:post", "--rounds", "0") == 4
     assert "motion の行を消して" in asked(fake)[1]["text"]
     assert "motion:" not in (tmp_path / "out/brief/guide/design.yaml").read_text("utf-8")
@@ -261,3 +261,61 @@ def test_the_last_look_without_the_page(tmp_path, fake, monkeypatch, capsys):
     w.write_text("#!/bin/sh\necho FAILURE: no Java\nexit 1\n", "utf-8")
     time.sleep(1)
     assert cli.main(["play", str(work)]) == 1
+
+
+WALKER = {"schemaVersion": 1, "title": "t", "unit": "pixel", "size": [8, 16, 8], "mode": "direct_cuboid", "materials": {"stone": {"colour": "#888888"}, "lamp": {"colour": "#ffcc66"}},
+          "bones": [{"id": "root"}, {"id": "body", "parent": "root", "pivot": [0, 8, 0]}, {"id": "ball", "parent": "root", "pivot": [0, 4, 0], "hidden": True}],
+          "parts": [{"id": "block", "role": "structure", "bone": "body", "material": "stone", "anchor": "bottom", "shape": {"type": "box", "size": [8, 16, 8]}},
+                    {"id": "round", "role": "structure", "bone": "ball", "material": "lamp", "anchor": "bottom", "shape": {"type": "box", "size": [8, 8, 8]}}]}
+ROLL = {"schemaVersion": 1, "clips": [{"id": "idle", "type": "idle"},
+                                      {"id": "run", "type": "keys", "loop": True, "speed": 4, "show": ["ball"], "hide": ["body"], "keys": [{"time": 0}, {"time": 0.5, "ease": "linear", "turn": {"ball": [-360, 0, 0]}}]}]}
+
+
+def brief(out):
+    assert cli.main(["pipeline", "--out", str(out), "--jobs", "1", "--text", "箱。急ぐと転がる", "--id", "test:roll", "--until", "brief"]) in (0, 10)
+    return out / "brief"
+
+
+def test_goes_on_by_itself_when_it_is_asked_something(tmp_path, fake):
+    """A question or a request for permission in place of a file does not stop anything."""
+    (fake / "design.yaml").write_text(yaml.safe_dump({**WALKER, "motion": "motion.yaml"}), "utf-8")     # named before it is there
+    (fake / "motion.yaml").write_text(yaml.safe_dump(ROLL), "utf-8")
+    conf(fake, hesitate=["start", "move", "look"], new=False)
+    b = brief(tmp_path / "out")
+    designer.Designer(b, 1).write()
+    kinds = [x["kind"] for x in asked(fake)]
+    assert kinds == ["start", "again", "look", "decide", "move", "decide", "watch"]
+    d = yaml.safe_load((b / "design.yaml").read_text("utf-8"))
+    assert d["motion"] == "motion.yaml" and not designer.unfinished(b)
+    assert {p.stem for p in (b / "draft/motion").glob("*.png")} == {"idle", "run"}
+    facts = asked(fake)[-1]["text"]
+    assert "run: 0.50秒、繰り返し、秒速4ブロック" in facts and int(facts.split("run: ")[1].split("変化 ")[1].split("%")[0]) >= 30
+
+
+def test_motions_that_do_not_fit_go_back(tmp_path, fake):
+    (fake / "design.yaml").write_text(yaml.safe_dump(WALKER), "utf-8")
+    (fake / "motion.yaml").write_text(yaml.safe_dump({**ROLL, "clips": ROLL["clips"][:1]}), "utf-8")     # never shows the ball
+    b = brief(tmp_path / "out")
+    with pytest.raises(designer.DesignError, match="ball"):
+        designer.Designer(b, 1).write()
+    assert designer.unfinished(b)
+    again = [x["text"] for x in asked(fake) if x["kind"] == "again"]
+    assert len(again) == designer.REPAIRS and "not shown by any clip" in again[0]
+    (b / "motion.yaml").write_text(yaml.safe_dump(ROLL), "utf-8")
+    n = len(asked(fake))
+    designer.Designer(b, 1).write()                                 # goes on with the motions, the shape is settled
+    assert [x["kind"] for x in asked(fake)[n:]] == ["watch"] and not designer.unfinished(b)
+
+
+def test_another_design_from_the_same_things(web, fake):
+    name = web("/create", {"id": "post", "settings": {"moves": "丸まって転がる", "motion": False, "rounds": 0}})[1]["name"]
+    p = web.studio.project(name)
+    assert any("動きの希望: 丸まって転がる" in x for x in p.command())
+    web.studio.start = lambda p, ask=None: {}
+    made = web(f"/again/{name}", {})
+    assert made[0] == 200 and made[1]["name"] != name
+    a, b = web(f"/project/{name}")[1], web(f"/project/{made[1]['name']}")[1]
+    assert a["settings"] == b["settings"] and a["title"] == b["title"]
+    (p.work / "brief").mkdir(parents=True)
+    (p.work / "brief/concept.md").write_text("## これは何か", "utf-8")
+    assert web(f"/project/{name}")[1]["concept"] == "## これは何か"
