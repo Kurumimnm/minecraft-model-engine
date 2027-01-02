@@ -10,6 +10,8 @@ Minecraftのキューブ造形を保ったまま、高品質なモデル、ア�
 | 動き（`animate`、`make --motion`） | 骨格に合わせた待機、歩行、走行、飛行などの自動制作（段階13）を実装済み。手順は [docs/MOTION.md](docs/MOTION.md) |
 | エフェクト（`effect`） | 文章や設定からの炎、煙、光線、衝撃波、残像などの制作（段階14）を実装済み。手順は [docs/EFFECTS.md](docs/EFFECTS.md) |
 | まとめて実行（`pipeline`、`deploy`） | 画像、文章、3Dモデルから、MODへの配置までを1つのコマンドで行う仕組み（段階17）を実装済み。手順は [docs/PIPELINE.md](docs/PIPELINE.md) |
+| 音（`sound`） | 設定からの鳴き声、足音、攻撃音などの合成と、動きに合わせた再生。手順は [docs/SOUNDS.md](docs/SOUNDS.md) |
+| MOB（`mob`） | 体力、速さ、攻撃、首の向き、足の接地を付けた生きたMOBと、MOD用のクラスとスポーンエッグ。手順は [docs/MOB.md](docs/MOB.md) |
 | 当たり判定（`hitbox.json`） | 形と動きから部位ごとの判定を自動で作り、ゲーム内で動きに付いていく。使い方は [docs/GUIDE.md](docs/GUIDE.md) の4章 |
 | 画面での自動制作（`studio`） | 素材を入れると、Claude Codeの呼び出しを含めて完成まで自動で進む画面を実装済み。作る前に題材と動きを考えてまとめ、変形を含む動きまで設計する。手順は [docs/STUDIO.md](docs/STUDIO.md) |
 | Asset Factory（`tools/model_factory`） | 段階1と、実用モデル向けの改善（段階8）を実装済み。使い方は [README](tools/model_factory/README.md) |

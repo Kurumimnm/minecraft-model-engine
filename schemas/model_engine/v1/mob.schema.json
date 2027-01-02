@@ -1,0 +1,195 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "How a model lives as a mob",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "schemaVersion"
+ ],
+ "properties": {
+  "schemaVersion": {
+   "const": 1
+  },
+  "name": {
+   "type": "string",
+   "minLength": 1,
+   "maxLength": 60,
+   "description": "what the game calls it, for the spawn egg"
+  },
+  "kind": {
+   "enum": [
+    "hostile",
+    "neutral",
+    "passive"
+   ],
+   "description": "hostile: attacks players it sees. neutral: strikes back. passive: runs away"
+  },
+  "flying": {
+   "type": "boolean",
+   "description": "moves through the air"
+  },
+  "health": {
+   "type": "number",
+   "minimum": 1,
+   "maximum": 1024,
+   "description": "2 is one heart; a zombie has 20, an iron golem 100"
+  },
+  "walk_speed": {
+   "type": "number",
+   "minimum": 0.05,
+   "maximum": 20,
+   "description": "blocks per second when it strolls. Left out: the speed at which the feet of the walk fit the ground"
+  },
+  "chase_speed": {
+   "type": "number",
+   "minimum": 0.05,
+   "maximum": 30,
+   "description": "blocks per second when it chases or flees; a player walks 4.3 and sprints 5.6"
+  },
+  "damage": {
+   "type": "number",
+   "minimum": 0,
+   "maximum": 2048,
+   "description": "of one blow; a zombie does 3"
+  },
+  "armor": {
+   "type": "number",
+   "minimum": 0,
+   "maximum": 30,
+   "description": "as the armour of players"
+  },
+  "knockback_resistance": {
+   "type": "number",
+   "minimum": 0,
+   "maximum": 1,
+   "description": "1: cannot be pushed"
+  },
+  "sight": {
+   "type": "number",
+   "minimum": 1,
+   "maximum": 128,
+   "description": "blocks"
+  },
+  "cooldown": {
+   "type": "integer",
+   "minimum": 0,
+   "maximum": 1200,
+   "description": "ticks between two attacks; 20 are one second"
+  },
+  "experience": {
+   "type": "integer",
+   "minimum": 0,
+   "maximum": 10000
+  },
+  "look": {
+   "type": "boolean",
+   "description": "head and neck turn towards what it looks at"
+  },
+  "feet": {
+   "type": "boolean",
+   "description": "feet stand on steps and slopes"
+  },
+  "clips": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [],
+   "properties": {
+    "idle": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 80
+    },
+    "walk": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 80
+    },
+    "run": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 80
+    },
+    "turn_left": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 80
+    },
+    "turn_right": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 80
+    },
+    "death": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 80
+    }
+   }
+  },
+  "attacks": {
+   "type": "array",
+   "maxItems": 24,
+   "description": "Left out: every motion with a name like bite or slam. Empty: none",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "clip"
+    ],
+    "properties": {
+     "clip": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+     },
+     "from": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 3600,
+      "description": "second of the clip from which it hurts"
+     },
+     "to": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 3600,
+      "description": "and until when"
+     },
+     "parts": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 24,
+      "items": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 80
+      },
+      "description": "hitboxes that hurt"
+     },
+     "damage": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "times the damage of the mob"
+     },
+     "reach": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 64,
+      "description": "blocks between both boxes at which it begins"
+     }
+    }
+   }
+  },
+  "weak": {
+   "type": "object",
+   "maxProperties": 24,
+   "additionalProperties": {
+    "type": "number",
+    "minimum": 0,
+    "maximum": 100,
+    "description": "times the damage"
+   },
+   "description": "by hitbox; 2 is a weak point, 0.5 is armoured"
+  }
+ }
+}

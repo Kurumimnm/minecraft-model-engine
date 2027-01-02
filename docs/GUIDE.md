@@ -225,6 +225,12 @@ public class Beast extends Monster implements Hittable {
 - 武器のダメージ、ノックバック、火属性は本体に伝わります。弓の「パンチ」によるノックバックだけは効きません。爆発は本体の箱で1回だけ受けます。
 - 乗ったり、押し返したりする固い体にはなりません。
 
+### 生きたMOBにする、音を鳴らす
+
+体力、速さ、攻撃、首の向き、足の接地まで付いたMOBは、自動で作れます。Javaのクラスとスポーンエッグも `deploy` が置きます。[MOB.md](MOB.md) を見てください。
+
+音は `sounds.yaml` から作り、`hitboxes.tick` が動きに合わせて鳴らします。[SOUNDS.md](SOUNDS.md) を見てください。
+
 ## 5. エフェクトと時間軸を付ける
 
 文章や短い設定から作る方法は [EFFECTS.md](EFFECTS.md) にあります。ここでは、できあがるファイルの中身を説明します。
@@ -266,7 +272,7 @@ Timelines.start(entity, Identifier.fromNamespaceAndPath("mymod", "show"), Target
 
 - エフェクトを画面上で編集するエディターはありません。`effects.yaml` を書き、GIFで確かめます（[EFFECTS.md](EFFECTS.md)）。
 - ゲームの実行中のIK（地形への足合わせ）、視線追従、動きの重ね合わせ、布の物理計算はありません。IKと重ね合わせは、動きを作るときに使えます（[MOTION.md](MOTION.md)）。
-- 音は扱いません。
+- MOBの自然な湧きと落とし物は作りません。MODの側で決めます。
 - 武器や防具など、アイテムとしての表示クラスはありません。用意してあるのはEntity用です。
 - Mavenなどでの配布はしていません。jarを直接置きます。
 

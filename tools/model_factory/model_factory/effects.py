@@ -420,7 +420,7 @@ def _feet(d, clip, body, name, t):
 
 
 def timelines(d, root, spec, prefix):
-    """({id: timeline}, {id: effect} that had to be made for a place, notes)."""
+    """({id: timeline}, {id: effect} that had to be made for a place, notes). root: the folder of the asset, or its clips."""
     out, extra, notes = {}, {}, []
     effects = {e["id"]: e for e in spec["effects"]}
     sockets = [s["id"] for s in d["sockets"]]
@@ -430,7 +430,7 @@ def timelines(d, root, spec, prefix):
         if "clip" in t:
             if t["clip"] not in d["animations"]:
                 raise ConfigError(f"timeline '{t['id']}': the model has no clip '{t['clip']}' (it has: {', '.join(d['animations']) or 'none'})")
-            clip = asset.read_clip(d, root, t["clip"])
+            clip = root[t["clip"]] if isinstance(root, dict) else asset.read_clip(d, root, t["clip"])
         one = clip["duration"] if clip else t["seconds"]
         long = t.get("seconds", one)
         rounds = max(math.ceil(long / one - 1e-6), 1) if clip and clip["loop"] else 1

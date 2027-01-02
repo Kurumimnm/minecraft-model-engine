@@ -4,8 +4,10 @@ setlocal
 chcp 65001 >nul
 set "PYTHONUTF8=1"
 cd /d "%~dp0" || exit /b 1
-set "TEST=import sys, scipy, PIL, yaml, jsonschema; from model_factory import machine, studio; sys.exit(not machine.describe()['can_generate'])"
+set "TEST=import sys, scipy, PIL, yaml, jsonschema, soundfile; from model_factory import machine, studio; sys.exit(not machine.describe()['can_generate'])"
 set "ENVPY=%~dp0.venv\Scripts\python.exe"
+if exist "%ENVPY%" "%ENVPY%" -c "%TEST%" >nul 2>nul && goto ready
+if exist "%ENVPY%" "%ENVPY%" -m pip install --disable-pip-version-check -q -e "%~dp0tools\model_factory" >nul 2>nul
 if exist "%ENVPY%" "%ENVPY%" -c "%TEST%" >nul 2>nul && goto ready
 set "ENVPY=%~dp0.venv-studio\Scripts\python.exe"
 if exist "%ENVPY%" "%ENVPY%" -c "%TEST%" >nul 2>nul && goto ready

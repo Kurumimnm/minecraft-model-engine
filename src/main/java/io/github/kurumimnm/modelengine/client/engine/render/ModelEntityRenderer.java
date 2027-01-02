@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import io.github.kurumimnm.modelengine.client.ClientConfig;
 import io.github.kurumimnm.modelengine.client.engine.vfx.Performances;
+import io.github.kurumimnm.modelengine.engine.hitbox.ModelHitboxes;
 import io.github.kurumimnm.modelengine.engine.model.ModelDefinition;
 import io.github.kurumimnm.modelengine.engine.vfx.Anchor;
 import io.github.kurumimnm.modelengine.engine.vfx.Figure;
@@ -19,6 +20,7 @@ import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
@@ -57,6 +59,12 @@ public abstract class ModelEntityRenderer<T extends Entity> extends EntityRender
     protected void animate(T entity, ModelInstance model, float partialTick) {
     }
 
+    /** What is playing, for the clips in which {@code mob.json} wants head and feet left alone. */
+    protected @Nullable String clip(T entity, ModelInstance model) {
+        ModelHitboxes.Playing p = Performances.playing(entity);
+        return p == null ? model.animator().current() : p.clip();
+    }
+
     /** How far the drawn parts may reach beyond the model itself, in blocks; for attached models. */
     protected float margin(T entity) {
         return 0;
@@ -69,7 +77,7 @@ public abstract class ModelEntityRenderer<T extends Entity> extends EntityRender
 
     /** How the model is turned in the world. Entities look along +Z at yaw 0, models along -Z. */
     protected static Quaternionf facing(Entity entity, float partialTick) {
-        return Axis.YP.rotationDegrees(180 - entity.getViewYRot(partialTick));
+        return Axis.YP.rotationDegrees(180 - ModelHitboxes.yaw(entity, partialTick));
     }
 
     /** World position of a socket as it is drawn, or null without that socket. */
@@ -123,6 +131,9 @@ public abstract class ModelEntityRenderer<T extends Entity> extends EntityRender
         animate(entity, i, partialTick);
         Performances.animate(entity, i, partialTick);
         i.pose().update();
+        if (entity instanceof LivingEntity living) {
+            i.natural.apply(living, i, clip(entity, i), scale(entity), partialTick);
+        }
         RenderStats.end(RenderStats.Phase.POSE, begin);
         return i;
     }

@@ -7,7 +7,7 @@ name = "model-factory"
 version = "0.1.0"
 description = "Offline asset factory: converts 3D prototypes into editable cuboid models"
 requires-python = ">=3.11"
-dependencies = ["numpy>=2.0", "scipy>=1.13", "pillow>=10", "pyyaml>=6", "jsonschema>=4.20"]
+dependencies = ["numpy>=2.0", "scipy>=1.13", "pillow>=10", "pyyaml>=6", "jsonschema>=4.20", "soundfile>=0.12"]
 
 [project.optional-dependencies]
 blend = ["bpy"]      # only needed to read .blend when no blender executable is installed

@@ -1,5 +1,6 @@
 package io.github.kurumimnm.modelengine.testmod;
 
+import io.github.kurumimnm.modelengine.engine.mob.ModelMobs;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.repository.FolderRepositorySource;
@@ -39,6 +40,7 @@ public final class TestMod {
             }
         });
         ENTITIES.register(modBus);
+        ModelMobs.register(modBus, MOD_ID + ":mob", TestMob::new);
         TestCommand.register();
     }
 }

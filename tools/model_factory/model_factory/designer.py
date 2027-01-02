@@ -18,7 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import animate, animation, asset, paint, primitives, reference
+from . import animate, animation, asset, effects, hitbox, mob, paint, primitives, reference, sounds
 from . import design as ds
 from .errors import DesignError, FactoryError, InputError
 from .mathx import mat_to_quat
@@ -26,7 +26,8 @@ from .render import Frame, Soup, render
 
 log = logging.getLogger("model_factory")
 REPO = Path(__file__).resolve().parents[3]
-GUIDE = ("docs/DESIGN.md", "docs/MOTION.md", "schemas/model_engine/v1/design.schema.json", "examples/designs/lantern_walker/design.yaml")
+GUIDE = ("docs/DESIGN.md", "docs/MOTION.md", "docs/EFFECTS.md", "docs/SOUNDS.md", "docs/MOB.md", "schemas/model_engine/v1/design.schema.json", "schemas/model_engine/v1/effects.schema.json",
+         "schemas/model_engine/v1/sounds.schema.json", "schemas/model_engine/v1/mob.schema.json", "examples/designs/lantern_walker/design.yaml")
 TOOLS = "Read,Write,Edit,Glob,Grep"
 ROUNDS, REPAIRS = 2, 4
 PICTURES = (".png", ".jpg", ".jpeg", ".webp")
@@ -38,7 +39,7 @@ ALONE = """ここには、質問に答えたり、許可を出したりする人
 - 質問、確認、許可の依頼、選択肢の提示で終わらせない。迷ったら、依頼者が本当に欲しいものに最も近づく案を自分で選び、その場でファイルに書く。
 - 選んだことと理由は、concept.md の「自分で決めたこと」に1行ずつ残す。
 - 道具が使えなかったときは、許可を求めず、使える道具（Read、Write、Edit、Glob、Grep）で別の方法を取る。
-- 書いてよいのは、今いるフォルダーの concept.md、design.yaml、motion.yaml だけ。"""
+- 書いてよいのは、今いるフォルダーの concept.md、design.yaml、motion.yaml、effects.yaml、sounds.yaml、mob.yaml だけ。"""
 
 START = """あなたはMinecraftの生き物や道具を生み出す、熟練のキャラクターデザイナー兼アニメーターです。今いるフォルダーに、依頼の資料があります。
 
@@ -68,7 +69,7 @@ START = """あなたはMinecraftの生き物や道具を生み出す、熟練の
 - 翼は腕、前腕、手の骨に分け、どの骨にも膜や羽を付けて、体まで途切れないようにする。長い髪、衣のすそ、マントは別の骨にする。
 - 動くはずのない物（武器、置物、建物）は、無理に手足の骨を付けない。
 - 見えない部分は推定し、design.yaml の assumptions に書く。
-- motion.yaml はあとで書くので、design.yaml に motion の行はまだ書かない。
+- motion.yaml、effects.yaml、sounds.yaml、mob.yaml はあとで書くので、design.yaml に motion と effects の行はまだ書かない。
 
 コマンドは使えません。検査と描画はこちらで行い、結果をあとで渡します。書き終えたら、何を作ろうとしているかを日本語で3行以内にまとめてください。"""
 
@@ -76,9 +77,9 @@ AGAIN = """検査した結果、直すところがあります。
 
 {problems}
 
-自分で判断して、ファイル（design.yaml か motion.yaml）を直してください。ほかの部分は変えないでください。直したら、何を直したかを日本語で1行で書いてください。"""
+自分で判断して、ファイル（design.yaml、motion.yaml、effects.yaml、sounds.yaml、mob.yaml のうち、誤りのあるもの）を直してください。ほかの部分は変えないでください。直したら、何を直したかを日本語で1行で書いてください。"""
 
-DECIDE = """今の返事では、ファイルが何も変わっていません。返事をしたり、許可を出したりする人はいません。書き込みは、このフォルダーの concept.md、design.yaml、motion.yaml に許されています。
+DECIDE = """今の返事では、ファイルが何も変わっていません。返事をしたり、許可を出したりする人はいません。書き込みは、このフォルダーの concept.md、design.yaml、motion.yaml、effects.yaml、sounds.yaml、mob.yaml に許されています。
 
 依頼と concept.md に最も近づく案を自分で選び、今すぐファイルを直してください。本当に直すところがないときだけ、{done} とだけ書いてください。"""
 
@@ -144,10 +145,59 @@ ASK = """できあがったモデルを見た依頼者から、直してほし�
 {shown}今の見た目:
 {pictures}
 
-絵と design.yaml、motion.yaml（あれば）、concept.md（あれば）を見て、依頼の狙いをくみ取り、それに最も近づくように直してください。言葉どおりの最小の変更で足りないと思えば、関係する所も合わせて直します。頼まれていない部分は変えないでください。
+絵と design.yaml、motion.yaml、effects.yaml、sounds.yaml、mob.yaml、concept.md（あるもの）を見て、依頼の狙いをくみ取り、それに最も近づくように直してください。言葉どおりの最小の変更で足りないと思えば、関係する所も合わせて直します。頼まれていない部分は変えないでください。
 - 形は design.yaml、動きと変形は motion.yaml です。書き方は guide/DESIGN.md と guide/MOTION.md にあります。
 - motion.yaml がまだなく、依頼が動きのことなら、新しく書いてください（idle、walk、run は必ず入れる）。
+- エフェクトは effects.yaml（guide/EFFECTS.md）、音は sounds.yaml（guide/SOUNDS.md）です。まだなければ、頼まれたときに新しく書いてください。
+- MOBとしての強さ、速さ、攻撃の当たる時刻は mob.yaml（guide/MOB.md）です。
 直した点を日本語で3行以内に書いてください。どうしても直せない依頼なら、できない理由を1行で書き、次の行に {done} と書いてください。"""
+
+DRESS = """形と動きが決まりました。次は{what}です。concept.md の題材と場面に合わせて書いてください。
+
+動きと、その中の合図:
+{clips}
+
+ソケット（エフェクトの出る場所）: {sockets}
+
+{parts}
+
+書き終えたら、どんな演出にしたかを日本語で3行以内に書いてください。"""
+
+DRESS_EFFECTS = """■ effects.yaml（書き方は guide/EFFECTS.md、項目の定義は guide/effects.schema.json）
+依頼者の希望: {wish}
+- 代表の動作、着地、変身など、見せ場に付ける。いつも出しっぱなしにせず、待機や歩行に付けるなら控えめにする。
+- 何から出るのかが分かるように、出る場所を決める。口や手の先などソケットが要るなら、design.yaml の sockets に足す（書き方は guide/DESIGN.md）。形は変えない。
+- 予兆、本体、余韻の順に重ねる。色はモデルの配色に合わせる。
+- timelines の clip と at には、上の一覧にある名前だけを使う。"""
+
+DRESS_SOUNDS = """■ sounds.yaml（書き方は guide/SOUNDS.md、項目の定義は guide/sounds.schema.json）
+依頼者の希望: {wish}
+- 鳴き声、足音、翼や体の動く音、代表の動作の音、攻撃を受けた声、倒れた声を、この題材の大きさ、重さ、材質、性格に合わせて設計する。
+- 1つの音は2から5層で作る。低い土台、主役の音、細かい質感を分ける。大きな生き物の声は、低い voice と rumble、息の noise を重ねる。
+- 足音など何度も鳴る音は variants を3にして、音量を控えめにする。
+- plays で、音を動きの瞬間に合わせる。clip と at には、上の一覧にある名前か秒だけを使う。
+- voice に ambient（ときどき鳴く）、hurt（痛がる）、death（倒れる）を割り当てる。生き物でなければ、物の音にする。"""
+
+DRESS_MOB = """■ mob.yaml（書き方は guide/MOB.md、項目の定義は guide/mob.schema.json）
+依頼者の希望: {wish}
+- concept.md の性格と役割から、kind（敵対、中立、おとなしい）、体力、速さ、攻撃力を決める。大きさと見た目の強さに釣り合わせる。
+- attacks には、体をぶつけたり噛んだりする動きを全部入れる。clip は上の一覧の名前、parts は当たる部位。当たる時刻（from、to）と間合い（reach）は、書かなければ動きから計算するので、狙いがあるときだけ書く。
+- 当たり判定の部位: {boxes}
+- 見た目で弱そうな所や硬そうな所があれば、weak に倍率を書く。"""
+
+LISTEN = """音を作りました。あなたは音を聞けないので、絵と数値で確かめます。絵は、上が波形、下が音の高さの時間変化です（上ほど高い音、明るいほど大きい）。
+
+{pictures}
+
+{facts}
+
+狙いと見比べてください。
+- 長さ、いちばん大きくなる時刻、余韻は、動きの長さと合っているか
+- 大きな生き物の声や重い物の音なのに、中心の高さ（middle）が高すぎないか。小さく軽いものなのに低すぎないか
+- どの音も同じような絵になっていないか。層が主役の音を隠していないか
+
+直すところがあれば sounds.yaml を直し、直した点を日本語で3行以内に書いてください。
+本当に直すところがなければ、何も変えずに {done} とだけ書いてください。"""
 
 MOTIONLESS = "この依頼では動きを付けません。「どう動くか」は姿勢の参考に短く書くだけにし、変形の部品は作らないでください。\n\n"
 
@@ -422,10 +472,12 @@ def unfinished(folder):
 
 
 class Designer:
-    def __init__(self, folder, rounds=ROUNDS, motion=True):
-        """motion: whether it also writes what the model does."""
+    def __init__(self, folder, rounds=ROUNDS, motion=True, dress=None):
+        """motion: whether it also writes what the model does. dress: {"effects": wish, "sounds": wish}, "auto" where it may choose."""
+        self.dress = {k: v for k, v in (dress or {}).items() if v}
         self.folder, self.rounds, self.motion = Path(folder).resolve(), rounds, motion
         self.file, self.moves, self.note = self.folder / "design.yaml", self.folder / "motion.yaml", self.folder / "designer.json"
+        self.extra = {k: self.folder / f"{k}.yaml" for k in ("effects", "sounds", "mob")}
         last = _note(self.folder)
         self.claude, self.open, self.shaped = Claude(self.folder, last.get("session")), bool(last.get("unfinished")), bool(last.get("shaped"))
         self.seen = {}                                  # what the motions came to, by the text of both files
@@ -448,7 +500,7 @@ class Designer:
         self.note.write_text(json.dumps({"session": self.claude.session, "unfinished": self.open, "shaped": self.shaped}) + "\n", "utf-8", newline="\n")
 
     def _texts(self):
-        return {f: f.read_text("utf-8") if f.is_file() else None for f in (self.file, self.moves)}
+        return {f: f.read_text("utf-8") if f.is_file() else None for f in (self.file, self.moves, *self.extra.values())}
 
     def _restore(self, texts):
         for f, t in texts.items():
@@ -470,19 +522,40 @@ class Designer:
             if d.get("motion") == "motion.yaml" and not self.moves.is_file():      # named early: it is written next, and named again then
                 self.file.write_text(re.sub(r"(?m)^motion:.*\n?", "", self.file.read_text("utf-8")), "utf-8", newline="\n")
                 d = ds.load(self.file)
+            if self.extra["effects"].is_file() and not d.get("effects"):
+                text = self.file.read_text("utf-8")
+                self.file.write_text(text + ("" if text.endswith("\n") else "\n") + "effects: effects.yaml\n", "utf-8", newline="\n")
+                d = ds.load(self.file)
+            if d.get("effects") == "effects.yaml" and not self.extra["effects"].is_file():
+                self.file.write_text(re.sub(r"(?m)^effects:.*\n?", "", self.file.read_text("utf-8")), "utf-8", newline="\n")
+                d = ds.load(self.file)
             for k in ("motion", "effects"):
                 if d.get(k, "auto") != "auto" and not (self.folder / d[k]).is_file():
                     return None, f"{k}: {d[k]} というファイルはありません。{k} の行を消してください。" + ("動きは、このあとで頼みます。" if k == "motion" else "エフェクトは、依頼の内容からこちらで付けます。"), []
             notes = ds.review(d)[1]
             if d.get("motion", "auto") != "auto":
                 self._play(d)
-            return d, "", notes
+            return d, "", [*notes, *self._dressed(d)]
         except (FactoryError, ValueError, KeyError, TypeError) as e:
             return None, str(e), []
 
+    def _dressed(self, d):
+        """Whether the effects and sounds fit the design and its motions. Raises when not; gives what is worth a look."""
+        if d.get("motion") == "auto" or not any(f.is_file() for f in self.extra.values()):
+            return []                                   # its clips are made later
+        clips, notes = self._play(d)[1] if d.get("motion") else {}, []
+        if self.extra["effects"].is_file():
+            a = {**body(d), "animations": dict.fromkeys(clips), "sockets": [{"id": s["id"]} for s in d.get("sockets", [])]}
+            notes += effects.build(a, clips, effects.read(self.extra["effects"]))[2]
+        if self.extra["sounds"].is_file():
+            sounds.plays(sounds.read(self.extra["sounds"]), clips)
+        if self.extra["mob"].is_file():
+            mob.build({**(self._play(d)[0] if clips else body(d)), "animations": dict.fromkeys(clips)}, clips, mob.read(self.extra["mob"]))
+        return notes
+
     def _play(self, d):
         """(asset, clips, infos, notes) of the motion file, without Blender. Raises when it does not fit the design."""
-        key = json.dumps([t for t in self._texts().values()])
+        key = json.dumps([self._texts()[f] for f in (self.file, self.moves)])
         if key not in self.seen:
             spec = animate.read(self.folder / d["motion"])
             spec["hidden"] = sorted(ds.hidden(d) | set(spec.get("hidden", [])))
@@ -535,6 +608,9 @@ class Designer:
         shutil.copyfile(self.file, h / f"{n:02d}.yaml")
         if self.moves.is_file():
             shutil.copyfile(self.moves, h / f"{n:02d}.motion.yaml")
+        for k, f in self.extra.items():
+            if f.is_file():
+                shutil.copyfile(f, h / f"{n:02d}.{k}.yaml")
 
     def _look(self, rounds):
         for k in range(rounds):
@@ -610,15 +686,58 @@ class Designer:
             d, _ = self._valid()
         if self.motion:
             self._watch(self.rounds)
+        self._decorate()
         self._keep()
         self._remember(False)
+
+    def _decorate(self):
+        """Effects and sounds, for motions that are settled."""
+        want = {k: v for k, v in self.dress.items() if not self.extra[k].is_file()}
+        if not want:
+            return
+        d, _ = self._valid()
+        self._remember(True)
+        clips = self._play(d)[1] if d.get("motion", "auto") != "auto" else {}
+        names = {"effects": "エフェクト", "sounds": "音", "mob": "MOBとしての設定"}
+        log.info("design    Claude Code writes the %s", " and ".join(want))
+        ways = {"effects": DRESS_EFFECTS, "sounds": DRESS_SOUNDS, "mob": DRESS_MOB}
+        boxes = "、".join(hitbox.make(self._play(d)[0] if clips else body(d), {})["parts"]) if "mob" in want else ""
+        text = DRESS.format(what="と".join(names[k] for k in want), clips=_lines(_clip(n, c) for n, c in clips.items()) or "（動きはありません。時間軸は seconds で書きます）",
+                            sockets="、".join(s["id"] for s in d.get("sockets", [])) or "まだない", parts="\n\n".join(ways[k].format(boxes=boxes, wish=v if v != "auto" else "おまかせ。題材に合わせて考える") for k, v in want.items()))
+        self._ask(text)
+        if any(not self.extra[k].is_file() for k in want):
+            log.info("design    decides by itself")
+            self._ask(DECIDE.format(done=DONE))
+        self._valid()
+        self._listen(min(self.rounds, 1))
+
+    def _listen(self, rounds):
+        """Pictures of the sounds, for somebody who cannot hear them."""
+        to = self.folder / "draft" / "sounds"
+        for k in range(rounds + 1):
+            if not self.extra["sounds"].is_file():
+                return
+            shutil.rmtree(to, ignore_errors=True)
+            to.mkdir(parents=True)
+            pics, facts = [], []
+            for s in sounds.read(self.extra["sounds"])["sounds"]:
+                x = sounds.take(s)
+                m = sounds.measure(x)
+                asset.save_png(to / f"{s['id']}.png", sounds.picture(x))
+                pics.append(to / f"{s['id']}.png")
+                facts.append(f"{s['id']}: {s['seconds']}秒、最大は{m['loudest_at']}秒、{m['heard_until']}秒まで聞こえる、middle {m['middle_hz']}Hz、95%は{m['top_hz']}Hz以下")
+            if k == rounds:
+                return
+            log.info("design    looks at the sounds, round %d of %d", k + 1, rounds)
+            if not self._turn(LISTEN.format(pictures=self._names(pics), facts=_lines(facts), done=DONE)):
+                return
 
     def _shots(self, work):
         """Copies of the finished pictures, inside the folder it can read."""
         to = self.folder / "result"
         shutil.rmtree(to, ignore_errors=True)
         to.mkdir()
-        for p in (*sorted((work / "preview").glob("*.png")), work / "preview/motions/motions.png"):
+        for p in (*sorted((work / "preview").glob("*.png")), work / "preview/motions/motions.png", *sorted((work / "preview/effects").glob("*.png"))):
             if p.is_file():
                 shutil.copyfile(p, to / p.name)
         pics = sorted(to.glob("*.png"))
@@ -670,12 +789,19 @@ class Designer:
             self._look(1)
         if now[self.moves] != before[self.moves]:
             self._watch(1)
+        if now[self.extra["sounds"]] != before[self.extra["sounds"]]:
+            self._listen(1)
         self._remember(False)
         return True
 
 
 def _gone(clip, bone):
     return any(t["bone"] == bone and t["channel"] == "scale" and np.max(t["values"]) < 0.05 for t in clip["tracks"])
+
+
+def _clip(name, c):
+    events = sorted((x["time"], x["name"]) for x in c.get("events", []))
+    return f"{name}: {c['duration']:.2f}秒、{'繰り返し' if c['loop'] else '1回'}" + (f"、合図 {', '.join(f'{n}({t:.2f}秒)' for t, n in events[:24])}" if events else "")
 
 
 def _bones(d):

@@ -6,7 +6,7 @@ stop() {
   [ -n "$MODEL_FACTORY_NO_PAUSE" ] || read -r -p "Enterを押すと終わります。 "
   exit 1
 }
-ready() { "$1" -c 'import sys, scipy, PIL, yaml, jsonschema; from model_factory import machine, studio; sys.exit(not machine.describe()["can_generate"])' >/dev/null 2>&1; }
+ready() { "$1" -c 'import sys, scipy, PIL, yaml, jsonschema, soundfile; from model_factory import machine, studio; sys.exit(not machine.describe()["can_generate"])' >/dev/null 2>&1; }
 find_python() {  # $1: the test it has to pass
   for p in python3.13 /opt/homebrew/bin/python3.13 /usr/local/bin/python3.13 /Library/Frameworks/Python.framework/Versions/3.13/bin/python3.13 python3 python3.14 python3.12 python3.11 /opt/homebrew/bin/python3 /usr/local/bin/python3; do
     if "$p" -c "import sys; sys.exit(not ($1))" >/dev/null 2>&1; then echo "$p"; return; fi
@@ -14,7 +14,9 @@ find_python() {  # $1: the test it has to pass
 }
 py=""
 for v in .venv .venv-studio; do
-  if [ -x "$here/$v/bin/python" ] && ready "$here/$v/bin/python"; then py="$here/$v/bin/python"; break; fi
+  [ -x "$here/$v/bin/python" ] || continue
+  ready "$here/$v/bin/python" || { echo "新しく必要になったものを入れています。"; "$here/$v/bin/python" -m pip install --disable-pip-version-check -q -e "$here/tools/model_factory" >/dev/null 2>&1; }
+  if ready "$here/$v/bin/python"; then py="$here/$v/bin/python"; break; fi
 done
 if [ -z "$py" ]; then
   echo "初回の準備をしています。5分ほどかかります（ネット接続が必要です）。"

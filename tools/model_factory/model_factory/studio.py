@@ -29,9 +29,10 @@ import webbrowser
 import zipfile
 from pathlib import Path
 
+import numpy as np
 from PIL import Image
 
-from . import analyze, asset, designer, hitbox, make, remake, view3d
+from . import analyze, asset, deploy, designer, hitbox, make, mob, remake, view3d
 from . import config as conf
 from .errors import FactoryError, InputError
 
@@ -42,7 +43,7 @@ WISHES = 8                                  # pictures with one wish
 NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,60}")
 TAKES = (*analyze.KINDS, ".glb", ".gltf", ".obj", ".blend")
 WINDOWS = sys.platform == "win32"
-SETTINGS = {"title": str, "text": str, "moves": str, "height": (int, float), "rounds": int, "motion": bool, "effects": str, "quality": str, "style": str,
+SETTINGS = {"title": str, "text": str, "moves": str, "height": (int, float), "rounds": int, "motion": bool, "effects": str, "sounds": str, "mob": str, "quality": str, "style": str,
             "forward": str, "project": str, "write": bool}
 
 
@@ -122,8 +123,11 @@ class Project:
             if model and s.get("forward"):
                 args.append("--forward=" + s["forward"])
             args += ["--motion", "auto" if s.get("motion", True) else "none", "--quality", s.get("quality", "standard")]
-            if s.get("effects", "").strip():
-                args.append("--effects=" + s["effects"].strip())
+            for k in ("effects", "sounds"):                  # "auto": Claude Code chooses; a path would be read as a file
+                if s.get(k, "").strip():
+                    args.append(f"--{k}=" + " ".join(s[k].split()) + ("" if s[k].strip() == "auto" else " "))
+        if s.get("mob", "").strip():                        # also later: a model can be brought to life when it is finished
+            args.append("--mob=" + " ".join(s["mob"].split()) + ("" if s["mob"].strip() == "auto" else " "))
         if s.get("project", "").strip():
             args.append("--project=" + s["project"].strip())
             if s.get("write"):
@@ -143,6 +147,7 @@ class Project:
         out["film"] = [str(x.relative_to(self.folder).as_posix()) for x in sorted((w / "draft" / "motion").glob("*.png"))]
         out["result"] = [str(x.relative_to(self.folder).as_posix()) for x in (p / "turn.gif", p / "sheet.png", *sorted(p.glob("reference_*.png")), p / "quality.png") if x.is_file()]
         out["motions"] = [str(x.relative_to(self.folder).as_posix()) for x in sorted((p / "motions").glob("*.gif"))]
+        out["effects"] = [str(x.relative_to(self.folder).as_posix()) for x in sorted((p / "effects").glob("*.gif"))]
         for k, v in out.items():
             out[k] = [f"{x}?v={int((self.folder / x).stat().st_mtime)}" for x in v if (self.folder / x).is_file()]
         return out
@@ -292,7 +297,7 @@ class Studio:
                 "log": lines[-400:], "pictures": p.pictures(), "downloads": names,
                 "shape": (p.work / "model/asset/model.json").stat().st_mtime if m else None,
                 "counts": {"cuboids": len(m.get("cuboids", [])), "bones": len(m.get("bones", [])), "clips": list(m.get("animations", {}))} if m else None,
-                "game": self.playing(p), "ahead": self.queued.index(p.name) if p.name in self.queued else 0}
+                "sounds": self.sounds(p), "mob": self.mob(p), "mod": x.get("mod") or x["settings"].get("project", ""), "game": self.playing(p), "ahead": self.queued.index(p.name) if p.name in self.queued else 0}
 
     def concept(self, p):
         """What Claude wrote down before it designed."""
@@ -300,6 +305,63 @@ class Studio:
             return (p.work / "brief" / "concept.md").read_text("utf-8", errors="replace")[:20_000]
         except OSError:
             return None
+
+    def sounds(self, p):
+        """What can be heard, where its files are, and when it plays."""
+        at = p.work / "model" / "sounds"
+        x = _read(at / "sounds.json")
+        if not x:
+            return None
+        v = int((at / "sounds.json").stat().st_mtime)
+        return {**x, "sounds": {n: {**s, "picture": f"work/model/sounds/{n}.png?v={v}", "files": [f"work/model/sounds/{n}_{k + 1}.wav?v={v}" for k in range(s["takes"])]} for n, s in x["sounds"].items()}}
+
+    def mob(self, p):
+        """How it lives, and what of it a person set."""
+        x = _read(p.work / "model" / "mob.report.json")
+        if not x:
+            return None
+        try:
+            mine = mob.read(p.work / "mob.yaml") if (p.work / "mob.yaml").is_file() else {}
+        except FactoryError:
+            mine = {}
+        return {**x, "mine": {k: v for k, v in mine.items() if k != "schemaVersion"}}
+
+    def live(self, p, settings):
+        """Makes a mob of a finished model, or changes one. Claude is not needed for it."""
+        root, x = p.work / "model" / "asset", p.about()
+        if not (root / "model.json").is_file():
+            raise Refused(409, "まだモデルができていません")
+        try:
+            spec = mob.parse({"schemaVersion": 1, **(settings if isinstance(settings, dict) else {})})
+            d = asset.read(root)
+            mob.build(d, {n: asset.read_clip(d, root, n) for n in d["animations"]}, spec)
+        except FactoryError as e:
+            raise Refused(400, f"この設定は使えません: {e}") from e
+        with self.lock:
+            self._free(p)
+            (p.work / "mob.yaml").write_text(mob.text(spec), "utf-8", newline="\n")
+            if not x["settings"].get("mob", "").strip():
+                p.save({**x, "settings": {**x["settings"], "mob": "auto"}})
+        self.start(p, alone=True)
+        return {}
+
+    def _free(self, p):
+        if p.name in self.queued or self.now and self.now[0] == p.name:
+            raise Refused(409, "もう作業中です")
+
+    def place(self, p, folder, write):
+        """Into a mod project: the plan, or the files themselves."""
+        if not isinstance(folder, str) or not folder.strip() or not Path(folder.strip()).expanduser().is_dir():
+            raise Refused(400, "MODのフォルダーが見つかりません")
+        folder = str(Path(folder.strip()).expanduser())
+        with self.lock:
+            self._free(p)
+            try:
+                r = deploy.deploy(p.work / "model", folder, None, write is True)
+            except FactoryError as e:
+                raise Refused(409, str(e)) from e
+            p.save({**p.about(), "mod": folder})
+        return {"id": r["id"], "written": r["written"], "todo": r["todo"], "notes": r["notes"], "mob": r["use"].get("mob")}
 
     def files(self, p):
         w = p.work / "model"
@@ -330,14 +392,14 @@ class Studio:
 
     # ------------------------------------------------ work
 
-    def start(self, p, ask=None, pictures=()):
+    def start(self, p, ask=None, pictures=(), alone=False):
         x = p.about()
         if not x["files"] and not any(x["settings"].get(k, "").strip() for k in ("text", "moves")):
             raise Refused(400, "画像か3Dモデルを入れるか、どんなものかを文章で書いてください")
         models = [f for f in x["files"] if Path(f["file"]).suffix.lower() in make.KINDS]
         if models and len(x["files"]) > 1:
             raise Refused(400, "3Dモデルは1つだけ入れてください。画像とは一緒に使えません")
-        if not (models and x["settings"].get("style") == "trace"):
+        if not (alone or models and x["settings"].get("style") == "trace"):
             c = self.claude(fresh=True)
             if not c["found"] or c["login"] is False:
                 raise Refused(409, "Claude Codeの準備が必要です。画面の上の案内を見てください")
@@ -346,8 +408,7 @@ class Studio:
         if len(pictures) > WISHES or not all(isinstance(n, str) and re.fullmatch(r"\d{4,}\.png", n) and (p.folder / "wish" / n).is_file() for n in pictures):
             raise Refused(400, f"添付した画像が見つからないか、多すぎます（{WISHES}枚まで）")
         with self.lock:
-            if p.name in self.queued or self.now and self.now[0] == p.name:
-                raise Refused(409, "もう作業中です")
+            self._free(p)
             x.pop("error", None)
             ask = {"text": ask.strip(), "pictures": list(pictures)} if ask else x.get("ask")          # a wish that was interrupted is taken up again
             if isinstance(ask, str):                            # from before there were pictures
@@ -495,7 +556,7 @@ def open_game(model, name, notes):
     meta["pack"]["min_format"] = max(meta["pack"]["min_format"], 82)
     (to / "pack.mcmeta").write_text(json.dumps(meta), "utf-8", newline="\n")
     steps = notes / "play.txt"
-    steps.write_text("\n".join(scene(model / "asset", name)) + "\n", "utf-8", newline="\n")
+    steps.write_text("\n".join(scene(model / "asset", name, bool(list(to.glob("data/*/model_engine/**/mob.json"))))) + "\n", "utf-8", newline="\n")
     with open(notes / "play.log", "wb") as f:
         p = _start([str(w), "runClient", f"-PgameCheck={steps}", "--console=plain"], root, f)
     mark.write_text(f"{p.pid}\n", "utf-8")
@@ -527,7 +588,7 @@ def play(folder):
     return 0
 
 
-def scene(root, pack):
+def scene(root, pack, alive=False):
     """Steps for GameCheck: the model at rest and once for every motion, then the game belongs to the person."""
     d = asset.read(root)
     pts = asset.soup(d, root).tri.reshape(-1, 3)
@@ -535,13 +596,21 @@ def scene(root, pack):
     gap = float(max(size[0], size[2]) + 1.5)
     clips = list(d["animations"]) or [""]
     far = max(float(size[1]) * 1.7, gap * min(len(clips), 4) * 0.5) + float(size[2]) / 2 + 1
-    out = [f"packs {pack}", "frames 10", "/reload", "seconds 2", "/kill @e[type=model_engine_test:display]", "/kill @e[type=minecraft:text_display]", "/tick unfreeze", "/time set noon", "/weather clear",
+    out = [f"packs {pack}", "frames 10", "/reload", "seconds 2", "/kill @e[type=model_engine_test:display]", "/kill @e[type=model_engine_test:mob]", "/kill @e[type=minecraft:text_display]", "/tick unfreeze", "/time set noon", "/weather clear", "/gamerule spawn_mobs false", "/kill @e[type=minecraft:slime]",
            "/forceload add -32 -32 32 32"]
     for i, c in enumerate(clips):
         x = round((i - (len(clips) - 1) / 2) * -gap, 2)
-        out.append(f'/summon model_engine_test:display {x} -60 0 {{model:"{d["id"]}",clip:"{"loop:" + c if c else ""}",Rotation:[180f,0f]}}')
+        out.append(f'/summon model_engine_test:display {x} -60 0 {{model:"{d["id"]}",clip:"{"loop:" + c if c else ""}",Silent:1b,Rotation:[180f,0f]}}')
         if c:
             out.append(f'/summon minecraft:text_display {x} {round(-59.4 + float(size[1]), 2)} 0 {{text:"{c}",billboard:"center"}}')
+    if alive:                                           # one that lives, in a pen with steps to climb, behind the player
+        r = int(max(4, np.ceil(gap)))
+        x, z = 0, -int(np.ceil(far)) - r - 3
+        box = f"{x - r} -60 {z - r} {x + r} -60 {z + r}"
+        out += [f"/fill {box} minecraft:oak_fence outline", f"/fill {x - r + 1} -60 {z - r + 1} {x + r - 1} -60 {z + r - 1} minecraft:air", f"/fill {x} -60 {z} {x + 1} -60 {z + 1} minecraft:stone_slab",
+                f"/fill {x + 2} -60 {z} {x + 2} -60 {z + 1} minecraft:stone", f'/summon model_engine_test:mob {x - r / 2} -60 {z - r / 2} {{model:"{d["id"]}",PersistenceRequired:1b}}',
+                f'/summon minecraft:text_display {x} {round(-58.4 + float(size[1]), 2)} {z} {{text:"MOB",billboard:"center"}}',
+                '/tellraw @a {text:"後ろを向くと、柵の中に生きているMOBがいます。サバイバルで近づくか、叩いてみてください（/gamemode survival）",color:"yellow"}']
     return [*out, f"camera 0 {round(-60 + max(float(size[1]) * 0.7, 1.7), 2)} {round(-far, 2)} 0 6", "seconds 2", "play"]
 
 
@@ -634,7 +703,7 @@ def handler(studio):
             if part[0] == "files" and len(part) == 3:
                 p = studio.project(part[1])
                 f = (p.folder / part[2]).resolve()
-                if not f.is_relative_to(p.folder.resolve()) or f.suffix.lower() not in (*analyze.KINDS, ".gif", ".mp4") or not f.is_file():
+                if not f.is_relative_to(p.folder.resolve()) or f.suffix.lower() not in (*analyze.KINDS, ".gif", ".mp4", ".wav") or not f.is_file():
                     raise Refused(404, "not found")
                 return self._file(f)
             if part[0] == "download" and len(part) == 3:
@@ -667,6 +736,9 @@ def handler(studio):
                 return self._send(200, studio.create(x))
             if part == ["login"]:
                 return self._send(200, studio.log_in())
+            if len(part) == 2 and part[0] in ("mob", "place"):
+                p = studio.project(part[1])
+                return self._send(200, studio.live(p, x.get("settings")) if part[0] == "mob" else studio.place(p, x.get("project"), x.get("write")))
             if len(part) == 2 and part[0] in ("start", "stop", "ask", "again", "play", "show"):
                 p = studio.project(part[1])
                 do = {"start": lambda: studio.start(p), "stop": lambda: studio.stop(p), "ask": lambda: studio.start(p, str(x.get("text") or ""), x.get("pictures") if isinstance(x.get("pictures"), list) else ()),

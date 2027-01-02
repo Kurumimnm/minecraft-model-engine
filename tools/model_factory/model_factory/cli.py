@@ -232,6 +232,20 @@ def cmd_effect(a):
     return 0
 
 
+def cmd_sound(a):
+    from . import sounds
+    r = sounds.attach(a.asset, sounds.read(a.sounds), a.out)
+    _print(r)
+    log.info("%d sounds -> %s", len(r["sounds"]), Path(a.out) / "sounds")
+    return 0
+
+
+def cmd_mob(a):
+    from . import mob
+    _print(mob.attach(a.asset, mob.read(a.settings) if a.settings else None, a.out))
+    return 0
+
+
 def cmd_pipeline(a):
     told = {k: getattr(a, k) for k in (*pipeline.OPTIONS, "command") if k != "text" and hasattr(a, k)}
     told["improve"] = a.improve or None
@@ -244,7 +258,7 @@ def cmd_pipeline(a):
 
 
 def cmd_deploy(a):
-    r = dp.deploy(a.result, a.project, a.name, a.write and not a.dry_run, a.force)
+    r = dp.deploy(a.result, a.project, a.name, a.write and not a.dry_run, a.force, not a.no_java)
     _print(r)
     for n in r["notes"]:
         log.warning("%s", n)
@@ -464,7 +478,9 @@ def main(argv=None):
     c.add_argument("--improve", action="store_true", help="also search for a design that follows the pictures better")
     c.add_argument("--rig", metavar="auto|TEMPLATE|none")
     c.add_argument("--motion", metavar="auto|FILE|none")
-    c.add_argument("--effects", metavar="TEXT|FILE", help="a description, or an effects.yaml")
+    c.add_argument("--effects", metavar="TEXT|FILE", help="a description, or an effects.yaml; with --auto also: auto")
+    c.add_argument("--sounds", metavar="TEXT|FILE", help="a sounds.yaml; with --auto also a description, or auto")
+    c.add_argument("--mob", metavar="TEXT|FILE|auto", help="make it a living mob: auto, a mob.yaml, or with --auto a description of how it behaves")
     c.add_argument("--project", metavar="DIR", help="the mod project it is meant for")
     c.add_argument("--name", help="its id in that project (default: the mod's namespace)")
     c.add_argument("--write", action="store_true", help="copy into the project; without it only the plan is shown")
@@ -472,6 +488,16 @@ def main(argv=None):
     c.add_argument("--redo", metavar="STEP", help="do this step and all after it again")
     c.add_argument("--jobs", type=int, default=0)
     c.set_defaults(run=cmd_pipeline)
+    c = s.add_parser("sound", help="make the sounds of a model from a sounds.yaml").add_subparsers(dest="what", required=True).add_parser("make")
+    c.add_argument("asset")
+    c.add_argument("sounds", help="sounds.yaml; docs/SOUNDS.md tells how to write one")
+    c.add_argument("--out", required=True, help="the folder with pack/; sounds/ to listen to goes next to it")
+    c.set_defaults(run=cmd_sound)
+    c = s.add_parser("mob", help="make a living mob of a finished model").add_subparsers(dest="what", required=True).add_parser("make")
+    c.add_argument("asset")
+    c.add_argument("settings", nargs="?", help="mob.yaml; without it everything comes from the model (docs/MOB.md)")
+    c.add_argument("--out", required=True, help="the folder with pack/")
+    c.set_defaults(run=cmd_mob)
     c = s.add_parser("studio", help="all of it in the browser: upload, settings, progress and result")
     c.add_argument("--folder", default="~/ModelStudio", help="where the models are kept (default: ~/ModelStudio)")
     c.add_argument("--port", type=int, default=8765)
@@ -487,6 +513,7 @@ def main(argv=None):
     c.add_argument("--write", action="store_true", help="carry out the plan; without it nothing is written")
     c.add_argument("--dry-run", action="store_true", help="show the plan only, which is the default")
     c.add_argument("--force", action="store_true", help="replace files of others too; they are kept in model_engine_backup/")
+    c.add_argument("--no-java", action="store_true", help="write no class for a mob")
     c.set_defaults(run=cmd_deploy)
     c = s.add_parser("doctor", help="show memory, processors and Blender as the tool sees them")
     c.set_defaults(run=cmd_doctor)

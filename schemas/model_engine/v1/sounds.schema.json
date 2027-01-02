@@ -1,0 +1,312 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Model Engine sound file v1",
+ "description": "sounds.yaml: what `model_factory sound make` turns into .ogg files and the times at which they are heard. See docs/SOUNDS.md",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "schemaVersion",
+  "sounds"
+ ],
+ "properties": {
+  "schemaVersion": {
+   "const": 1
+  },
+  "sounds": {
+   "type": "array",
+   "minItems": 1,
+   "maxItems": 40,
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "id",
+     "seconds",
+     "layers"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]{1,40}$"
+     },
+     "seconds": {
+      "type": "number",
+      "minimum": 0.05,
+      "maximum": 15,
+      "description": "length"
+     },
+     "volume": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "1 is as loud as a file can be"
+     },
+     "variants": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 6,
+      "description": "different takes; the game picks one by chance"
+     },
+     "distance": {
+      "type": "integer",
+      "minimum": 4,
+      "maximum": 128,
+      "description": "blocks at which it can just be heard; 16 is usual"
+     },
+     "echo": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "how large the room is"
+     },
+     "drive": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "overdriven"
+     },
+     "seed": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "note": {
+      "type": "string",
+      "maxLength": 200
+     },
+     "layers": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "use"
+       ],
+       "properties": {
+        "use": {
+         "enum": [
+          "voice",
+          "tone",
+          "noise",
+          "whoosh",
+          "hit",
+          "rumble",
+          "crackle",
+          "chime"
+         ],
+         "description": "voice: throat of a creature; tone: one plain tone; noise: wind, breath, hiss; whoosh: something passing by, wings; hit: a blow on a material; rumble: deep shaking; crackle: fire, bones, electricity; chime: bell, crystal"
+        },
+        "at": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 15,
+         "description": "seconds after the start"
+        },
+        "seconds": {
+         "type": "number",
+         "minimum": 0.02,
+         "maximum": 15,
+         "description": "how long; default: to the end"
+        },
+        "volume": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 2,
+         "description": "1 is usual"
+        },
+        "pitch": {
+         "type": "number",
+         "minimum": 20,
+         "maximum": 8000,
+         "description": "Hz at the start"
+        },
+        "to": {
+         "type": "number",
+         "minimum": 20,
+         "maximum": 8000,
+         "description": "Hz at the end"
+        },
+        "bend": {
+         "type": "number",
+         "minimum": -1,
+         "maximum": 1,
+         "description": "rises to a peak (positive) or falls to a hollow (negative) in the middle, in octaves"
+        },
+        "attack": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 5,
+         "description": "seconds until it is at full volume"
+        },
+        "release": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 10,
+         "description": "seconds to fade out at the end"
+        },
+        "rough": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 1,
+         "description": "0 clean, 1 harsh and broken"
+        },
+        "breath": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 1,
+         "description": "share of air in a voice"
+        },
+        "bright": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 1,
+         "description": "0 dull, 1 sharp"
+        },
+        "vibrato": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 1,
+         "description": "trembling"
+        },
+        "size": {
+         "type": "number",
+         "minimum": 0.2,
+         "maximum": 8,
+         "description": "size of the throat or the thing that is hit, 1 is that of a person; larger sounds deeper"
+        },
+        "mouth": {
+         "type": "string",
+         "pattern": "^[aiueomn]{1,8}$",
+         "description": "how the mouth opens over time, such as oa (opens) or aon (closes)"
+        },
+        "material": {
+         "enum": [
+          "stone",
+          "wood",
+          "metal",
+          "glass",
+          "dirt",
+          "bone",
+          "flesh"
+         ]
+        },
+        "wave": {
+         "enum": [
+          "sine",
+          "triangle",
+          "square",
+          "saw"
+         ]
+        },
+        "low": {
+         "type": "number",
+         "minimum": 20,
+         "maximum": 16000,
+         "description": "Hz, lower edge of noise"
+        },
+        "high": {
+         "type": "number",
+         "minimum": 20,
+         "maximum": 20000,
+         "description": "Hz, upper edge"
+        },
+        "density": {
+         "type": "number",
+         "minimum": 1,
+         "maximum": 400,
+         "description": "crackles a second"
+        },
+        "repeat": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 32
+        },
+        "every": {
+         "type": "number",
+         "minimum": 0.02,
+         "maximum": 5,
+         "description": "seconds between repeats"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "plays": {
+   "type": "array",
+   "maxItems": 64,
+   "description": "with the motions",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "clip",
+     "sound"
+    ],
+    "properties": {
+     "clip": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]{1,40}$"
+     },
+     "sound": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]{1,40}$"
+     },
+     "at": {
+      "anyOf": [
+       {
+        "type": "number",
+        "minimum": 0
+       },
+       {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 60
+       }
+      ],
+      "description": "seconds, start, or the name of an event of the clip such as step_*"
+     },
+     "delay": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 10,
+      "description": "seconds"
+     },
+     "volume": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 4,
+      "description": "1 is usual; more than 1 only reaches farther"
+     },
+     "pitch": {
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 2,
+      "description": "1 is as made"
+     }
+    }
+   }
+  },
+  "voice": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "for a mob: what it says by itself",
+   "properties": {
+    "ambient": {
+     "type": "string",
+     "pattern": "^[a-z0-9_]{1,40}$"
+    },
+    "hurt": {
+     "type": "string",
+     "pattern": "^[a-z0-9_]{1,40}$"
+    },
+    "death": {
+     "type": "string",
+     "pattern": "^[a-z0-9_]{1,40}$"
+    }
+   }
+  }
+ }
+}

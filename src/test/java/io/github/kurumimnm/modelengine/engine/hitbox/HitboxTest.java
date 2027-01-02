@@ -73,4 +73,13 @@ class HitboxTest {
         assertNull(Timelines.playing(s, 140));
         assertNull(Timelines.playing(s, 99));
     }
+
+    @Test
+    void theBoxOfAHeadTurnsAboutTheNeck() {
+        float[] box = {-0.25f, 1, -1.5f, 0.25f, 1.5f, -0.5f};
+        float[] right = ModelHitboxes.turned(box, 0, new float[] {0, 1.25f, 0}, 90, 0);
+        assertArrayEquals(new float[] {0.5f, 1, -0.25f, 1.5f, 1.5f, 0.25f}, right, 1e-4f);
+        float[] down = ModelHitboxes.turned(box, 0, new float[] {0, 1.25f, 0}, 0, 90);
+        assertArrayEquals(new float[] {-0.25f, -0.25f, -0.25f, 0.25f, 0.75f, 0.25f}, down, 1e-4f);
+    }
 }

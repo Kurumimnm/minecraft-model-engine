@@ -5,6 +5,8 @@ import io.github.kurumimnm.modelengine.engine.combat.PerformancePayload;
 import io.github.kurumimnm.modelengine.engine.combat.TimelineRegistry;
 import io.github.kurumimnm.modelengine.engine.combat.Timelines;
 import io.github.kurumimnm.modelengine.engine.hitbox.HitboxRegistry;
+import io.github.kurumimnm.modelengine.engine.mob.MobDefinition;
+import io.github.kurumimnm.modelengine.engine.sound.ModelSounds;
 import net.minecraft.resources.Identifier;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
@@ -23,10 +25,12 @@ public final class ModelEngine {
         modBus.addListener(RegisterPayloadHandlersEvent.class, event -> event.registrar("1")
                 .playToClient(PerformancePayload.Start.TYPE, PerformancePayload.Start.CODEC)
                 .playToClient(PerformancePayload.Stop.TYPE, PerformancePayload.Stop.CODEC));
-        NeoForge.EVENT_BUS.addListener(AddServerReloadListenersEvent.class, event -> event.addListener(
-                Identifier.fromNamespaceAndPath(MOD_ID, "timelines"), TimelineRegistry.INSTANCE));
-        NeoForge.EVENT_BUS.addListener(AddServerReloadListenersEvent.class, event -> event.addListener(
-                Identifier.fromNamespaceAndPath(MOD_ID, "hitboxes"), HitboxRegistry.SERVER));
+        NeoForge.EVENT_BUS.addListener(AddServerReloadListenersEvent.class, event -> {
+            event.addListener(Identifier.fromNamespaceAndPath(MOD_ID, "timelines"), TimelineRegistry.INSTANCE);
+            event.addListener(Identifier.fromNamespaceAndPath(MOD_ID, "hitboxes"), HitboxRegistry.SERVER);
+            event.addListener(Identifier.fromNamespaceAndPath(MOD_ID, "sounds"), ModelSounds.SERVER);
+            event.addListener(Identifier.fromNamespaceAndPath(MOD_ID, "mobs"), MobDefinition.SERVER);
+        });
         Timelines.register(NeoForge.EVENT_BUS);
         LOGGER.info("Model Engine loaded");
     }

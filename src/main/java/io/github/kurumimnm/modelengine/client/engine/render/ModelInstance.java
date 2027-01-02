@@ -14,9 +14,15 @@ public final class ModelInstance {
     private Object controller;
     private int generation = -1;
     private int level;
+    /** How far head and feet have got; see Natural. */
+    final Natural natural = new Natural();
 
     public ModelInstance(Identifier id) {
         this.id = id;
+    }
+
+    public Identifier id() {
+        return id;
     }
 
     public void setModel(Identifier id) {

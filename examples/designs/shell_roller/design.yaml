@@ -6,6 +6,7 @@ title: 殻の転がり屋
 unit: pixel
 size: [15.5, 17, 33]
 motion: motion.yaml
+effects: effects.yaml
 source: {analyzer: manual, text: 殻を背負った低い四つ脚。急ぐときは体を丸めて球になり、転がって進む。}
 mode: direct_cuboid
 materials:

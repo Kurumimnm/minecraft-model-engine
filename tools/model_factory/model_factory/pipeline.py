@@ -1,9 +1,9 @@
 """One command from pictures, words or a 3D model to files in a mod project. Steps can be repeated, and nothing is done twice.
 
-    pictures, words:  brief > design > check > [improve] > rig > generate > effect > inspect > deploy
-    design.yaml:                       check > [improve] > rig > generate > effect > inspect > deploy
+    pictures, words:  brief > design > check > [improve] > rig > generate > effect > sound > mob > inspect > deploy
+    design.yaml:                       check > [improve] > rig > generate > effect > sound > mob > inspect > deploy
     3D model:       the same as pictures: it is drawn from all sides and designed anew (style remake)
-    3D model, style trace:                                         convert  > effect > inspect > deploy
+    3D model, style trace:                                         convert  > effect > sound > mob > inspect > deploy
 
 Every step leaves its result in the folder and a line in pipeline.json: done, failed or waiting, with a fingerprint of what
 it was made from. Starting again with the same folder goes on where it stopped, and repeats only what changed.
@@ -21,7 +21,7 @@ import shutil
 import time
 from pathlib import Path
 
-from . import analyze, animation, asset, deploy, designer, edit, effects, generate, improve, make, performance, remake
+from . import analyze, animation, asset, deploy, designer, edit, effects, generate, improve, make, mob, performance, remake, sounds
 from . import config as conf
 from . import design as ds
 from .errors import EXIT_NEEDS_REVIEW, ConfigError, FactoryError, InputError, OutputError, ValidationError
@@ -29,7 +29,7 @@ from .errors import EXIT_NEEDS_REVIEW, ConfigError, FactoryError, InputError, Ou
 log = logging.getLogger("model_factory")
 TOOL = "model_factory pipeline"
 OPTIONS = {"id": None, "text": None, "height": None, "forward": None, "quality": "standard", "style": "remake", "analyzer": "session", "improve": False, "rig": "auto",
-           "motion": "auto", "effects": None, "project": None, "name": None}
+           "motion": "auto", "effects": None, "sounds": None, "mob": None, "project": None, "name": None}
 
 
 class Wait(Exception):
@@ -117,7 +117,7 @@ class Run:
         s = [("brief", self.brief), ("design", self.design)] if self.briefed else [("convert", self.convert)] if self.traced else []
         if not self.traced:
             s = [*s, ("check", self.check), *([("improve", self.improve)] if o["improve"] else []), ("rig", self.rig), ("generate", self.generate)]
-        return [*s, ("effect", self.effect), ("inspect", self.inspect), *([("deploy", self.deploy)] if o["project"] else [])]
+        return [*s, ("effect", self.effect), ("sound", self.sound), ("mob", self.mob), ("inspect", self.inspect), *([("deploy", self.deploy)] if o["project"] else [])]
 
     def save(self):
         self.out.mkdir(parents=True, exist_ok=True)
@@ -166,11 +166,20 @@ class Run:
 
         def go():
             if self.auto and (broken or not f.is_file()):
-                designer.Designer(f.parent, designer.ROUNDS if self.rounds is None else self.rounds, self.state["options"]["motion"] == "auto").write()
+                designer.Designer(f.parent, designer.ROUNDS if self.rounds is None else self.rounds, self.state["options"]["motion"] == "auto", self._dress()).write()
             if not f.is_file():
                 raise Wait(f"read {f.parent / 'brief.json'} and {analyze.GUIDE}, look at the pictures, and write {f}. Then start the same command again")
             return {"design": None}
         return _hash(f.is_file(), *(["unfinished"] if self.auto and designer.unfinished(f.parent) else [])), go
+
+    def _dress(self):
+        """What the designer is to add besides shape and motions: a wish in words, or auto. A file is taken as it is."""
+        o = self.state["options"]
+        return {k: o[k] for k in ("effects", "sounds", "mob") if o[k] and not self._is_file(o[k])}
+
+    @staticmethod
+    def _is_file(x):
+        return bool(x and re.fullmatch(r"[^\n]{1,400}\.ya?ml", x))
 
     def check(self):
         f = self.source()
@@ -221,7 +230,7 @@ class Run:
     def _design(self):
         """Changes when the design or its motions do."""
         f = self.source()
-        return _hash(f, *(p for p in [f.parent / "motion.yaml"] if p.is_file()))
+        return _hash(f, *(p for p in [f.parent / f"{n}.yaml" for n in ("motion", "effects", "sounds", "mob")] if p.is_file()))
 
     def _motion(self, d):
         m = self.state["options"]["motion"]
@@ -279,7 +288,8 @@ class Run:
     def effect(self):
         root, o = self.work / "asset", self.state["options"]
         mine, e = self.out / "effects.yaml", o["effects"]
-        given = Path(e) if e and re.fullmatch(r"[^\n]{1,400}\.ya?ml", e) else None
+        given = Path(e) if self._is_file(e) else None
+        e = None if e == "auto" else e                      # only a designer can choose
         told = ds.load(self.best()).get("effects") if not self.traced and self.best().is_file() else None
 
         def go():
@@ -302,6 +312,37 @@ class Run:
                     "review": bool(lost or r["kept_by_hand"])}
         made = [self.state["steps"].get(n, {}).get("at") for n in ("convert", "generate")]      # they write the pack anew, without effects
         return _hash(made, e, given, mine, told), go
+
+    def sound(self):
+        root, o = self.work / "asset", self.state["options"]
+        given = Path(o["sounds"]) if self._is_file(o["sounds"]) else None
+        f = given or next((p for p in (self.source().parent / "sounds.yaml", self.out / "sounds.yaml") if p.is_file()), None)
+
+        def go():
+            if not f:
+                shutil.rmtree(self.work / "sounds", ignore_errors=True)
+                sounds.remove(self.work / "pack", asset.read(root)["id"])
+                return {"skipped": "nobody wrote sounds.yaml; docs/SOUNDS.md tells how" if o["sounds"] else "no sounds were asked for", "review": o["sounds"] not in (None, "auto")}
+            r = sounds.attach(root, sounds.read(f), self.work)
+            return {"sounds": list(r["sounds"]), "voice": r["voice"]}
+        made = [self.state["steps"].get(n, {}).get("at") for n in ("convert", "generate")]
+        return _hash(made, str(f), f), go
+
+    def mob(self):
+        """What the designer wrote, or the file that was given, and on top of it what a person set."""
+        root, o = self.work / "asset", self.state["options"]
+        given = Path(o["mob"]) if self._is_file(o["mob"]) else None
+        files = [p for p in (given or self.source().parent / "mob.yaml", self.out / "mob.yaml") if p.is_file()]
+
+        def go():
+            if not o["mob"]:
+                mob.remove(self.work / "pack", asset.read(root)["id"])
+                (self.work / "mob.report.json").unlink(missing_ok=True)
+                return {"skipped": "no mob was asked for"}
+            f = mob.attach(root, mob.together(*(mob.read(p) for p in files)), self.work)
+            return {"settings": f["settings"], "attacks": [a["clip"] for a in f["attacks"]], "can": f["can"]}
+        made = [self.state["steps"].get(n, {}).get("at") for n in ("convert", "generate", "effect")]     # it shows their effects with its attacks
+        return _hash(made, bool(o["mob"]), files and [str(p) for p in files], *files), go
 
     def inspect(self):
         """Everything once more, as the game will read it."""
@@ -338,6 +379,7 @@ class Run:
             if not self.briefed or not self.source().is_file():
                 raise InputError("there is no design here yet that could be changed")
             self.save()
+            self._fold()
             try:
                 changed = designer.Designer(self.source().parent).change(self.work, self.wish, self.shown)
             except FactoryError as e:
@@ -370,6 +412,13 @@ class Run:
         self.state["polished"] = self._design()
         self.save()
         return self._pass(until, write) if again else code
+
+    def _fold(self):
+        """What a person set goes to the designer's file, or it would win over what they ask for now."""
+        mine, f = self.out / "mob.yaml", self.source().parent / "mob.yaml"
+        if mine.is_file():
+            f.write_text(mob.text(mob.together(mob.read(f) if f.is_file() else None, mob.read(mine))), "utf-8", newline="\n")
+            mine.unlink()
 
     def _wrong(self):
         s = self.state["steps"]

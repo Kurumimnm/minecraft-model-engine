@@ -1,0 +1,10 @@
+# 殻の獣の暮らし。書き方は docs/MOB.md。書かないことは、モデルの大きさと動きから決まる
+schemaVersion: 1
+name: 殻の獣
+kind: neutral              # 手を出されなければ、おとなしい
+health: 24
+damage: 4
+armor: 4
+attacks:
+  - {clip: headbutt, parts: [head]}
+weak: {head: 1.5, body: 0.7}   # 殻は硬い

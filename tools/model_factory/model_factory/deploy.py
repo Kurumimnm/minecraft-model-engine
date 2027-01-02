@@ -16,7 +16,7 @@ import tempfile
 import tomllib
 from pathlib import Path
 
-from . import asset, hitbox, performance
+from . import asset, hitbox, mob, performance, sounds
 from . import config as conf
 from .errors import InputError, OutputError, ValidationError
 
@@ -64,7 +64,17 @@ def project(path):
         notes.append(f"the NeoForge version of the project was not found; the engine is made for {LOADER}.x")
     elif not loader.startswith(LOADER + "."):
         notes.append(f"the project uses NeoForge {loader}; the engine is made for {LOADER}.x")
-    return {"root": root, "resources": res, "mods": mods, "neoforge": loader, "notes": notes}
+    return {"root": root, "resources": res, "package": _package(root, props), "mods": mods, "neoforge": loader, "notes": notes}
+
+
+def _package(root, props):
+    """Where the classes of the mod are: next to the one with @Mod."""
+    for p in sorted((root / "src" / "main" / "java").rglob("*.java")):
+        text = p.read_text("utf-8", "replace")
+        if re.search(r"^\s*@Mod\(", text, re.M) and "extends ModelMob" not in text and (m := re.search(r"^package\s+([\w.]+)\s*;", text, re.M)):
+            return m[1]
+    g = props.get("mod_group_id") or props.get("group") or ""
+    return g if re.fullmatch(r"[a-z_]\w*(\.[a-z_]\w*)*", g) else None
 
 
 def _source(path):
@@ -89,10 +99,13 @@ def _rename(x, old, new):
         for was, now in ((f"{a}:{b}", f"{c}:{d}"), (f"{a}:textures/vfx/{b}", f"{c}:textures/vfx/{d}")):
             if x == was or x.startswith(was + "/"):
                 return now + x[len(was):]
+        was, now = (sounds.space(":".join(i)) for i in (old, new))
+        if x.startswith(was + ":"):
+            return now + x[len(was):]
     return x
 
 
-def files(pack, name=None):
+def files(pack, name=None, title=None):
     """{path below resources: bytes} under a new id, and the id. Every file is checked."""
     pack = Path(pack)
     models = sorted(p for p in pack.glob("assets/*/model_engine/**/model.json") if p.parent.name not in ("lod1", "lod2"))
@@ -112,8 +125,9 @@ def files(pack, name=None):
             continue
         for a, b in ((f"assets/{old[0]}/model_engine/{old[1]}", f"assets/{new[0]}/model_engine/{new[1]}"),
                      (f"assets/{old[0]}/textures/vfx/{old[1]}", f"assets/{new[0]}/textures/vfx/{new[1]}"),
-                     (f"data/{old[0]}/model_engine/{old[1]}", f"data/{new[0]}/model_engine/{new[1]}")):
-            if rel.startswith(a + "/"):
+                     (f"data/{old[0]}/model_engine/{old[1]}", f"data/{new[0]}/model_engine/{new[1]}"),
+                     *((f"assets/{sounds.space(':'.join(old))}{x}", f"assets/{sounds.space(':'.join(new))}{x}") for x in ("/sounds.json", "/sounds"))):
+            if rel == a or rel.startswith(a + "/"):
                 to = b + rel[len(a):]
                 break
         else:
@@ -129,10 +143,17 @@ def files(pack, name=None):
             if old != new:
                 data = (json.dumps(_rename(json.loads(data), old, new), separators=(",", ":")) + "\n").encode()
             out[rel.replace(f"/{old[0]}/model_engine/{old[1]}/", f"/{new[0]}/model_engine/{new[1]}/")] = data
+    if f"data/{new[0]}/model_engine/{new[1]}/mob.json" in out:
+        out.update(mob.extras(":".join(new), d, models[0].parent, title))
     return out, ":".join(new), d
 
 
-def plan(source, target, name=None):
+def _home(p, rel):
+    """Everything goes below the resources, except for the class of a mob."""
+    return p / "src" / "main" / rel if rel.startswith("java/") else p / "src" / "main" / "resources" / rel
+
+
+def plan(source, target, name=None, code=True):
     """What would happen, without touching anything."""
     home, pack = _source(source)
     p = project(target)
@@ -140,7 +161,17 @@ def plan(source, target, name=None):
         space = next(iter(pack.glob("assets/*/model_engine"))).parent.name
         m = next(q for q in sorted(pack.glob("assets/*/model_engine/**/model.json")) if q.parent.name not in ("lod1", "lod2"))
         name = f"{space if space in p['mods'] else p['mods'][0]}:{m.parent.relative_to(m.parents[len(m.relative_to(pack).parts) - 4]).as_posix()}"
-    out, ident, d = files(pack, name)
+    about = home / "mob.report.json"
+    title = json.loads(about.read_text("utf-8")).get("name") if about.is_file() else None
+    out, ident, d = files(pack, name, title)
+    notes = list(p["notes"])
+    if code and any(n.endswith("/mob.json") for n in out):
+        space = ident.split(":")[0]
+        if space in p["mods"] and p["package"]:
+            n, text = mob.java(ident, space, p["package"] + ".mob", title)
+            out["/".join(["java", *p["package"].split("."), "mob", n])] = text.encode()
+        else:
+            notes.append("no class was written for the mob: " + ("its namespace is not one of the mods of the project" if space not in p["mods"] else "no class with @Mod was found") + ". docs/MOB.md shows how to write it")
     record = home / "deploy.json"
     try:
         past = json.loads(record.read_text("utf-8")) if record.is_file() else {}
@@ -148,9 +179,8 @@ def plan(source, target, name=None):
         past = {}
     mine = past.get(str(p["root"]), {}).get("files", {})
     todo = {k: [] for k in ("new", "update", "same", "conflict", "remove", "left")}
-    res = p["resources"]
     for rel, data in out.items():
-        to = res / rel
+        to, res = _home(p["root"], rel), p["root"] / "src" / "main"
         if not to.resolve().is_relative_to(p["root"]):
             raise OutputError(f"{to} leads out of the project")
         if to.is_dir() or any(q.is_file() for q in to.parents if q.is_relative_to(res)):
@@ -159,29 +189,31 @@ def plan(source, target, name=None):
             todo["new"].append(rel)
         else:
             now = _sha(to.read_bytes())
+            if rel.startswith("java/") and now not in (_sha(data), mine.get(rel)):
+                todo["left"].append(rel)            # a class belongs to whoever works on it
+                continue
             todo["same" if now == _sha(data) else "update" if now == mine.get(rel) else "conflict"].append(rel)
     for rel, sha in mine.items():           # ours from last time, and not needed any more
-        to = res / rel
+        to = _home(p["root"], rel)
         if rel not in out and to.is_file() and to.resolve().is_relative_to(p["root"]):
             todo["remove" if _sha(to.read_bytes()) == sha else "left"].append(rel)
-    notes = list(p["notes"])
     if ident.split(":")[0] not in p["mods"]:
         notes.append(f"the namespace '{ident.split(':')[0]}' is not one of the project's mods ({', '.join(p['mods'])})")
-    notes += [f"{rel} is no longer part of the model, but was changed in the project; it stays" for rel in todo["left"]]
+    notes += [f"{rel} was changed in the project; it stays as it is" if rel in out else f"{rel} is no longer part of the model, but was changed in the project; it stays" for rel in todo["left"]]
     return {"id": ident, "project": str(p["root"]), "mods": p["mods"], "neoforge": p["neoforge"], "todo": todo, "notes": notes, "use": _use(ident, d, out)}, out, record, past
 
 
 def _use(ident, d, out):
     space, name = ident.split(":")
-    lines = [n.rsplit("/", 1)[1].removesuffix(".timeline.json") for n in out if n.endswith(".timeline.json")]
+    lines = [n.split(f"/model_engine/{name}/", 1)[1].removesuffix(".timeline.json") for n in out if n.endswith(".timeline.json") and "/mob/" not in n]
     return {"model": f'Identifier.fromNamespaceAndPath("{space}", "{name}")', "clips": list(d["animations"]), "sockets": [s["id"] for s in d["sockets"]],
             "timelines": [f'Timelines.start(entity, Identifier.fromNamespaceAndPath("{space}", "{name}/{n}"), Target.NONE, listener)' for n in lines],
-            "hitbox": f'new ModelHitboxes(this, Identifier.fromNamespaceAndPath("{space}", "{name}"))  // docs/GUIDE.md, chapter 4', "look": f"/modelviewer {ident}"}
+            **({"mob": f"/summon {ident}"} if any(n.startswith("java/") for n in out) else {}), "hitbox": f'new ModelHitboxes(this, Identifier.fromNamespaceAndPath("{space}", "{name}"))  // docs/GUIDE.md, chapter 4', "look": f"/modelviewer {ident}"}
 
 
-def deploy(source, target, name=None, write=False, force=False):
+def deploy(source, target, name=None, write=False, force=False, code=True):
     """The plan, carried out when `write` is set. One conflict stops everything, unless force keeps the old files aside."""
-    r, out, record, past = plan(source, target, name)
+    r, out, record, past = plan(source, target, name, code)
     t, root = r["todo"], Path(r["project"])
     r["written"] = False
     if not write:
@@ -189,17 +221,16 @@ def deploy(source, target, name=None, write=False, force=False):
     if t["conflict"] and not force:
         raise OutputError(f"{len(t['conflict'])} files in the project differ and were not put there by this tool, for example {t['conflict'][0]}. "
                           "Nothing was written. Use another --name, or --force to replace them (the old ones are kept)")
-    res = root / "src" / "main" / "resources"
     if t["conflict"]:                       # outside of the resources, or the copies would end up in the jar
         n = 1
         while (keep := root / "model_engine_backup" / str(n)).exists():
             n += 1
         for rel in t["conflict"]:
             (keep / rel).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(res / rel, keep / rel)
+            shutil.copy2(_home(root, rel), keep / rel)
         r["backup"] = str(keep)
     for rel in [*t["new"], *t["update"], *t["conflict"]]:
-        to = res / rel
+        to = _home(root, rel)
         to.parent.mkdir(parents=True, exist_ok=True)
         h, tmp = tempfile.mkstemp(dir=to.parent, prefix=".deploy")
         try:
@@ -211,9 +242,10 @@ def deploy(source, target, name=None, write=False, force=False):
             Path(tmp).unlink(missing_ok=True)
             raise OutputError(f"cannot write {to}: {e}") from e
     for rel in t["remove"]:
-        (res / rel).unlink()
+        _home(root, rel).unlink()
+    out = {rel: data for rel, data in out.items() if rel not in t["left"]}
     for rel, data in out.items():
-        if _sha((res / rel).read_bytes()) != _sha(data):
+        if _sha(_home(root, rel).read_bytes()) != _sha(data):
             raise ValidationError(f"{rel} did not arrive as it was sent")
     past[str(root)] = {"id": r["id"], "files": {rel: _sha(data) for rel, data in out.items()}}
     asset.dump(record, past)

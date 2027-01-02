@@ -1,0 +1,10 @@
+# 殻の獣のエフェクト。書き方は docs/EFFECTS.md
+schemaVersion: 1
+effects:
+  - id: roll_dust
+    layers: [{use: dust, size: 0.5, amount: 0.5}]
+  - id: shut
+    layers: [{use: dust, size: 0.7}, {use: sparks, color: "#ffc24a", amount: 0.5, size: 0.6}]
+timelines:
+  - {id: run, clip: run, seconds: 2, events: [{at: 0, effect: roll_dust}]}
+  - {id: curl, clip: curl, events: [{at: end, effect: shut}]}

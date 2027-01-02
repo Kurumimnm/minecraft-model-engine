@@ -43,11 +43,13 @@ python -m model_factory pipeline --out work --write    # MODへのコピーま�
 | `--height` | 3Dモデルはブロック、画像からの設計は画素（16で1ブロック） |
 | `--rig` `--motion` | `auto`（既定）、ひな形やファイルの名前、`none` |
 | `--effects` | 文章か `effects.yaml` |
+| `--sounds` | `sounds.yaml`（[SOUNDS.md](SOUNDS.md)）。`--auto` と一緒なら文章か `auto` |
+| `--mob` | `auto` か `mob.yaml`（[MOB.md](MOB.md)）。`--auto` と一緒なら文章も |
 | `--improve` | 絵に近づける自動改善も行う |
 | `--until generate` | その段階で止める |
 | `--redo effect` | その段階から後をやり直す |
 
-どの段階も、`design`、`rig`、`generate`、`make`、`animate`、`effect`、`deploy` として別々にも実行できます。
+どの段階も、`design`、`rig`、`generate`、`make`、`animate`、`effect`、`sound`、`mob`、`deploy` として別々にも実行できます。
 
 ## やり直しと手直し
 

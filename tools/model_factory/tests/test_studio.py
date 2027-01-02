@@ -407,3 +407,37 @@ def test_the_model_can_be_turned_around_in_the_page(web):
     assert len(got) == len(want) and np.allclose(got[np.lexsort(got.round(2).T)].mean(0), want.mean(0), atol=2e-3)
     assert np.allclose([got.min(0), got.max(0)], [want.min(0), want.max(0)], atol=3e-3)
     assert x["hitbox"] == json.loads(json.dumps(hitbox.make(d, {n: asset.read_clip(d, root, n) for n in d["animations"]})))
+
+
+@blender
+def test_effects_and_sounds_are_written_and_can_be_corrected(web, fake):
+    (fake / "design.yaml").write_text(yaml.safe_dump(WALKER), "utf-8")
+    (fake / "motion.yaml").write_text(yaml.safe_dump(ROLL), "utf-8")
+    (fake / "effects.yaml").write_text(yaml.safe_dump({"schemaVersion": 1, "effects": [{"id": "puff", "layers": [{"use": "dust"}]}], "timelines": [{"id": "run", "clip": "run", "events": [{"at": 0, "effect": "puff"}]}]}), "utf-8")
+    (fake / "sounds.yaml").write_text(yaml.safe_dump({"schemaVersion": 1, "sounds": [{"id": "roll", "seconds": 0.3, "variants": 2, "layers": [{"use": "rumble"}]}], "plays": [{"clip": "run", "sound": "roll"}]}), "utf-8")
+    (fake / "mob.yaml").write_text("schemaVersion: 1\nkind: hostile\n", "utf-8")
+    name = web("/create", {"id": "post", "settings": {"text": "石の柱", "rounds": 1, "effects": "auto", "sounds": "低い音 x.yaml", "mob": "auto"}})[1]["name"]
+    web(f"/start/{name}", {})
+    d = until(web, name, "done", "failed")
+    assert d["status"] == "done", d["error"]
+    said = asked(fake)
+    dress = next(x["text"] for x in said if x["kind"] == "dress")
+    assert "run:" in dress and "おまかせ" in dress and "低い音 x.yaml" in dress and [x["kind"] for x in said].count("listen") == 1
+    s = d["sounds"]["sounds"]["roll"]
+    assert s["clips"] == ["run"] and len(s["files"]) == 2 and d["pictures"]["effects"]
+    assert web(f"/files/{name}/{s['files'][1]}")[1][:4] == b"RIFF"
+    pack = web.studio.project(name).work / "model/pack"
+    assert list(pack.glob("data/local/model_engine/post/run.timeline.json")) and list(pack.glob("assets/local.post/sounds/roll_2.ogg"))
+    # as a mob: written by Claude, changed by a person without asking Claude
+    assert d["mob"]["settings"]["kind"] == "hostile" and "■ mob.yaml" in dress
+    n = len(asked(fake))
+    assert web(f"/mob/{name}", {"settings": {"health": 0}})[0] == 400
+    assert web(f"/mob/{name}", {"settings": {"health": 77}})[0] == 200
+    time.sleep(0.3)
+    d = until(web, name, "done", "failed")
+    assert d["mob"]["settings"]["health"] == 77 and d["mob"]["settings"]["kind"] == "hostile" and d["mob"]["mine"] == {"health": 77} and len(asked(fake)) == n
+    assert web(f"/place/{name}", {"project": "/no/such/folder"})[0] == 400
+    # an effect that does not fit is sent back, like a wrong design
+    b = web.studio.project(name).work / "brief"
+    (b / "sounds.yaml").write_text((b / "sounds.yaml").read_text("utf-8").replace("run", "fly"), "utf-8")
+    assert "fly" in designer.Designer(b)._problems()[1]

@@ -40,7 +40,7 @@ assert "許可" in args[args.index("--append-system-prompt") + 1]
 assert "ANTHROPIC_API_KEY" not in os.environ
 text = sys.stdin.buffer.read().decode("utf-8")
 kind = ("start" if "熟練" in text else "again" if "検査した結果" in text else "look" if "設計どおりに" in text else "final" if "Blenderで造形し" in text
-        else "move" if "次は動きです" in text else "watch" if "動きを絵にしました" in text else "decide" if "何も変わっていません" in text else "ask")
+        else "move" if "次は動きです" in text else "watch" if "動きを絵にしました" in text else "dress" if "次は" in text and "演出にしたか" in text else "listen" if "音を作りました" in text else "decide" if "何も変わっていません" in text else "ask")
 resumed = args[args.index("--resume") + 1] if "--resume" in args else None
 with open(place / "asked.jsonl", "a", encoding="utf-8") as f:
     f.write(json.dumps({"kind": kind, "resumed": resumed, "text": text}, ensure_ascii=False) + "\n")
@@ -81,6 +81,13 @@ elif kind == "move" or kind == "decide" and asked[-2] == "move":
     use("Write", "motion.yaml")
     Path("motion.yaml").write_text((place / "motion.yaml").read_text("utf-8"), "utf-8")
     said = "動きを書きました。"
+elif kind == "dress":
+    for n in ("effects", "sounds", "mob"):
+        if f"■ {n}.yaml" in text:
+            assert Path("guide", f"{n.upper()}.md").is_file() and Path("guide", f"{n}.schema.json").is_file()
+            use("Write", f"{n}.yaml")
+            Path(f"{n}.yaml").write_text((place / f"{n}.yaml").read_text("utf-8"), "utf-8")
+    said = "エフェクトと音を書きました。"
 elif kind == "decide":
     pass
 elif kind == "again":
