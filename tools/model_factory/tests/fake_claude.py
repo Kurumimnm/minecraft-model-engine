@@ -35,6 +35,7 @@ if args == ["--help"]:
     raise SystemExit
 assert ("--permission-prompts" in args) == conf.get("new", True)
 assert args[0] == "-p" and "Bash" not in args[args.index("--tools") + 1] and "--strict-mcp-config" in args
+assert not any("\n" in x for x in args)                         # a .cmd on Windows would lose the rest
 assert "許可" in args[args.index("--append-system-prompt") + 1]
 assert "ANTHROPIC_API_KEY" not in os.environ
 text = sys.stdin.buffer.read().decode("utf-8")

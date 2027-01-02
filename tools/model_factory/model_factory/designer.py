@@ -197,8 +197,9 @@ class Claude:
             except (OSError, subprocess.TimeoutExpired):
                 known = ""
             self.more = ["--permission-prompts", "none"] if "--permission-prompts" in known else []
+        # one line: a claude.cmd on Windows loses everything after the first line break of an argument
         args = [self.exe, "-p", "--output-format", "stream-json", "--verbose", "--tools", TOOLS, "--permission-mode", "acceptEdits",
-                "--strict-mcp-config", "--append-system-prompt", ALONE, *self.more, *(["--resume", self.session] if self.session else [])]
+                "--strict-mcp-config", "--append-system-prompt", " ".join(ALONE.split()), *self.more, *(["--resume", self.session] if self.session else [])]
         try:
             p = subprocess.Popen(args, cwd=self.folder, env=_env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                  text=True, encoding="utf-8", errors="replace")
