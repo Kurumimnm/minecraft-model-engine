@@ -319,3 +319,31 @@ def test_another_design_from_the_same_things(web, fake):
     (p.work / "brief").mkdir(parents=True)
     (p.work / "brief/concept.md").write_text("## これは何か", "utf-8")
     assert web(f"/project/{name}")[1]["concept"] == "## これは何か"
+
+
+def test_a_file_that_is_being_replaced_is_read_a_moment_later(web, monkeypatch):
+    """As on Windows, where a file is refused while another thread replaces it."""
+    name = web("/create", {"id": "post", "settings": {"text": "x"}})[1]["name"]
+    real, left = Path.read_text, [3]
+
+    def refused(self, *a, **k):
+        if self.name == "studio.json" and left[0]:
+            left[0] -= 1
+            raise PermissionError(13, "in use")
+        return real(self, *a, **k)
+    monkeypatch.setattr(Path, "read_text", refused)
+    assert web(f"/project/{name}")[1]["id"] == "local:post" and not left[0]
+
+
+def test_the_end_is_told_together_with_its_reason(web, monkeypatch):
+    """The work may end while the answer is being put together."""
+    name = web("/create", {"id": "post", "settings": {"text": "x"}})[1]["name"]
+    s, p = web.studio, web.studio.project(name)
+    real = s.status
+
+    def status(q):
+        p.save({**p.about(), "error": "session limit"})
+        return real(q)
+    monkeypatch.setattr(s, "status", status)
+    d = web(f"/project/{name}")[1]
+    assert d["status"] == "failed" and d["error"] == "session limit"

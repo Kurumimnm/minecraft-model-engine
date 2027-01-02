@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from pathlib import Path
 
 import numpy as np
@@ -31,6 +32,17 @@ def schema(name="model"):
 def num(v, digits=6):
     """Rounded plain lists, without -0.0, so files diff cleanly and repeat exactly."""
     return (np.round(np.asarray(v, float), digits) + 0.0).tolist()
+
+
+def patient(do):
+    """Windows refuses a file for the moment in which somebody else reads or replaces it."""
+    for k in range(40):
+        try:
+            return do()
+        except PermissionError:
+            if k == 39:
+                raise
+            time.sleep(0.025)
 
 
 def dump(path: Path, data):

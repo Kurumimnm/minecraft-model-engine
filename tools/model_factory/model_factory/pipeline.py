@@ -122,7 +122,7 @@ class Run:
         self.out.mkdir(parents=True, exist_ok=True)
         tmp = self.file.with_suffix(".tmp")
         tmp.write_text(json.dumps(self.state, indent=1, ensure_ascii=False) + "\n", "utf-8", newline="\n")
-        tmp.replace(self.file)
+        asset.patient(lambda: tmp.replace(self.file))
 
     # ------------------------------------------------ steps: each gives (fingerprint of its sources, work to do)
 

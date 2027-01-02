@@ -75,7 +75,7 @@ def _stop(p):
 
 def _read(f, default=None):
     try:
-        return json.loads(Path(f).read_text("utf-8"))
+        return json.loads(asset.patient(lambda: Path(f).read_text("utf-8")))
     except (OSError, ValueError):
         return {} if default is None else default
 
@@ -95,9 +95,9 @@ class Project:
         return _read(self.file)
 
     def save(self, x):
-        tmp = self.file.with_suffix(".tmp")
+        tmp = self.file.with_suffix(f".{threading.get_ident()}.tmp")
         tmp.write_text(json.dumps(x, ensure_ascii=False, indent=1) + "\n", "utf-8", newline="\n")
-        tmp.replace(self.file)
+        asset.patient(lambda: tmp.replace(self.file))
 
     def command(self, ask=None):
         """What `pipeline` is called with. Nothing in it passes a shell."""
@@ -254,6 +254,7 @@ class Studio:
         return {"name": p.name, "title": x.get("title"), "created": x.get("created"), "status": self.status(p), "picture": face}
 
     def detail(self, p):
+        b = self.brief(p)                           # first: when it says that the work ended, what came of it is already written
         x, s = p.about(), _read(p.work / "pipeline.json")
         m = _read(p.work / "model" / "asset" / "model.json")
         try:
@@ -261,7 +262,7 @@ class Studio:
         except OSError:
             lines = []
         names = [f["name"] for f in self.files(p)]
-        return {**self.brief(p), "id": f"local:{x['id']}", "settings": x["settings"], "files": x["files"], "error": x.get("error"), "began": x.get("began"), "ended": x.get("ended"),
+        return {**b, "id": f"local:{x['id']}", "settings": x["settings"], "files": x["files"], "error": x.get("error"), "began": x.get("began"), "ended": x.get("ended"),
                 "steps": {k: {a: v.get(a) for a in ("status", "seconds", "skipped", "error", "review", "for", "plan", "placed")} for k, v in s.get("steps", {}).items()},
                 "traced": s.get("kind") == "model" and s.get("options", {}).get("style") == "trace", "answer": s.get("answer"), "concept": self.concept(p),
                 "log": lines[-400:], "pictures": p.pictures(), "downloads": names,
