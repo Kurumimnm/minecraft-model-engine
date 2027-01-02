@@ -253,8 +253,14 @@ def test_the_last_look_without_the_page(tmp_path, fake, monkeypatch, capsys):
     w.write_text('#!/bin/sh\necho CHECK now playing\nsleep 30; :\n', "utf-8")
     w.chmod(0o755)
     assert cli.main(["make", str(tmp_path / "work.glb"), "--jobs", "1"]) in (0, 10)
+    for p in (work / "pack").rglob("hitbox.json"):
+        p.unlink()                                                # as made before there were any
     monkeypatch.setattr(designer, "REPO", repo)
     assert cli.main(["play", str(work)]) == 0
+    shown = next((repo / "run/resourcepacks").iterdir())
+    assert len(list(shown.rglob("hitbox.json"))) == 2 and not list((work / "pack").rglob("hitbox.json"))
+    assert json.loads((shown / "pack.mcmeta").read_text("utf-8"))["pack"]["min_format"] >= 82
+    assert not (repo / "run/saves").exists()                      # a folder there would pass for a world
     assert '"playing"' in capsys.readouterr().out
     assert cli.main(["play", str(work)]) == 3                     # it is open already
     os.killpg(int((repo / "run/playing.pid").read_text()), 15)

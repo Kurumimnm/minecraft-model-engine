@@ -64,6 +64,8 @@ python -m model_factory play work
 
 Minecraftを開き、平らなワールドに、動きごとにモデルを並べます。そのまま歩き回って見られます。コマンドは、ゲームが開いた時点で終わり、ゲームは開いたまま残ります（初回は数分かかります。Java 25が必要です）。ゲームを開かずに見るなら、`work/model/preview/` の `turn.gif`、`sheet.png`、`motions/motions.mp4` です。
 
+並んだモデルは、剣でたたいたり矢を当てたりできます。当たると赤くなり、当たった部位の名前とダメージが画面の下に出ます。F3+B（Macは fn+F3+B）を押すと、部位ごとの当たり判定が緑の線で見えます。当たり判定がなかった頃に作ったモデルにも、開くときに付けます。
+
 ## MODの開発中にClaude Codeへ頼むとき
 
 Claude Codeは、次の順に進めてください。
@@ -81,7 +83,7 @@ python -m model_factory deploy work/model ../mymod --write             # 実際�
 python -m model_factory deploy work/model ../mymod --name mymod:statue --write
 ```
 
-- `src/main/resources` の `assets` と `data` に、モデル、テクスチャ、動き、エフェクト、時間軸を入れます。IDは、MODの名前に自動で書き換えます。
+- `src/main/resources` の `assets` と `data` に、モデル、テクスチャ、動き、当たり判定、エフェクト、時間軸を入れます。IDは、MODの名前に自動で書き換えます。
 - **自分で置いたのではないファイル、置いた後に直されたファイルが1つでもあれば、何も書かずに止まります。** `--force` を付けると置き換えますが、元のファイルはMODのフォルダーの `model_engine_backup/` に残ります。
 - 前に置いて不要になったファイルは消します。直されていれば残して知らせます。
 - NeoForgeの版が違う、エンジンへの依存が書かれていない、といった問題も知らせます。Javaとビルドの設定は書き換えません。

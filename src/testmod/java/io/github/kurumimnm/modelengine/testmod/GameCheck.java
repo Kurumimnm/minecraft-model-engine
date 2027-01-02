@@ -55,7 +55,7 @@ import net.neoforged.neoforge.common.NeoForge;
  * frames n             wait
  * seconds n            wait
  * shot name
- * packs [name ...]     enable exactly these folders of resourcepacks/, and reload
+ * packs [name ...]     enable exactly these folders of resourcepacks/, and reload; their data/ counts after /reload
  * leave                disconnect
  * join host:port
  * expect models|entities|effects|timelines|performances n
@@ -343,6 +343,7 @@ final class GameCheck {
                 repository.removePack(id);
             }
         }
+        TestMod.packs = names.stream().map(n -> "file/" + n).collect(java.util.stream.Collectors.toUnmodifiableSet());
         for (String n : names) {
             if (!repository.addPack("file/" + n)) {
                 throw new IllegalStateException("no pack " + n);

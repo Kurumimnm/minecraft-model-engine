@@ -186,6 +186,45 @@ static final class RobotRenderer extends ModelEntityRenderer<Robot> {
 
 遊ぶときは、エンジンのjarと自分のMODのjarを両方 `mods` に入れます。
 
+### 当たり判定を付ける
+
+モデルを作ると、形と動きから当たり判定のデータ（`hitbox.json`）も自動でできます。頭、体、脚などの部位ごとに箱があり、歩く、転がる、翼を広げるといった動きに付いていきます。別の姿に変わる動きでは、そのとき見えている姿の箱だけに当たります。剣、矢、右クリックは、この箱に当たります。
+
+ファイルは `assets/<MOD ID>/model_engine/<モデル名>/` と `data/<MOD ID>/model_engine/<モデル名>/` の両方に同じものを置きます（`assets` は照準、`data` はダメージの判定に使います）。`deploy` は両方に置きます。Entityには次を書きます。
+
+```java
+public class Beast extends Monster implements Hittable {
+    private final ModelHitboxes hitboxes = new ModelHitboxes(this, MODEL);
+
+    @Override public ModelHitboxes hitboxes() { return hitboxes; }
+    @Override public boolean isPickable() { return !hitboxes.isReady(); }   // 足元の箱ではなく、部位に当てる
+
+    @Override
+    public void tick() {
+        super.tick();
+        hitboxes.tick(STEPS, 1);        // 描画で使う Locomotion と、描画の大きさ。サーバーとクライアントの両方で呼ぶ
+    }
+
+    @Override                           // 壁や穴にぶつかる箱も、モデルに合わせる
+    protected EntityDimensions getDefaultDimensions(Pose pose) {
+        return ModelHitboxes.dimensions(this, MODEL, super.getDefaultDimensions(pose));
+    }
+
+    @Override                           // 省略できる。部位ごとにダメージを変えるとき
+    public boolean hurtPart(ServerLevel level, String part, DamageSource source, float damage) {
+        return hurtServer(level, source, part.equals("head") ? damage * 2 : damage);
+    }
+}
+```
+
+- 動きを自分で選んでいるなら `hitboxes.tick("run", 秒, 1)` のように、動きの名前と時刻を渡します。`Timelines` で始めた動きには、何も書かなくても合わせます。
+- **攻撃する側**にも使えます。`damage_window_start` から `damage_window_end` の間、毎tick `hitboxes.touching(part -> part.startsWith("head"))` を呼ぶと、その部位に触れている相手が返ります。同じ相手に何度も当てないための記録と、ダメージは、自分のMODで書きます。
+- モデルを1倍以外の大きさで描くときは、`tick` の最後の数字を描画の大きさに変え、`getDefaultDimensions` の結果にも `.scale(大きさ)` を付けます。
+- F3+B（Macは fn+F3+B）で、部位の箱が緑の線で見えます。部位の名前は `hitbox.json` の `parts` にあります。
+- 箱はいつもブロックの向きにそろっています（Minecraftの決まりです）。斜めを向いた部位では、見た目より少し大きくなります。
+- 武器のダメージ、ノックバック、火属性は本体に伝わります。弓の「パンチ」によるノックバックだけは効きません。爆発は本体の箱で1回だけ受けます。
+- 乗ったり、押し返したりする固い体にはなりません。
+
 ## 5. エフェクトと時間軸を付ける
 
 文章や短い設定から作る方法は [EFFECTS.md](EFFECTS.md) にあります。ここでは、できあがるファイルの中身を説明します。

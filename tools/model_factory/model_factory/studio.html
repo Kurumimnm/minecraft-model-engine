@@ -218,7 +218,7 @@ function result(d){
  if(!d.downloads.includes("pack.zip"))return null;
  const g=d.game,act=f=>async e=>{const b=e.target;b.disabled=true;try{await f();await tick()}catch(x){alertIn(b.closest(".box"),x)}b.disabled=false};
  const dl={"pack.zip":"リソースパック","bbmodel":"Blockbench","glb":"GLB","blend":"Blender","video":"動きの動画","design":"設計データ","motion":"動きの設計"};
- out.push(el("section",{class:"box"},el("h2",{},"ゲームで見る"),el("p",{class:"small soft"},"Minecraftを開き、平らなワールドに、動きごとにモデルを並べます。"),
+ out.push(el("section",{class:"box"},el("h2",{},"ゲームで見る"),el("p",{class:"small soft"},"Minecraftを開き、平らなワールドに、動きごとにモデルを並べます。たたくと、当たった部位の名前が出ます。F3+B（Macは fn+F3+B）で当たり判定が見えます。"),
   el("div",{class:"row"},el("button",{class:"btn go",disabled:busy||["starting","playing"].includes(g?.state),onclick:act(()=>post("play/"+d.name))},"Minecraftを開く"),
    el("span",{class:"small soft"},{starting:"起動しています。初回は数分かかります",playing:"開いています",closed:"閉じました"}[g?.state]||"")),
   g?.state==="failed"&&el("p",{class:"err small"},"起動できませんでした。"+g.why)));

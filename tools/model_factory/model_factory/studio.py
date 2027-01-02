@@ -29,7 +29,7 @@ import webbrowser
 import zipfile
 from pathlib import Path
 
-from . import analyze, asset, designer, make, remake
+from . import analyze, asset, designer, hitbox, make, remake
 from . import config as conf
 from .errors import FactoryError, InputError
 
@@ -460,6 +460,11 @@ def open_game(model, name, notes):
         shutil.rmtree(to)
     shutil.copytree(model / "pack", to)
     (to / ".studio").touch()
+    if not list(to.glob("data/*/model_engine/**/hitbox.json")):     # made before there were hitboxes
+        hitbox.add(to, model / "asset")
+    meta = _read(to / "pack.mcmeta")
+    meta["pack"]["min_format"] = max(meta["pack"]["min_format"], 82)
+    (to / "pack.mcmeta").write_text(json.dumps(meta), "utf-8", newline="\n")
     steps = notes / "play.txt"
     steps.write_text("\n".join(scene(model / "asset", name)) + "\n", "utf-8", newline="\n")
     with open(notes / "play.log", "wb") as f:
@@ -501,7 +506,7 @@ def scene(root, pack):
     gap = float(max(size[0], size[2]) + 1.5)
     clips = list(d["animations"]) or [""]
     far = max(float(size[1]) * 1.7, gap * min(len(clips), 4) * 0.5) + float(size[2]) / 2 + 1
-    out = [f"packs {pack}", "frames 10", "/kill @e[type=model_engine_test:display]", "/kill @e[type=minecraft:text_display]", "/tick unfreeze", "/time set noon", "/weather clear",
+    out = [f"packs {pack}", "frames 10", "/reload", "seconds 2", "/kill @e[type=model_engine_test:display]", "/kill @e[type=minecraft:text_display]", "/tick unfreeze", "/time set noon", "/weather clear",
            "/forceload add -32 -32 32 32"]
     for i, c in enumerate(clips):
         x = round((i - (len(clips) - 1) / 2) * -gap, 2)

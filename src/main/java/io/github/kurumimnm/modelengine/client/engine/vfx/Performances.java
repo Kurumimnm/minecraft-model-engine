@@ -11,6 +11,8 @@ import io.github.kurumimnm.modelengine.engine.combat.PerformancePayload.Cue;
 import io.github.kurumimnm.modelengine.engine.combat.PerformancePayload.Start;
 import io.github.kurumimnm.modelengine.engine.combat.PerformancePayload.Stop;
 import io.github.kurumimnm.modelengine.engine.combat.PerformancePayload.Target;
+import io.github.kurumimnm.modelengine.engine.combat.Timelines;
+import io.github.kurumimnm.modelengine.engine.hitbox.ModelHitboxes;
 import io.github.kurumimnm.modelengine.engine.vfx.Anchor;
 import io.github.kurumimnm.modelengine.engine.vfx.EffectClock;
 import io.github.kurumimnm.modelengine.engine.vfx.EffectDefinition;
@@ -172,6 +174,17 @@ public final class Performances {
                 }
             }
         }
+    }
+
+    /** The clip that a timeline shows on an entity now, or null. */
+    public static ModelHitboxes.@Nullable Playing playing(Entity entity) {
+        checkLevel();
+        for (Performance p : RUNNING.values()) {
+            if (p.start.owner() == entity.getId() && p.stopped == Double.POSITIVE_INFINITY) {
+                return Timelines.playing(p.start, now(1));
+            }
+        }
+        return null;
     }
 
     private static void extract(ClientLevel current, float partialTick, Vec3 camera, Quaternionf rotation, Frustum frustum) {

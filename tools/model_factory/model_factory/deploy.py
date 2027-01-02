@@ -16,7 +16,7 @@ import tempfile
 import tomllib
 from pathlib import Path
 
-from . import asset, performance
+from . import asset, hitbox, performance
 from . import config as conf
 from .errors import InputError, OutputError, ValidationError
 
@@ -124,6 +124,11 @@ def files(pack, name=None):
         if p.suffix == ".json" and old != new:
             data = (json.dumps(_rename(json.loads(data), old, new), ensure_ascii=False, allow_nan=False, separators=(",", ":")) + "\n").encode()
         out[to] = data
+    if not any(rel.startswith("data/") and rel.endswith("/hitbox.json") for rel in out):      # made before there were hitboxes
+        for rel, data in hitbox.files(models[0].parent).items():
+            if old != new:
+                data = (json.dumps(_rename(json.loads(data), old, new), separators=(",", ":")) + "\n").encode()
+            out[rel.replace(f"/{old[0]}/model_engine/{old[1]}/", f"/{new[0]}/model_engine/{new[1]}/")] = data
     return out, ":".join(new), d
 
 
@@ -171,7 +176,7 @@ def _use(ident, d, out):
     lines = [n.rsplit("/", 1)[1].removesuffix(".timeline.json") for n in out if n.endswith(".timeline.json")]
     return {"model": f'Identifier.fromNamespaceAndPath("{space}", "{name}")', "clips": list(d["animations"]), "sockets": [s["id"] for s in d["sockets"]],
             "timelines": [f'Timelines.start(entity, Identifier.fromNamespaceAndPath("{space}", "{name}/{n}"), Target.NONE, listener)' for n in lines],
-            "look": f"/modelviewer {ident}"}
+            "hitbox": f'new ModelHitboxes(this, Identifier.fromNamespaceAndPath("{space}", "{name}"))  // docs/GUIDE.md, chapter 4', "look": f"/modelviewer {ident}"}
 
 
 def deploy(source, target, name=None, write=False, force=False):

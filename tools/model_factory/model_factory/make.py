@@ -18,7 +18,7 @@ from pathlib import Path
 
 import yaml
 
-from . import animate, asset, autorig, bbmodel, convert, machine, skeleton
+from . import animate, asset, autorig, bbmodel, convert, hitbox, machine, skeleton
 from . import config as conf
 from .errors import FactoryError, InputError
 
@@ -107,7 +107,8 @@ def _pack(folder, root, d):
     to = folder / "assets" / space / "model_engine" / name
     shutil.copytree(root, to, ignore=shutil.ignore_patterns("preview", "editable", "manifest.json"))
     (folder / "pack.mcmeta").write_text(json.dumps(
-        {"pack": {"description": d["id"], "min_format": 65, "max_format": 9999}}), "utf-8", newline="\n")
+        {"pack": {"description": d["id"], "min_format": 82, "max_format": 9999}}), "utf-8", newline="\n")      # good for resources and for data
+    hitbox.add(folder, root)
 
 
 def make(path, quality="standard", height=None, forward=None, jobs=0, redo=False, out=None, rig=None, motion=None):

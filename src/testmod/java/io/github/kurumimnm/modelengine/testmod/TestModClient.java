@@ -5,7 +5,6 @@ import io.github.kurumimnm.modelengine.client.engine.render.ModelInstance;
 import io.github.kurumimnm.modelengine.client.engine.render.ModelRenderState;
 import io.github.kurumimnm.modelengine.engine.animation.AnimationClip;
 import io.github.kurumimnm.modelengine.engine.animation.FollowChain;
-import io.github.kurumimnm.modelengine.engine.animation.Locomotion;
 import io.github.kurumimnm.modelengine.engine.animation.PeriodicMotion;
 import io.github.kurumimnm.modelengine.engine.model.ModelDefinition;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
@@ -29,12 +28,11 @@ public final class TestModClient {
         }
     }
 
-    /** Everything that moves one live display: steps by speed, a hovering lamp and a trailing tail. */
-    private record Driver(Locomotion steps, PeriodicMotion hover, FollowChain tail) {
+    /** What the walker has besides its steps: a hovering lamp and a trailing tail. */
+    private record Driver(PeriodicMotion hover, FollowChain tail) {
         static Driver of(ModelInstance m) {
             ModelDefinition d = m.model().definition();
-            return new Driver(new Locomotion("idle", "move", "turn", 0.25f, 2.5f, 0.3f, 20),
-                    new PeriodicMotion(d.boneIndex("bulb"), false, new Vector3f(0, 1, 0), 0.02f, 1.7f, 0),
+            return new Driver(new PeriodicMotion(d.boneIndex("bulb"), false, new Vector3f(0, 1, 0), 0.02f, 1.7f, 0),
                     new FollowChain(d, new int[] {d.boneIndex("tail_1"), d.boneIndex("tail_2"), d.boneIndex("tail_3"),
                             d.boneIndex("tail_4")}, 0.09f, 1, (float) Math.toRadians(60)));
         }
@@ -70,19 +68,22 @@ public final class TestModClient {
                 model.animator().apply(age(entity, partialTick), model.pose());
                 return;
             }
-            if (!entity.clip().equals("live")) {
+            if (!entity.clip().startsWith("live")) {
                 AnimationClip clip = model.model().clips().get(entity.clip());
                 if (clip != null) {
                     clip.sample(entity.time(), model.pose());
                 }
                 return;
             }
-            Driver d = model.controller(Driver::of);
             double now = age(entity, partialTick);
             double speed = entity.position().subtract(entity.oldPosition()).horizontalDistance() * 20;
-            d.steps.update(model.animator(), now, (float) speed,
+            entity.steps().update(model.animator(), now, (float) speed,
                     Mth.wrapDegrees(entity.getYRot() - entity.yRotO) * 20);
             model.animator().apply(now, model.pose());
+            if (model.model().definition().boneIndex("tail_4") < 0) {
+                return;
+            }
+            Driver d = model.controller(Driver::of);
             d.hover.apply(now, model.pose());
             d.tail.apply(now, facing(entity, partialTick), model.pose());
         }

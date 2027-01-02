@@ -1,14 +1,24 @@
 package io.github.kurumimnm.modelengine.testmod;
 
+import io.github.kurumimnm.modelengine.engine.animation.Locomotion;
+import io.github.kurumimnm.modelengine.engine.hitbox.Hittable;
+import io.github.kurumimnm.modelengine.engine.hitbox.ModelHitboxes;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.InterpolationHandler;
 import net.minecraft.world.entity.LinearInterpolationHandler;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
@@ -20,7 +30,7 @@ import net.minecraft.world.phys.Vec3;
  * {@code clip:"live"} animates by how the entity moves,
  * {@code patrol:1b} makes the server walk it around a square, {@code spin:14f} turn it by that much a tick, and {@code attach} hangs a model on the socket "lamp".
  */
-public final class TestDisplay extends Entity {
+public final class TestDisplay extends Entity implements Hittable {
     private static final EntityDataAccessor<String> MODEL =
             SynchedEntityData.defineId(TestDisplay.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Float> SIZE =
@@ -35,6 +45,15 @@ public final class TestDisplay extends Entity {
     private static final EntityDataAccessor<String> ATTACH =
             SynchedEntityData.defineId(TestDisplay.class, EntityDataSerializers.STRING);
 
+    private static final Locomotion STEPS = new Locomotion("idle", "move", "turn", 0.25f, 2.5f, 0.3f, 20);
+
+    /** "live" steps with "move" and "turn"; "live:walk" with "walk" and "turn_left". */
+    Locomotion steps() {
+        return clip().equals("live") ? STEPS : new Locomotion("idle", clip().substring(5), "turn_left", 0.25f, 2.5f, 0.3f, 20);
+    }
+    private final ModelHitboxes hitboxes = new ModelHitboxes(this, null);
+    private String measured = "";
+    private int hurtLeft;
     private float spin;
     private boolean patrol;
     private int patrolTicks;
@@ -74,7 +93,49 @@ public final class TestDisplay extends Entity {
     }
 
     @Override
+    public ModelHitboxes hitboxes() {
+        return hitboxes;
+    }
+
+    @Override
+    public EntityDimensions getDimensions(Pose pose) {
+        Identifier id = Identifier.tryParse(model());
+        return id == null ? super.getDimensions(pose) : ModelHitboxes.dimensions(this, id, super.getDimensions(pose)).scale(Math.abs(size()));
+    }
+
+    /** Shows who was hit where, and is none the worse for it. */
+    @Override
+    public boolean hurtPart(ServerLevel level, String part, DamageSource source, float damage) {
+        entityData.set(HURT, true);
+        hurtLeft = 8;
+        level.playSound(null, blockPosition(), SoundEvents.ARMOR_STAND_HIT, SoundSource.NEUTRAL, 1, 1);
+        if (source.getEntity() instanceof ServerPlayer player) {
+            player.sendSystemMessage(Component.literal(part + "  " + Math.round(damage * 10) / 10f), true);
+        }
+        return true;
+    }
+
+    @Override
     public void tick() {
+        move();
+        if (hurtLeft > 0 && --hurtLeft == 0) {
+            entityData.set(HURT, false);
+        }
+        if (!measured.equals(model() + size())) {
+            measured = model() + size();
+            hitboxes.setModel(Identifier.tryParse(model()));
+            refreshDimensions();
+        }
+        if (clip().startsWith("live")) {
+            hitboxes.tick(steps(), size());
+        } else if (clip().startsWith("loop:")) {
+            hitboxes.tick(clip().substring(5), tickCount / 20.0, size());
+        } else {
+            hitboxes.tick(clip().isEmpty() ? null : clip(), time(), size());
+        }
+    }
+
+    private void move() {
         if (!level().isClientSide() && spin != 0) {
             setYRot(getYRot() + spin);
         }

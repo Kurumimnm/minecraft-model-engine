@@ -4,6 +4,7 @@ import com.mojang.logging.LogUtils;
 import io.github.kurumimnm.modelengine.engine.combat.PerformancePayload;
 import io.github.kurumimnm.modelengine.engine.combat.TimelineRegistry;
 import io.github.kurumimnm.modelengine.engine.combat.Timelines;
+import io.github.kurumimnm.modelengine.engine.hitbox.HitboxRegistry;
 import net.minecraft.resources.Identifier;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
@@ -24,6 +25,8 @@ public final class ModelEngine {
                 .playToClient(PerformancePayload.Stop.TYPE, PerformancePayload.Stop.CODEC));
         NeoForge.EVENT_BUS.addListener(AddServerReloadListenersEvent.class, event -> event.addListener(
                 Identifier.fromNamespaceAndPath(MOD_ID, "timelines"), TimelineRegistry.INSTANCE));
+        NeoForge.EVENT_BUS.addListener(AddServerReloadListenersEvent.class, event -> event.addListener(
+                Identifier.fromNamespaceAndPath(MOD_ID, "hitboxes"), HitboxRegistry.SERVER));
         Timelines.register(NeoForge.EVENT_BUS);
         LOGGER.info("Model Engine loaded");
     }
