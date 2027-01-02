@@ -17,7 +17,7 @@ from scipy import ndimage
 
 from . import geometry as geo
 from .geometry import Box
-from .mathx import srgb_to_lab
+from .mathx import axis_angle, srgb_to_lab
 
 COUNT_PENALTY = 0.01       # score lost each time the number of cuboids doubles
 
@@ -54,8 +54,9 @@ class Region:
         return (self.lo + (ix + jitter) * self.cell) @ self.rot.T
 
 
-def pick_frame(tri, sheet, thickness, angle_snap):
-    """World axes unless a turned box is clearly tighter, so upright parts stay upright."""
+def pick_frame(tri, sheet, thickness, angle_snap, level=False):
+    """level: keep the X axis, so the frame suits a shape that is mirrored about x = 0.
+    World axes unless a turned box is clearly tighter, so upright parts stay upright."""
     if sheet:
         n, _ = geo.normals(tri)
         off = n[:, None] * thickness / 2
@@ -68,8 +69,13 @@ def pick_frame(tri, sheet, thickness, angle_snap):
         lo, hi = geo.box_in(hull, r)
         return float(np.prod(np.maximum(hi - lo, 1e-9)))
 
-    best_v, best_r = geo.tight_frame(hull, [np.eye(3), geo.pca_frame(hull)])
-    nf = geo.normal_frame(tri)
+    if level:
+        turned = [axis_angle([1, 0, 0], np.radians(a)) for a in np.arange(-44, 45, 2.0)]
+        best_r = min(turned, key=vol)
+        nf, best_v = None, vol(best_r)
+    else:
+        best_v, best_r = geo.tight_frame(hull, [np.eye(3), geo.pca_frame(hull)])
+        nf = geo.normal_frame(tri)
     if nf is not None and vol(nf) <= best_v * 1.05:
         best_v, best_r = vol(nf), nf
     if vol(np.eye(3)) <= best_v * 1.06:
@@ -80,19 +86,23 @@ def pick_frame(tri, sheet, thickness, angle_snap):
     return best_r, lo, hi
 
 
-def build_region(comp_tri, tri, keep, closed, part, color, clip_x=False):
+def build_region(comp_tri, tri, keep, closed, part, color, clip_x=False, sheets=None):
     """comp_tri: the whole connected component (needed for the inside test); tri: this region's faces;
-    keep: callable telling which model-space points belong to the region (None = all)."""
+    keep: callable telling which model-space points belong to the region (None = all);
+    sheets: per face of tri, whether it is a thin sheet (open components only; None = all of them)."""
     t, res = part["thickness"], part["resolution"]
-    rot, lo, hi = pick_frame(tri, not closed, t, part["angle_snap"])
+    if not closed and sheets is not None and not sheets.all():
+        return _leaky_region(comp_tri, tri, keep, part, color, clip_x, sheets)
+    rot, lo, hi = pick_frame(tri, not closed, t, part["angle_snap"], clip_x)
     if clip_x:
-        if not np.allclose(rot, np.eye(3)):
-            return None
         lo = lo.copy()
         lo[0] = 0.0
     for sheet in ([False, True] if closed else [True]):
         if sheet and closed:            # thinner than any cell: treat as a sheet
-            rot, lo, hi = pick_frame(tri, True, t, part["angle_snap"])
+            rot, lo, hi = pick_frame(tri, True, t, part["angle_snap"], clip_x)
+            if clip_x:
+                lo = lo.copy()
+                lo[0] = 0.0
         ext = np.maximum(hi - lo, 1e-6)
         n = np.maximum(np.ceil(ext / res - 1e-6).astype(int), 1)
         if clip_x:
@@ -107,13 +117,44 @@ def build_region(comp_tri, tri, keep, closed, part, color, clip_x=False):
             solid = _sheet_grid(tri, rot, lo, cell, dims, t)
         else:
             solid = geo.solid_grid(comp_tri @ rot, lo, cell, dims)
-        if solid.any() and keep is not None:
-            ix = np.argwhere(solid)
-            ok = keep((lo + (ix + 0.5) * cell) @ rot.T)
-            solid[tuple(ix[~ok].T)] = False
+        if keep is not None:
+            _only(solid, keep, rot, lo, cell)
         if solid.any():
             return Region(rot, lo, cell, solid, sub, sheet, color)
     return None
+
+
+def _leaky_region(comp_tri, tri, keep, part, color, clip_x, sheets):
+    """A body with holes in its surface: solid where most directions say inside, plus its loose sheets."""
+    t, res = part["thickness"], part["resolution"]
+    rot, lo, hi = pick_frame(tri, False, t, part["angle_snap"], clip_x)
+    if clip_x:
+        lo = lo.copy()
+        lo[0] = 0.0
+    ext = np.maximum(hi - lo, 1e-6)
+    n = np.maximum(np.ceil(ext / res - 1e-6).astype(int), 1)
+    want = min(res / 3, t / 2) if sheets.any() else res / 3
+    sub = np.maximum(np.ceil(ext / n / want - 1e-6).astype(int), np.maximum(3, np.ceil(6 / n).astype(int)))
+    dims = n * sub
+    cell = ext / dims
+    if np.prod(dims.astype(float)) > geo.MAX_CELLS:
+        raise geo.InputError(f"part '{part['id']}' needs {dims.tolist()} cells; raise its resolution value")
+    solid = geo.vote_grid(comp_tri @ rot, lo, cell, dims)
+    if keep is not None:
+        _only(solid, keep, rot, lo, cell)
+    if sheets.any():
+        solid |= _sheet_grid(tri[sheets], rot, lo, cell, dims, t)
+    return Region(rot, lo, cell, solid, sub, False, color) if solid.any() else None
+
+
+def _only(solid, keep, rot, lo, cell):
+    """Clears the cells whose centre does not belong here, a few layers at a time."""
+    step = max(1, 2_000_000 // max(1, solid[0].size))
+    for s in range(0, len(solid), step):
+        ix = np.argwhere(solid[s:s + step])
+        if len(ix):
+            ix[:, 0] += s
+            solid[tuple(ix[~keep((lo + (ix + 0.5) * cell) @ rot.T)].T)] = False
 
 
 def _sheet_grid(tri, rot, lo, cell, dims, t):
@@ -146,27 +187,26 @@ def overlap(region: Region, boxes, rng, limit=30_000):
     p = region.points()
     if len(p) > limit:
         p = p[np.sort(rng.choice(len(p), limit, replace=False))]
-    covered = np.zeros(len(p), bool)
-    for b in boxes:
-        covered |= b.contains(p, 1e-9)
+    covered = geo.inside_any(p, boxes, 1e-9)
     inter = region.volume * covered.mean()
     # volume of the union of boxes: lattice points in each box, weighted by how many boxes share them
     total = sum(b.volume for b in boxes)
     union = 0.0
-    for b in boxes:
+    centre, reach = np.array([b.center for b in boxes]), np.array([np.linalg.norm(b.size) / 2 for b in boxes])
+    for b, r in zip(boxes, reach):
         k = max(4, int(round((limit * b.volume / total) ** (1 / 3))))
         g = (np.indices((k, k, k)).reshape(3, -1).T + 0.5) / k - 0.5
         q = b.center + (g * b.size) @ b.rot.T
         mult = np.zeros(len(q))
-        for o in boxes:
-            if np.linalg.norm(o.center - b.center) <= (np.linalg.norm(o.size) + np.linalg.norm(b.size)) / 2:
-                mult += o.contains(q, 1e-9)
+        away = centre - b.center                # thousands of boxes: only look at the ones that can touch
+        for o in np.flatnonzero(np.einsum("ij,ij->i", away, away) <= (reach + r + 1e-6) ** 2):
+            mult += boxes[o].contains(q, 1e-9)
         union += b.volume * float((1 / np.maximum(mult, 1)).mean())
     return float(inter / max(region.volume + union - inter, 1e-12))
 
 
-def score(iou, n):
-    return iou - COUNT_PENALTY * np.log2(max(n, 1))
+def score(iou, n, fineness=1.0):
+    return iou - COUNT_PENALTY / fineness * np.log2(max(n, 1))
 
 
 # ---------------------------------------------------------------- strategies
@@ -414,7 +454,7 @@ def _split(x: _Leaf, pads, small, rng):
 
 # ---------------------------------------------------------------- entry point
 
-def fit_region(region: Region, part, allow_oriented: bool, seed: int):
+def fit_region(region: Region, part, allow_oriented: bool, seed: int, fineness=1.0):
     """Returns (boxes, info)."""
     rng = np.random.default_rng(seed)
     want = part["strategy"]
@@ -431,7 +471,7 @@ def fit_region(region: Region, part, allow_oriented: bool, seed: int):
     best = None
     for name, boxes in tries.items():
         iou = overlap(region, boxes, np.random.default_rng(seed))
-        s = score(iou, len(boxes))
+        s = score(iou, len(boxes), fineness)
         if len(boxes) > part["max_cuboids"] and len(tries) > 1:
             s -= 0.1 * (len(boxes) / part["max_cuboids"] - 1)
         if best is None or s > best[0]:

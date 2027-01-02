@@ -22,6 +22,7 @@ neoForge {
     runs {
         client {
             if (project.hasProperty('gameCheck')) systemProperty 'model_engine.check', file(project.property('gameCheck')).absolutePath
+            if (project.hasProperty('gameCheck') && !project.hasProperty('world') && !project.hasProperty('join')) systemProperty 'model_engine.check.world', 'check'
             client()
             if (project.hasProperty('world')) programArguments.addAll '--quickPlaySingleplayer', project.property('world')
             if (project.hasProperty('join')) programArguments.addAll '--quickPlayMultiplayer', project.property('join')
@@ -30,6 +31,13 @@ neoForge {
             server()
             programArgument '--nogui'
         }
+        // one command for a check on another computer, see docs/GUIDE.md: gradlew gpuCheck
+        gpuCheck {
+            client()
+            gameDirectory = file('run/gpu-check')
+            systemProperty 'model_engine.check', file('tools/game_check/scripts/gpu.txt').absolutePath
+            systemProperty 'model_engine.check.world', 'check'
+        }
         configureEach { logLevel = org.slf4j.event.Level.INFO }
     }
     mods {
@@ -37,6 +45,28 @@ neoForge {
         // abstract test objects; loaded in development runs only and never part of the jar
         "${mod_id}_test" { sourceSet(sourceSets.testmod) }
     }
+}
+
+var checkFolder = file('run/gpu-check')
+tasks.register('gpuCheck', Zip) {
+    var report = new File(checkFolder, 'check-report.json')
+    var result = layout.buildDirectory.file('gpu-check.zip')
+    description = 'Plays the graphics check in Minecraft and packs pictures, times and the names of GPU and driver.'
+    group = 'verification'
+    dependsOn 'runGpuCheck'
+    from('run/gpu-check') { include 'check-report.json', 'screenshots/**' }
+    from('tools/game_check/scripts') { include 'gpu.json' }
+    archiveFileName = 'gpu-check.zip'
+    destinationDirectory = layout.buildDirectory
+    outputs.upToDateWhen { false }
+    doFirst {
+        if (!report.isFile()) throw new GradleException('the check did not finish; see run/gpu-check/logs/latest.log')
+    }
+    doLast { logger.lifecycle("Result: ${result.get().asFile}") }
+}
+tasks.matching { it.name == 'runGpuCheck' }.configureEach {
+    var old = [new File(checkFolder, 'check-report.json'), new File(checkFolder, 'screenshots')]
+    doFirst { old.each { it.directory ? it.deleteDir() : it.delete() } }
 }
 
 var generateModMetadata = tasks.register('generateModMetadata', ProcessResources) {

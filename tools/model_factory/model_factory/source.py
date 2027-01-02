@@ -8,7 +8,6 @@ from __future__ import annotations
 import base64
 import io
 import json
-import shutil
 import struct
 import subprocess
 import sys
@@ -20,7 +19,7 @@ from urllib.parse import unquote
 import numpy as np
 from PIL import Image
 
-from . import animation
+from . import animation, machine
 from .errors import ConfigError, InputError
 from .mathx import linear_to_srgb, quat_to_mat
 
@@ -509,11 +508,11 @@ bpy.ops.export_scene.gltf(filepath=dst, export_format='GLB', export_apply=True, 
 def _load_blend(path: Path) -> SourceMesh:
     with tempfile.TemporaryDirectory() as td:
         script, out = Path(td, "export_glb.py"), Path(td, "out.glb")
-        script.write_text(_BLEND_SCRIPT)
-        blender = shutil.which("blender")
+        script.write_text(_BLEND_SCRIPT, "utf-8")
+        blender = machine.blender()
         cmd = ([blender, "--background", "--factory-startup", "--disable-autoexec", "--python", str(script), "--"]
                if blender else [sys.executable, str(script)])
-        r = subprocess.run([*cmd, str(path.resolve()), str(out)], capture_output=True, text=True, timeout=600)
+        r = subprocess.run([*cmd, str(path.resolve()), str(out)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
         if not out.is_file():
             hint = "" if blender else " (no blender executable found; `pip install bpy` provides one for Python)"
             raise InputError(f"Blender could not export {path.name}{hint}: {(r.stderr or r.stdout)[-600:]}")

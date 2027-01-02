@@ -1,8 +1,11 @@
 package io.github.kurumimnm.modelengine.testmod;
 
+import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.device.DeviceInfo;
 import io.github.kurumimnm.modelengine.ModelEngine;
 import io.github.kurumimnm.modelengine.client.ClientConfig;
 import io.github.kurumimnm.modelengine.client.engine.render.ModelRegistry;
@@ -16,7 +19,9 @@ import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.client.InactivityFpsLimit;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Options;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.events.GuiEventListener;
@@ -28,7 +33,14 @@ import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
@@ -53,9 +65,13 @@ import net.neoforged.neoforge.common.NeoForge;
  * drag x y dx dy n     with mouse button n, in GUI pixels
  * scroll x y n
  * close                Escape
- * bench name n         average time of n frames
+ * bench name n         time of n frames, at most 15 seconds
+ * distance chunks      render distance
+ * limit fps            frame limit, 0 for none; vertical sync off
  * record name seconds  30 pictures a second, name-0000.png and so on
  * </pre>
+ * The results also go to check-report.json. With the property {@code model_engine.check.world} the game opens this flat
+ * world by itself and makes it first if it is missing.
  */
 final class GameCheck {
     private final ArrayDeque<String> steps = new ArrayDeque<>();
@@ -77,6 +93,13 @@ final class GameCheck {
     private int benchCount;
     private long benchStart;
     private long benchBytes;
+    private float[] benchTimes;
+    private long benchLast;
+    private final String world = System.getProperty("model_engine.check.world");
+    private boolean opening;
+    private final JsonObject report = new JsonObject();
+    private final JsonArray benches = new JsonArray();
+    private final JsonArray checks = new JsonArray();
 
     GameCheck(String script) {
         try {
@@ -101,6 +124,10 @@ final class GameCheck {
     private void frame() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null || mc.gui.overlay() != null || busy) {
+            if (world != null && !opening && !started && mc.level == null && mc.gui.overlay() == null && mc.gui.screen() != null) {
+                opening = true;
+                open(mc);
+            }
             if (started && mc.level == null && mc.gui.screen() instanceof TitleScreen && !steps.isEmpty()
                     && steps.peek().startsWith("join ")) {
                 String address = steps.poll().substring(5);
@@ -114,6 +141,7 @@ final class GameCheck {
             started = true;
             mc.gui.hud.toggle();
             mc.options.pauseOnLostFocus = false;
+            mc.options.inactivityFpsLimit().set(InactivityFpsLimit.MINIMIZED);
         }
         mc.player.snapTo(camera[0], camera[1] - mc.player.getEyeHeight(), camera[2], (float) camera[3], (float) camera[4]);
         mc.player.setDeltaMovement(0, 0, 0);
@@ -135,12 +163,31 @@ final class GameCheck {
             return;
         }
         if (benchLeft > 0) {
-            if (--benchLeft == 0) {
-                ModelEngine.LOGGER.info("CHECK bench {} {} ms per frame", bench,
-                        (System.nanoTime() - benchStart) / 1e6 / benchCount);
-                ModelEngine.LOGGER.info("CHECK profile {} {}, garbage {} KB per frame", bench, RenderStats.report(benchCount),
-                        (allocated() - benchBytes) / 1024 / benchCount);
+            long now = System.nanoTime();
+            benchTimes[benchCount - benchLeft] = (now - benchLast) / 1e6f;
+            benchLast = now;
+            if (--benchLeft == 0 || now - benchStart > 15_000_000_000L) {      // slow computers need fewer frames
+                benchCount -= benchLeft;
+                benchLeft = 0;
+                benchTimes = java.util.Arrays.copyOf(benchTimes, benchCount);
+                double mean = (now - benchStart) / 1e6 / benchCount;
+                String profile = RenderStats.report(benchCount);
+                long garbage = (allocated() - benchBytes) / 1024 / benchCount;
+                ModelEngine.LOGGER.info("CHECK bench {} {} ms per frame", bench, mean);
+                ModelEngine.LOGGER.info("CHECK profile {} {}, garbage {} KB per frame", bench, profile, garbage);
                 RenderStats.enable(false);
+                java.util.Arrays.sort(benchTimes);
+                JsonObject o = new JsonObject();
+                o.addProperty("name", bench);
+                o.addProperty("frames", benchCount);
+                o.addProperty("limit", mc.options.framerateLimit().get());
+                o.addProperty("fps", round(1000 / mean));
+                o.addProperty("mean_ms", round(mean));
+                o.addProperty("median_ms", round(benchTimes[benchCount / 2]));
+                o.addProperty("slowest_1_percent_ms", round(benchTimes[(int) (benchCount * 0.99)]));
+                o.addProperty("profile", profile);
+                o.addProperty("garbage_kb_per_frame", garbage);
+                benches.add(o);
             }
             return;
         }
@@ -151,6 +198,7 @@ final class GameCheck {
         String step = steps.poll();
         if (step == null) {
             ModelEngine.LOGGER.info("CHECK finished");
+            report(mc, "finished");
             mc.stop();
             return;
         }
@@ -158,6 +206,7 @@ final class GameCheck {
             run(mc, step);
         } catch (IOException | RuntimeException e) {
             ModelEngine.LOGGER.error("CHECK FAILED {}", step, e);
+            report(mc, "failed at '" + step + "': " + e);
             mc.stop();
         }
     }
@@ -192,7 +241,15 @@ final class GameCheck {
                 benchLeft = benchCount = Integer.parseInt(a[2]);
                 RenderStats.enable(true);
                 benchBytes = allocated();
-                benchStart = System.nanoTime();
+                benchTimes = new float[benchCount];
+                benchStart = benchLast = System.nanoTime();
+            }
+            case "distance" -> mc.options.renderDistance().set(Integer.parseInt(a[1]));
+            case "limit" -> {
+                int fps = Integer.parseInt(a[1]);
+                mc.options.enableVsync().set(false);
+                mc.options.framerateLimit().set(fps == 0 ? Options.UNLIMITED_FRAMERATE_CUTOFF : fps);
+                wait = 5;
             }
             case "record" -> {
                 record = a[1];
@@ -297,6 +354,11 @@ final class GameCheck {
             }
             default -> throw new IllegalArgumentException(what);
         };
+        JsonObject o = new JsonObject();
+        o.addProperty("what", what);
+        o.addProperty("expected", count);
+        o.addProperty("found", found);
+        checks.add(o);
         ModelEngine.LOGGER.info("CHECK {} {} (expected {}, found {})", found == count ? "ok" : "WRONG", what, count, found);
     }
 
@@ -307,6 +369,48 @@ final class GameCheck {
         o.add("projection", list(seen.projectionMatrix.get(m)));
         o.add("view", list(seen.viewRotationMatrix.get(m)));
         Files.writeString(out.resolve(name + ".json"), o.toString());
+    }
+
+    private void open(Minecraft mc) {
+        if (mc.getLevelSource().levelExists(world)) {
+            mc.createWorldOpenFlows().openWorld(world, () -> mc.gui.setScreen(new TitleScreen()));
+            return;
+        }
+        mc.createWorldOpenFlows().createFreshLevel(world,
+                new LevelSettings(world, GameType.SPECTATOR, LevelSettings.DifficultySettings.DEFAULT, true, WorldDataConfiguration.DEFAULT),
+                new WorldOptions(0, false, false),
+                registries -> registries.lookupOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.FLAT).value().createWorldDimensions(),
+                new TitleScreen());
+    }
+
+    /** What ran where, so results of different computers can be told apart. */
+    private void report(Minecraft mc, String end) {
+        DeviceInfo g = RenderSystem.getDevice().getDeviceInfo();
+        report.addProperty("end", end);
+        report.addProperty("graphics", g.name());
+        report.addProperty("type", g.type().name());
+        report.addProperty("vendor", g.vendorName());
+        report.addProperty("backend", g.backendName());
+        report.addProperty("driver", g.driverInfo());
+        report.addProperty("width", mc.getWindow().getWidth());
+        report.addProperty("height", mc.getWindow().getHeight());
+        report.addProperty("system", System.getProperty("os.name") + " " + System.getProperty("os.version") + " " + System.getProperty("os.arch"));
+        report.addProperty("java", System.getProperty("java.version"));
+        report.addProperty("render_distance", mc.options.renderDistance().get());
+        JsonArray mods = new JsonArray();
+        ModList.get().getMods().forEach(m -> mods.add(m.getModId() + " " + m.getVersion()));
+        report.add("mods", mods);
+        report.add("checks", checks);
+        report.add("benches", benches);
+        try {
+            Files.writeString(Path.of("check-report.json"), new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(report));
+        } catch (IOException e) {
+            ModelEngine.LOGGER.error("CHECK cannot write the report", e);
+        }
+    }
+
+    private static double round(double v) {
+        return Math.round(v * 1000) / 1000.0;
     }
 
     /** Bytes the render thread has asked for so far. */

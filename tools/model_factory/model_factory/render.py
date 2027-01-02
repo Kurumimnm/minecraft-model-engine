@@ -14,6 +14,9 @@ VIEWS = {
     "top": ((0, -1, 0), (0, 0, 1)), "bottom": ((0, 1, 0), (0, 0, 1)),
     "perspective": ((0.62, -0.42, 0.78), (0, 1, 0)),
 }
+# more directions for the evaluation; seen without perspective
+MORE = {"rear": ((-0.7, -0.35, -0.75), (0, 1, 0)), "above": ((-0.62, -0.62, 0.6), (0, 1, 0)),
+        "aside": ((0.62, -0.42, 0.66), (0, 1, 0)), "below": ((0.65, 0.5, 0.65), (0, 1, 0))}
 BACKGROUND = np.array([0.36, 0.40, 0.46])
 
 
@@ -37,7 +40,7 @@ class Frame:
 
 
 def _camera(view):
-    d, up = (np.array(v, float) for v in VIEWS[view])
+    d, up = (np.array(v, float) for v in (VIEWS.get(view) or MORE[view]))
     d /= np.linalg.norm(d)
     right = np.cross(d, up)
     right /= np.linalg.norm(right)

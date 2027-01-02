@@ -8,13 +8,14 @@ import logging
 import platform
 import re
 import shutil
+from functools import cached_property
 from pathlib import Path
 
 import numpy as np
 import yaml
 from PIL import Image
 
-from . import __version__, animation, asset, bbmodel, fit, meshpart, source
+from . import __version__, animation, asset, bbmodel, edit, evaluate, fit, machine, meshpart, plan, rig, source
 from . import config as conf
 from . import geometry as geo
 from .bake import FACES, bake, face_quad
@@ -46,6 +47,14 @@ class Prototype:
         self.mesh = m = source.load(path)
         self.normalised = source.normalise(m, cfg["input"])
         self.component, self.closed = geo.components(m.vertices, m.faces)
+        if not self.closed.all():
+            open_ = np.flatnonzero(~self.closed[self.component])
+            flip = open_[geo.orient(m.vertices, m.faces[open_])]
+            if len(flip):
+                m.faces[flip] = m.faces[flip][:, ::-1]
+                m.uvs[flip], m.colors[flip] = m.uvs[flip][:, ::-1], m.colors[flip][:, ::-1]
+                m.warnings.append(f"{len(flip)} faces looked the wrong way and were turned")
+                self.component, self.closed = geo.components(m.vertices, m.faces)
         for c in np.flatnonzero(self.closed):
             s = self.component == c
             if geo.signed_volume(m.tri[s]) < 0:
@@ -53,15 +62,57 @@ class Prototype:
                 m.uvs[s], m.colors[s] = m.uvs[s][:, ::-1], m.colors[s][:, ::-1]
                 m.warnings.append(f"component {c} was inside out; flipped")
         self.tri = m.tri
+        self.sheet = np.zeros(len(m.faces), bool)
+        for c in np.flatnonzero(~self.closed):
+            s = self.component == c
+            self.sheet[s] = geo.sheet_faces(self.tri[s], False)
+        if cfg["joints"]["regroup"]:
+            n = rig.regroup(self)
+            if n:
+                m.warnings.append(f"{n} faces follow the bone of their surroundings, because the clips would tear them off")
+
+    @cached_property
+    def welded(self):
+        v = self.mesh.vertices
+        return geo.weld(v, self.mesh.faces, max(float(np.ptp(self.tri, (0, 1)).max()) * 1e-6, 1e-9))
+
+    @cached_property
+    def occupancy(self):
+        """(solid cells of the whole model, lower corner, cell size)"""
+        return plan.occupancy(self)
+
+    @cached_property
+    def thickness(self):
+        """(diameter of the body around every face, precision)"""
+        return plan.thickness(self)
+
+    @cached_property
+    def details(self):
+        return plan.details(self)
+
+    @cached_property
+    def detail_index(self):
+        """Per face: number of its detail, or -1."""
+        d = np.full(len(self.mesh.faces), -1)
+        for i, x in enumerate(self.details):
+            d[x["faces"]] = i
+        return d
+
+    @cached_property
+    def detail(self):
+        """Per face: belongs to a thin bit such as a horn, a claw or a trim."""
+        return self.detail_index >= 0
 
     def soup(self):
         return Soup(self.tri, lambda f, b: sample(self.mesh, f, b))
 
 
-def inspect(path, cfg):
+def inspect(path, cfg, picture=None):
     p = Prototype(path, cfg)
     m = p.mesh
-    parts, face_part = conf.assign_parts(m, p.component, cfg)
+    parts, face_part = conf.assign_parts(p, cfg)
+    if picture:
+        plan.picture(p, parts, face_part).save(picture)
     lo, hi = p.tri.min((0, 1)), p.tri.max((0, 1))
     comps = []
     for c in range(len(p.closed)):
@@ -79,7 +130,10 @@ def inspect(path, cfg):
                            "alphaMode": x.alpha_mode, "emissive": x.emissive is not None} for x in m.materials
                           if (m.face_material == m.materials.index(x)).any()],
             "clips": m.clips, "components": comps,
-            "parts": [{"id": q["id"], "match": q["match"], "triangles": int((face_part == i).sum())}
+            "parts": [{"id": q["id"], "match": q["match"], "settings": q["overrides"],
+                       "triangles": int((face_part == i).sum()),
+                       "min": asset.num(p.tri[face_part == i].min((0, 1)), 3),
+                       "max": asset.num(p.tri[face_part == i].max((0, 1)), 3)}
                       for i, q in enumerate(parts)],
             "warnings": m.warnings}
 
@@ -95,6 +149,7 @@ class Label:
         self.surface = geo.Surface(self.tri, 0.5 / density, 400_000)
         self.comps = [int(c) for c in np.unique(proto.component[faces])]
         self.proto = proto
+        self.cut: dict = {}                 # component -> its first occupancy, where only a piece of it is ours
 
     def color(self, p):
         f, _, b, _ = self.surface.nearest(p, k=4)
@@ -107,7 +162,7 @@ def is_symmetric(tri, tol):
     return bool(np.quantile(d, 0.98) <= tol * 1.6)
 
 
-def fit_label(lb: Label, part, allow_oriented, seed, notes):
+def fit_label(lb: Label, part, allow_oriented, seed, notes, fineness=1.0):
     """All cuboids of a label: [(box, info)]."""
     pr, out, infos = lb.proto, [], []
     comp_of = pr.component[lb.faces]
@@ -122,6 +177,7 @@ def fit_label(lb: Label, part, allow_oriented, seed, notes):
     # +x side first so its result can be mirrored onto the other side
     for c in sorted(lb.comps, key=lambda k: (-round(centre[k][0], 5), k)):
         tri = lb.tri[comp_of == c]
+        thin = pr.sheet[lb.faces][comp_of == c]
         whole = pr.tri[pr.component == c]
         cut = len(whole) != len(tri)
         lo, hi = tri.min((0, 1)), tri.max((0, 1))
@@ -147,26 +203,36 @@ def fit_label(lb: Label, part, allow_oriented, seed, notes):
         half = sym and abs(lo[0] + hi[0]) < part["resolution"] * 0.35 and hi[0] > 0
         region = None
         if half:
-            region = fit.build_region(whole, tri, keep, bool(pr.closed[c]), part, lb.color, clip_x=True)
+            region = fit.build_region(whole, tri, keep, bool(pr.closed[c]), part, lb.color, True, thin)
             if region is None:
-                notes.add(f"part '{part['id']}': a turned piece on the mirror plane was fitted without symmetry")
+                notes.add(f"part '{part['id']}': a piece on the mirror plane was fitted without symmetry")
                 half = False
             elif region.solid.mean() >= 0.985:
                 half, region = False, None
         if region is None:
-            region = fit.build_region(whole, tri, keep, bool(pr.closed[c]), part, lb.color)
+            region = fit.build_region(whole, tri, keep, bool(pr.closed[c]), part, lb.color,
+                                      sheets=thin)
         if region is None:
             notes.add(f"part '{part['id']}': component {c} is too thin to sample and was skipped")
             continue
-        boxes, info = fit.fit_region(region, part, allow_oriented, rng_seed(seed, part["id"], lb.bone, c))
+        if cut and c not in lb.cut:
+            full = region if not half else fit.build_region(whole, tri, keep, bool(pr.closed[c]), part, lb.color,
+                                                            sheets=thin)
+            if full is not None:
+                lb.cut[c] = full
+        boxes, info = fit.fit_region(region, part, allow_oriented, rng_seed(seed, part["id"], lb.bone, c), fineness)
         if half:
             res = []
             for b in boxes:
-                if np.allclose(b.rot, np.eye(3)) and abs(b.center[0] - b.size[0] / 2) < 1e-6:
-                    res.append(geo.Box(b.center * [0, 1, 1], b.size * [2, 1, 1], b.rot))
+                near = b.center[0] - b.size[0] / 2
+                if np.allclose(b.rot[:, 0], [1, 0, 0]) and near < max(part["resolution"] * 0.35, 1e-6):
+                    res.append(geo.Box(b.center * [0, 1, 1], b.size * [0, 1, 1] + [b.size[0] + 2 * max(near, 0) + b.size[0], 0, 0],
+                                       b.rot))
                 else:
                     res += [b, b.mirrored_x()]
             boxes, info = res, {**info, "cuboids": len(res), "mirrored": True}
+        for b in boxes:                     # a sliver cut off by a joint can be flat
+            b.size = np.maximum(b.size, min(part["thickness"], part["resolution"]) / 4)
         info["component"] = c
         info["sheet"] = region.sheet
         infos.append(info)
@@ -180,41 +246,62 @@ def box_tris(boxes):
     return q[:, [[0, 1, 2], [0, 2, 3]]].reshape(-1, 3, 3)
 
 
-def _worth(t):
+def _worth(t, fine=1.0):
     """Closeness minus a price for pieces: refinement must not trade a clean shape for a pile of chips."""
     m = t["metrics"]
-    return - 0.05 * np.log2(t["count"]) + m["min_iou"] + m["mean_iou"] - 0.25 * min(m["surface_p95_cells"], 4) * 0.1 - 2 * m["lost_surface"]
+    return - 0.05 / fine * np.log2(t["count"]) - 0.15 * max(np.log2(t["count"] / t["room"]), 0) + m["min_iou"] + m["mean_iou"] - 0.25 * min(m["surface_p95_cells"] / fine, 4) * 0.1 - 2 * m["lost_surface"]
 
 
 def fit_part(labels, part, cfg, notes):
     """Fit a part; if it misses the thresholds, try other settings and keep whatever measures best."""
     oriented = cfg["mode"] != "rigid_cuboid"
     q = cfg["quality"]
+    fine = q["fineness"]
     base_res = part["resolution"]
+    pr = labels[0].proto
     src = np.vstack([l.tri for l in labels])
     surf = geo.Surface(src, base_res / 3, 60_000)
-    # sheets are measured with the thickness they are meant to get; edge-on they would have no silhouette
-    comp = np.concatenate([labels[0].proto.component[l.faces] for l in labels])
-    solid_src = np.vstack([src, *(geo.thicken(src[comp == c], part["thickness"]) for c in np.unique(comp)
-                                  if not labels[0].proto.closed[c])])
+    truth: list = []
 
-    frame = Frame.around(solid_src.reshape(-1, 3))      # the part fills the picture, however small it is
+    def reference():
+        """(triangles, frame, surface with cuts closed). Sheets count with the thickness they are meant to get; a
+        body that a bone or a detail cuts off is compared as the solid piece it is, not as an open shell."""
+        if not truth:
+            tris = []
+            for l in labels:
+                comp = pr.component[l.faces]
+                for c in l.comps:
+                    s = comp == c
+                    t, thin = l.tri[s], pr.sheet[l.faces][s]
+                    if c in l.cut:
+                        r = l.cut[c]
+                        tris.append(geo.grid_shell(r.solid, r.lo, r.cell, r.rot))
+                    else:
+                        tris.append(t)
+                        if thin.any():
+                            tris.append(geo.thicken(t[thin], part["thickness"]))
+            t = np.vstack(tris)
+            truth.append((t, Frame.around(t.reshape(-1, 3)),        # the part fills the picture, however small it is
+                          geo.Surface(t, base_res / 3, 90_000) if any(l.cut for l in labels) else surf))
+        return truth[0]
 
     def attempt(p):
         fitted, info = [], []
         for l in labels:
-            b, i = fit_label(l, p, oriented, cfg["seed"], notes)
+            b, i = fit_label(l, p, oriented, cfg["seed"], notes, fine)
             fitted.append(b)
             info += [{"bone": l.bone, **x} for x in i]
         every = [b for f in fitted for b in f]
         if not every:
             raise InputError(f"part '{p['id']}' produced no cuboids; lower its resolution value")
-        m = part_metrics(solid_src, surf, every, box_tris(every), frame, 320, base_res)
-        return {"set": p, "fitted": fitted, "info": info, "metrics": m, "count": len(every)}
+        source, frame, whole = reference()
+        m = part_metrics(source, surf, every, box_tris(every), frame, 320, base_res, whole)
+        return {"set": p, "fitted": fitted, "info": info, "metrics": m, "count": len(every),
+                "room": 1.5 * part["max_cuboids"] * len(info)}
 
     def ok(m):
-        return (m["min_iou"] >= q["min_part_iou"] and m["surface_p95_cells"] <= q["max_surface_error"]
-                and m["lost_surface"] <= (0.002 if part["protect"] else 0.02))
+        return (m["min_iou"] >= q["min_part_iou"] and m["surface_p95_cells"] <= q["max_surface_error"] * fine
+                and m["lost_surface"] <= (0.009 if part["protect"] else 0.02))
 
     best = attempt(part)
     history = [{"change": "initial", "cuboids": best["count"], **best["metrics"]}]
@@ -237,7 +324,7 @@ def fit_part(labels, part, cfg, notes):
                 history.append({"change": name, "error": str(e)})
                 continue
             history.append({"change": name, **change, "cuboids": t["count"], **t["metrics"]})
-            if _worth(t) > _worth(found or best) + 0.004:
+            if _worth(t, fine) > _worth(found or best, fine) + 0.004:
                 found = t
         if found is None:
             break
@@ -248,8 +335,7 @@ def fit_part(labels, part, cfg, notes):
 
 # ---------------------------------------------------------------- the whole conversion
 
-def _bones(mesh, used):
-    """Canonical bones. Scale and shear are already in the geometry, so rest poses keep only turn and place."""
+def bone_names(mesh):
     names, seen = [], set()
     for b in mesh.bones:
         n, k = conf.slug(b.name), 2
@@ -258,7 +344,13 @@ def _bones(mesh, used):
             n, k = f"{base}_{k}", k + 1
         seen.add(n)
         names.append(n)
-    need = set()
+    return names
+
+
+def _bones(mesh, used):
+    """Canonical bones. Scale and shear are already in the geometry, so rest poses keep only turn and place."""
+    names = bone_names(mesh)
+    seen, need = set(names), set()
     for b in used:
         while b >= 0:
             need.add(b)
@@ -348,13 +440,15 @@ def depth(mesh, i):
     return n
 
 
-def convert(path, cfg, out, force=False):
+def convert(path, cfg, out, force=False, jobs=1):
     path = Path(path)
     if not path.is_file():
         raise InputError(f"no such file: {path}")
     out = Path(out)
     if path.resolve().is_relative_to(out.resolve()):
         raise asset.OutputError("the source file is inside the output directory; keep originals elsewhere")
+    if cfg["manual"]["asset"] is not None and Path(cfg["manual"]["asset"]).resolve() == out.resolve():
+        raise asset.OutputError("the output would replace the corrected asset named in manual.asset; choose another folder")
     asset.prepare_output(out, force)
     if cfg["mode"] == "manual":
         return _manual(path, cfg, out)
@@ -370,64 +464,196 @@ def convert(path, cfg, out, force=False):
     for old in sorted(out.glob("lod[0-9]")):                  # levels of an earlier conversion
         if asset.made_here(old):
             shutil.rmtree(old)
-    d, used = _build(path, cfg)
+    d, used = _build(path, cfg, jobs=jobs)
     lods = []
     for n, lod in enumerate(cfg["lods"], 1):
         folder = out / f"lod{n}"
         asset.prepare_output(folder, force)
         log.info("level of detail %d", n)
-        coarse, _ = _build(path, conf.coarser(cfg, lod, n), used)
-        man = _write(folder, **coarse)
+        coarse, _ = _build(path, conf.coarser(cfg, lod, n), used, jobs)
+        man = _write(folder, **coarse, jobs=jobs)
         lods.append({"level": n, **lod, "status": man["status"], "reasons": man["reasons"], "counts": man["counts"]})
         d["d"].setdefault("lods", []).append({"model": f"lod{n}", "pixels": lod["pixels"]})
-    return _write(out, **d, lods=lods)
+    return _write(out, **d, lods=lods, jobs=jobs)
 
 
-def _build(path, cfg, also=frozenset()):
+def _twin(r, part, mine, mesh, flip):
+    """The other side of a mirrored pair: the same cuboids mirrored, on the bones of this side."""
+    own = np.unique(mesh.face_bone[mine])
+    fitted = []
+    for bone, boxes in r["fitted"]:
+        there = [b.mirrored_x() for b in boxes]
+        fitted.append((flip.get(bone, bone) if flip.get(bone, bone) in own else int(own[0]), there))
+    return {**r, "fitted": fitted, "set": {**r["set"], **{k: part[k] for k in ("mirror", "density")}},
+            "history": [{"change": f"mirrored from {part['mirror']}"}]}
+
+
+def _mirror_bones(mesh):
+    """bone -> the bone at the mirrored place, where there is one."""
+    at = np.array([b.matrix[:3, 3] for b in mesh.bones])
+    size = max(float(np.ptp(at, 0).max()), 1e-6)
+    d = np.linalg.norm(at[:, None] * [-1, 1, 1] - at[None], axis=2)
+    return {i: int(k) for i, k in enumerate(d.argmin(1)) if d[i, k] < size * 0.02}
+
+
+def _fit_job(proto, part, mine, cfg):
+    m, notes = proto.mesh, set()
+    labels = [Label(proto, part, int(b), mine[m.face_bone[mine] == b], part["density"] or cfg["texture"]["density"])
+              for b in np.unique(m.face_bone[mine])]
+    for l in labels:
+        l.siblings = mine
+    r = fit_part(labels, part, cfg, notes)
+    r["fitted"] = [(l.bone, boxes) for l, boxes in zip(labels, r["fitted"])]
+    return r, notes
+
+
+def _part_job(i, proto, parts, face_part, cfg):
+    return _fit_job(proto, parts[i], np.flatnonzero(face_part == i), cfg)
+
+
+def _motion_job(k, d, clips, limits):
+    return animation.check_motion(d, clips[k], limits=limits)
+
+
+def _fit_all(proto, parts, face_part, cfg, which, jobs):
+    """(part number, result) in order. Every part has its own seed, so the number of processes changes nothing."""
+    number = {parts[i]["id"]: i for i in which}
+    for i in which:
+        if parts[i]["mirror"]:
+            k = number.get(parts[i]["mirror"])
+            if k is None or parts[k]["mirror"]:
+                raise ConfigError(f"part '{parts[i]['id']}': mirror must name another part that is not mirrored itself")
+    first = [i for i in which if not parts[i]["mirror"]]
+    done = machine.spread(_part_job, first, jobs if len(first) > 3 else 1, proto, parts, face_part, cfg)
+    flip = _mirror_bones(proto.mesh)
+    for i in which:
+        if parts[i]["mirror"]:
+            r = _twin(done[number[parts[i]["mirror"]]][0], parts[i], np.flatnonzero(face_part == i), proto.mesh, flip)
+            yield i, (r, set())
+        else:
+            yield i, done[i]
+
+
+def _joint_cores(proto, items, face_part, solid, cfg):
+    """A cuboid hidden inside each place where a body runs across two bones. It turns with the child and keeps the
+    joint filled when the limb bends away from its neighbour. At rest it must not be visible anywhere."""
+    m, out = proto.mesh, []
+    use = np.isin(face_part, solid)
+    have = {i["bone"]: i for i in items}
+    boxes = [i["box"] for i in items]
+    size = float(np.ptp(proto.tri, (0, 1)).max())
+    body, lo, cell = proto.occupancy
+    grid = np.stack(np.meshgrid(*[np.linspace(-0.5, 0.5, 5)] * 3, indexing="ij"), -1).reshape(-1, 3)
+
+    def hidden(box):
+        p = box.center + (grid * box.size) @ box.rot.T
+        i = np.floor((p - lo) / cell).astype(int)
+        inside = ((i >= 0) & (i < body.shape)).all(1)
+        inside[inside] = body[tuple(i[inside].T)]
+        for b in boxes:
+            inside |= b.contains(p, size * 0.002)
+        return inside.mean() >= 0.97
+
+    def put(c, r, ext, b):
+        for scale in (0.7, 0.6, 0.5, 0.4):
+            wide = ext * scale
+            box = geo.Box(c, np.r_[min(wide) * 0.8, wide], r)
+            if hidden(box):
+                out.append({**have[b], "id": f"joint_{len(out) + 1:02d}", "part": "joint", "box": box})
+                return True
+        return False
+
+    for b in sorted(have):
+        p = m.bones[b].parent
+        while p >= 0 and p not in have:
+            p = m.bones[p].parent
+        if p < 0:
+            continue
+        done = False
+        for c, r, ext in geo.rings(proto.welded, proto.tri, use & (m.face_bone == b), use & (m.face_bone == p)):
+            if ext[1] < 0.3 * ext[2] or ext[1] < size * 0.012:      # a sheet runs across, not a limb
+                continue
+            done |= put(c, r, ext[1:], b)
+        if not done:                        # separate shells, such as a boot over a shin: fill around the pivot
+            here = np.flatnonzero(use & (m.face_bone == b))
+            at = m.bones[b].matrix[:3, 3]
+            near = here[np.linalg.norm(proto.tri[here].mean(1) - at, axis=1).argmin()]
+            wide = float(proto.thickness[0][near])
+            if np.linalg.norm(proto.tri[near].mean(0) - at) < 1.5 * wide:
+                u, _, vt = np.linalg.svd(m.bones[b].matrix[:3, :3])
+                r = u @ vt
+                put(at, r if np.linalg.det(r) > 0 else np.eye(3), np.array([wide, wide]), b)
+    return out
+
+
+def _build(path, cfg, also=frozenset(), jobs=1):
     """Everything for _write, and the source bones in use. Levels of detail keep the bones of the full model."""
     proto = Prototype(path, cfg)
     m = proto.mesh
-    parts, face_part = conf.assign_parts(m, proto.component, cfg)
+    parts, face_part = conf.assign_parts(proto, cfg)
     frame = Frame.around(proto.tri.reshape(-1, 3))
     notes: set[str] = set()
     items, report, soft = [], [], []
-    for i, part in enumerate(parts):
-        mine = np.flatnonzero(face_part == i)
-        if part["mesh"]:
-            soft.append(meshpart.build(proto, part, mine, cfg["texture"]["density"]))
-            notes.update(soft[-1]["notes"])
-            report.append({"id": part["id"], "ok": True, "mesh": True, "triangles": len(mine), "closed": soft[-1]["closed"],
-                           "settings": {k: part[k] for k in conf.PART_DEFAULTS}})
-            log.info("part %-20s kept as a mesh, %d triangles", part["id"], len(mine))
-            continue
-        labels = [Label(proto, part, int(b), mine[m.face_bone[mine] == b], cfg["texture"]["density"])
-                  for b in np.unique(m.face_bone[mine])]
-        for l in labels:
-            l.siblings = mine
-        r = fit_part(labels, part, cfg, notes)
+    kept = edit.kept(cfg)                   # parts and clips corrected by hand
+    solid = [i for i, p in enumerate(parts) if not p["mesh"] and p["id"] not in kept.parts]
+    parts = [{**p, "mirror": None} if p["mirror"] in kept.parts else p for p in parts]
+    every = np.flatnonzero(np.isin(face_part, solid))
+    around = every, geo.Faces(proto.tri[every])
+    wide = {}                               # bone -> surface of everything on it, for the visible-colour lookup
+    for i, (r, more) in _fit_all(proto, parts, face_part, cfg, solid, jobs):
+        part, mine = parts[i], np.flatnonzero(face_part == i)
+        notes.update(more)
         n = 0
-        for l, boxes in zip(labels, r["fitted"]):
+        density = r["set"]["density"] or cfg["texture"]["density"]
+        for bone, boxes in r["fitted"]:
+            if cfg["texture"]["sampling"] == "dominant":
+                if bone not in wide:
+                    f = np.flatnonzero((m.face_bone == bone) & np.isin(face_part, solid))
+                    wide[bone] = f, geo.Surface(proto.tri[f], 0.5 / max(density, cfg["texture"]["density"] * 2), 400_000)
+                faces, surface = wide[bone]
+            else:
+                faces = mine[m.face_bone[mine] == bone]
+                surface = geo.Surface(proto.tri[faces], 0.5 / density, 400_000)
             for b in boxes:
                 n += 1
-                items.append({"id": f"{part['id']}_{n:02d}", "part": part["id"], "bone": l.bone, "box": b,
-                              "surface": l.surface, "faces": l.faces})
+                items.append({"id": f"{part['id']}_{n:02d}", "part": part["id"], "bone": bone, "box": b,
+                              "surface": surface, "faces": faces, "density": density, "around": around})
         used = {k: r["set"][k] for k in conf.PART_DEFAULTS}
         report.append({"id": part["id"], "ok": r["ok"], "cuboids": r["count"], "settings": used,
                        "metrics": r["metrics"], "regions": r["info"], "history": r["history"]})
         log.info("part %-20s %3d cuboids  min IoU %.3f  %s", part["id"], r["count"], r["metrics"]["min_iou"],
                  "ok" if r["ok"] else "NEEDS REVIEW")
+    for i, part in enumerate(parts):
+        if part["mesh"]:
+            mine = np.flatnonzero(face_part == i)
+            soft.append(meshpart.build(proto, part, mine, part["density"] or cfg["texture"]["density"]))
+            notes.update(soft[-1]["notes"])
+            report.append({"id": part["id"], "ok": True, "mesh": True, "triangles": len(mine), "closed": soft[-1]["closed"],
+                           "settings": {k: part[k] for k in conf.PART_DEFAULTS}})
+            log.info("part %-20s kept as a mesh, %d triangles", part["id"], len(mine))
+    report += [{"id": p, "ok": True, "manual": True, "cuboids": sum(c["part"] == p for c in kept.cuboids),
+                "settings": {k: next((q for q in parts if q["id"] == p), cfg["defaults"])[k] for k in conf.PART_DEFAULTS}}
+               for p in sorted(kept.parts)]
+    if cfg["joints"]["fill"] and "joint" not in kept.parts:
+        items += _joint_cores(proto, items, face_part, solid, cfg)
+    order = {p["id"]: n for n, p in enumerate(parts)}
+    report.sort(key=lambda r: order.get(r["id"], len(order)))
     if cfg["mode"] == "hybrid" and not soft:
         notes.add("mode: hybrid without a part marked 'mesh: true' gives a cuboid model")
-    rgba, glow, uv, alphas, glows, warn, rects = bake(m, items, cfg, cfg["seed"], [x for s in soft for x in s["images"]])
+    rgba, glow, uv, alphas, glows, warn, rects = bake(m, items, cfg, cfg["seed"], [x for s in soft for x in s["images"]] + kept.images)
     hooks = _sockets(m, cfg)
     used = {i["bone"] for i in items} | {h[1] for h in hooks} | {b for s in soft for b in meshpart.bones_of(m, s["faces"])}
+    named = {n: i for i, n in enumerate(bone_names(m))}
+    used |= {named[b] for b in kept.bones if b in named}
     bones, where = _bones(m, sorted(used | also))
+    kept.add_bones(bones)
     sockets = []
     for name, b, x in hooks:
         r = np.linalg.inv(where[b][1]) @ x
         sockets.append({"id": name, "bone": where[b][0], "translation": asset.num(r[:3, 3]),
                         "rotation": asset.num(mat_to_quat(r[:3, :3]), 9)})
     clips, moved = _clips(m, bones, where, cfg)
+    kept.add_clips(clips, moved, cfg)
     mats, cubs, uvs, meshes = {}, [], {}, []
 
     def material(a, g):
@@ -449,26 +675,34 @@ def _build(path, cfg, also=frozenset()):
                      "center": asset.num(w[:3, :3].T @ (b.center - w[:3, 3])), "size": asset.num(b.size),
                      "rotation": asset.num(mat_to_quat(w[:3, :3].T @ b.rot), 9), "material": mid, "uvRef": it["id"]})
         uvs[it["id"]] = faces
+    kept.add_cuboids(cubs, uvs, rects, material)
+    notes.update(kept.notes)
     d = {"schemaVersion": 1, "id": cfg["id"], "unit": "block", "textureSize": [rgba.shape[1], rgba.shape[0]],
          "bones": bones, "cuboids": cubs, "meshes": meshes, "uvs": uvs, "materials": [mats[k] for k in sorted(mats)],
          "sockets": sockets, "animations": {k: f"animations/{k}.json" for k in clips}}
     files = {"textures/base.png": rgba}
-    if any(glows) or any(s["glow"] for s in soft):
+    if any("emissive" in x for x in mats.values()):
         files["textures/emissive.png"] = np.dstack([glow, (glow > 0).any(2)])
     return {"d": d, "files": files, "path": path, "cfg": cfg, "proto": proto, "frame": frame, "report": report,
-            "warnings": [*m.warnings, *warn, *sorted(notes)], "parts": parts, "clips": clips, "moved": moved}, used
+            "warnings": [*m.warnings, *warn, *sorted(notes)], "parts": parts, "clips": clips, "moved": moved,
+            "where": {k: v[0] for k, v in where.items()}}, used
 
 
 def _manual(path, cfg, out):
     if path.suffix.lower() != ".bbmodel":
         raise ConfigError("mode: manual keeps an existing Blockbench model, so the input must be a .bbmodel")
-    d, files, warn = bbmodel.load(path, cfg["id"])
-    return _write(out, d, files, path, cfg, None, None, [], warn, [])
+    a = cfg["animations"]
+    d, files, warn, clips, names, _ = bbmodel.load(path, cfg["id"], (a["position_tolerance"], a["rotation_tolerance"]))
+    moved = {k: {"source": names[k], "duration": round(c["duration"], 4), "loop": c["loop"], "tracks": len(c["tracks"]),
+                 "keys": sum(len(t["times"]) for t in c["tracks"])} for k, c in clips.items()}
+    return _write(out, d, files, path, cfg, None, None, [], warn, [], clips, moved)
 
 
-def _write(out, d, files, path, cfg, proto, frame, report, warnings, parts, clips=(), moved=None, lods=()):
+def _write(out, d, files, path, cfg, proto, frame, report, warnings, parts, clips=(), moved=None, lods=(), where=None, extra=None, jobs=1):
     for sub in ("textures", "preview", "editable", "animations"):         # only what this tool generated earlier
         shutil.rmtree(out / sub, ignore_errors=True)
+    # a run that is interrupted from here on leaves a folder the next one may replace
+    asset.dump(out / "manifest.json", {"tool": "model_factory", "status": "unfinished"})
     for rel, img in files.items():
         asset.save_png(asset.safe_path(out, rel), img)
     for k in clips:
@@ -476,7 +710,7 @@ def _write(out, d, files, path, cfg, proto, frame, report, warnings, parts, clip
         asset.dump(out / "animations" / f"{k}.json", clips[k])
     asset.dump(out / "model.json", d)
     warnings = [*dict.fromkeys(warnings), *asset.validate(d, out)]
-    views, status, reasons = {}, "ok", []
+    views, status, reasons, quality = {}, "ok", [], None
     if proto is not None:
         size = int(cfg["quality"]["image_size"])
         views, pics = view_metrics(proto.soup(), asset.soup(d, out), frame, size)
@@ -484,10 +718,18 @@ def _write(out, d, files, path, cfg, proto, frame, report, warnings, parts, clip
         reasons = [f"part '{r['id']}' is below the part thresholds" for r in report if not r["ok"]]
         reasons += [f"view '{v}' IoU {x['iou']} < {cfg['quality']['min_view_iou']}" for v, x in views.items()
                     if x["iou"] < cfg["quality"]["min_view_iou"]]
-        for k, clip in dict(clips).items():
-            moved[k]["issues"] = animation.check_motion(d, clip, limits=cfg["motion"])
+        heavy = len(d["cuboids"]) * len(clips) > 2000           # not worth starting helpers for less
+        found = machine.spread(_motion_job, list(clips), jobs if heavy else 1, d, dict(clips), cfg["motion"])
+        for k in clips:
+            moved[k]["issues"] = found[k]
             reasons += [f"clip '{k}': " + ", ".join(f"{a} {b}" for a, b in i.items()) for i in moved[k]["issues"]]
         reasons += [f"level of detail {x['level']}: {r}" for x in lods for r in x["reasons"]]
+        if cfg["quality"]["evaluate"]:
+            cell = min((r["settings"]["resolution"] for r in report if not r.get("manual")), default=None)
+            quality, picture, why = evaluate.evaluate(proto, d, out, dict(clips), moved, where, cell)
+            picture.save(out / "preview" / "quality.png")
+            asset.dump(out / "preview" / "quality.json", quality)
+            reasons += why
         status = "needs_review" if reasons else "ok"
         edit = copy.deepcopy(cfg)
         final = {r["id"]: r["settings"] for r in report}
@@ -504,8 +746,9 @@ def _write(out, d, files, path, cfg, proto, frame, report, warnings, parts, clip
            "counts": {"cuboids": len(d["cuboids"]), "triangles": sum(len(m["indices"]) // 3 for m in d["meshes"]), "bones": len(d["bones"]),
                       "faces": sum(r is not None for f in d["uvs"].values() for r in f.values()),
                       "texture": d["textureSize"]},
-           "views": views, **({"lods": list(lods)} if lods else {}), "animations": moved or {}, "parts": report, "warnings": warnings,
+           "views": views, **({"quality": quality["summary"]} if quality else {}), **({"lods": list(lods)} if lods else {}), "animations": moved or {}, "parts": report, "warnings": warnings,
            "note": "ok means the numeric thresholds are met. Accepting the look is a human decision."}
+    man.update(extra or {})
     asset.dump(out / "manifest.json", man)
     log.debug("python %s numpy %s", platform.python_version(), np.__version__)
     return man

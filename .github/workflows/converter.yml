@@ -1,0 +1,53 @@
+# The converter on real Windows, macOS and Linux machines: its tests, then the launcher a person would double-click.
+name: converter
+on:
+  pull_request:
+    paths: ["tools/model_factory/**", "schemas/**", "convert-model.*", ".github/workflows/converter.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: converter-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  convert:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      MODEL_FACTORY_NO_PAUSE: 1
+      OMP_NUM_THREADS: 1
+      OPENBLAS_NUM_THREADS: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Launcher, first run (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          mkdir "%RUNNER_TEMP%\my models"
+          copy examples\mymod\prototype\robot.glb "%RUNNER_TEMP%\my models\robot 1.glb"
+          call convert-model.bat "%RUNNER_TEMP%\my models\robot 1.glb" < nul
+      - name: Launcher, first run (macOS, Linux)
+        if: runner.os != 'Windows'
+        run: |
+          mkdir "$RUNNER_TEMP/my models"
+          cp examples/mymod/prototype/robot.glb "$RUNNER_TEMP/my models/robot 1.glb"
+          ./convert-model.command "$RUNNER_TEMP/my models/robot 1.glb" < /dev/null
+      - name: What the tool sees, and the result
+        shell: bash
+        run: |
+          py=.venv/bin/python; [ -x "$py" ] || py=.venv/Scripts/python.exe
+          "$py" -m model_factory doctor
+          "$py" -m model_factory validate "$RUNNER_TEMP/my models/robot 1_cuboid/asset"
+          "$py" -m pip install -q pytest pytest-xdist
+          echo "py=$py" >> "$GITHUB_ENV"
+      - name: Tests
+        shell: bash
+        working-directory: tools/model_factory
+        run: '"../../$py" -m pytest -q -n auto --durations=5'
