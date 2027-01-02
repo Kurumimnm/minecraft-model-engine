@@ -389,34 +389,16 @@ class Studio:
             lines = (p.folder / "play.log").read_text("utf-8", errors="replace").splitlines()
         except OSError:
             lines = []
-        end = self.game[1].poll()
-        if end is None:
-            return {"state": "playing" if any("CHECK now playing" in l for l in lines) else "starting"}
-        bad = [l for l in lines if "CHECK FAILED" in l or "went wrong" in l or "FAILURE" in l or l.startswith("ERROR")]
-        return {"state": "failed", "why": "\n".join(bad[:3] or lines[-4:])[:900]} if end or bad else {"state": "closed"}
+        return state(lines, self.game[1].poll())
 
     def play(self, p):
         """Opens Minecraft in a flat world with every motion of the model side by side."""
-        root = designer.REPO
-        w = root / ("gradlew.bat" if WINDOWS else "gradlew")
-        if not w.is_file():
-            raise Refused(409, "Minecraftを起動するには、リポジトリ全体が必要です")
-        if not (p.work / "model" / "pack" / "pack.mcmeta").is_file():
-            raise Refused(409, "まだモデルができていません")
         if self.game and self.game[1].poll() is None:
             raise Refused(409, "Minecraftはもう開いています。閉じてから、もう一度押してください")
-        name = f"studio_{p.name}"
-        to = root / "run" / "resourcepacks" / name
-        if to.exists():
-            if not (to / ".studio").is_file():
-                raise Refused(409, f"{to} は別のものが使っています")
-            shutil.rmtree(to)
-        shutil.copytree(p.work / "model" / "pack", to)
-        (to / ".studio").touch()
-        steps = p.folder / "play.txt"
-        steps.write_text("\n".join(scene(p.work / "model" / "asset", name)) + "\n", "utf-8", newline="\n")
-        with open(p.folder / "play.log", "wb") as f:
-            self.game = (p.name, _start([str(w), "runClient", f"-PgameCheck={steps}", "--console=plain"], root, f))
+        try:
+            self.game = (p.name, open_game(p.work / "model", f"studio_{p.name}", p.folder))
+        except InputError as e:
+            raise Refused(409, str(e)) from e
         return {}
 
     def close(self):
@@ -424,6 +406,67 @@ class Studio:
             if x and x[1]:
                 _stop(x[1])
         _stop(self.login)
+
+
+def state(lines, end):
+    """What the game does, from its log and the exit code of its program (None while it runs)."""
+    if end is None:
+        return {"state": "playing" if any("CHECK now playing" in l for l in lines) else "starting"}
+    bad = [l for l in lines if "CHECK FAILED" in l or "went wrong" in l or "FAILURE" in l or l.startswith("ERROR")]
+    return {"state": "failed", "why": "\n".join(bad[:3] or lines[-4:])[:900]} if end or bad else {"state": "closed"}
+
+
+def open_game(model, name, notes):
+    """Starts Minecraft with the finished model and returns the program. model: the folder with pack/ and asset/; notes: where play.log goes."""
+    root = designer.REPO
+    w = root / ("gradlew.bat" if WINDOWS else "gradlew")
+    if not w.is_file():
+        raise InputError("Minecraftを起動するには、リポジトリ全体が必要です")
+    if not (model / "pack" / "pack.mcmeta").is_file():
+        raise InputError("まだモデルができていません")
+    mark = root / "run" / "playing.pid"
+    if not WINDOWS and mark.is_file():
+        pid = mark.read_text("utf-8").strip()
+        if pid.isdigit() and "gameCheck" in subprocess.run(["ps", "-o", "args=", "-p", pid], capture_output=True, text=True).stdout:
+            raise InputError("Minecraftはもう開いています。閉じてから、もう一度実行してください")
+    to = root / "run" / "resourcepacks" / name
+    if to.exists():
+        if not (to / ".studio").is_file():
+            raise InputError(f"{to} は別のものが使っています")
+        shutil.rmtree(to)
+    shutil.copytree(model / "pack", to)
+    (to / ".studio").touch()
+    steps = notes / "play.txt"
+    steps.write_text("\n".join(scene(model / "asset", name)) + "\n", "utf-8", newline="\n")
+    with open(notes / "play.log", "wb") as f:
+        p = _start([str(w), "runClient", f"-PgameCheck={steps}", "--console=plain"], root, f)
+    mark.write_text(f"{p.pid}\n", "utf-8")
+    return p
+
+
+def play(folder):
+    """The last look at a model made with `pipeline`, `generate` or `make`. Comes back when the game is open and leaves it open."""
+    at = Path(folder).resolve()
+    model = next((m for m in (at / "model", at) if (m / "pack" / "pack.mcmeta").is_file()), None)
+    if not model:
+        raise InputError(f"no finished model in {at}; give the folder after --out")
+    ident = asset.read(model / "asset")["id"]
+    p = open_game(model, "studio_" + re.sub(r"[^a-z0-9_]+", "_", ident.lower()), at)
+    log.info("play      Minecraft is starting; the first time takes some minutes")
+    try:
+        while True:
+            x = state((at / "play.log").read_text("utf-8", errors="replace").splitlines(), p.poll())
+            if x["state"] != "starting":
+                break
+            time.sleep(1)
+    except BaseException:
+        _stop(p)
+        raise
+    if x["state"] == "failed":
+        raise FactoryError(f"Minecraft could not be opened: {x['why']}. All of it is in {at / 'play.log'}")
+    print(json.dumps({"id": ident, "state": x["state"], "clips": list(asset.read(model / "asset")["animations"]), "log": str(at / "play.log"),
+                      "next": "Ask the person to look at it in the game. Close Minecraft before opening it again"}, ensure_ascii=False, indent=1))
+    return 0
 
 
 def scene(root, pack):

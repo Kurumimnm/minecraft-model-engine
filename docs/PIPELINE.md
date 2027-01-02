@@ -56,6 +56,23 @@ python -m model_factory pipeline --out work --write    # MODへのコピーま�
 - `model/*.bbmodel` をBlockbenchで直して保存すると、次の実行で取り込みます。直した部位と動きは、その後も残ります。
 - 終了コードは、0が完了、10が「確認か作業が必要」、それ以外が誤りです。詳しい内容は `work/pipeline.json` にあります。
 
+## 最終確認（play）
+
+```
+python -m model_factory play work
+```
+
+Minecraftを開き、平らなワールドに、動きごとにモデルを並べます。そのまま歩き回って見られます。コマンドは、ゲームが開いた時点で終わり、ゲームは開いたまま残ります（初回は数分かかります。Java 25が必要です）。ゲームを開かずに見るなら、`work/model/preview/` の `turn.gif`、`sheet.png`、`motions/motions.mp4` です。
+
+## MODの開発中にClaude Codeへ頼むとき
+
+Claude Codeは、次の順に進めてください。
+
+1. `pipeline` を実行し、設計で止まったら `brief.json` と絵、[DESIGN.md](DESIGN.md) を読んで `design.yaml` を書き、続ける。
+2. できあがったら `model/preview/` の `sheet.png`、`quality.png`、`reference_*.png`、`motions/motions.png` を見て、元の絵と比べる。おかしい所は `design.yaml` を直し、`pipeline` を続ける。
+3. `play` でMinecraftを開き、依頼者に見てもらう。**見た人が良いと言うまで、MODへ書き込まない。**
+4. `deploy` を `--write` なしで実行して予定を見せ、了解を得てから `--write` を付ける。
+
 ## MODに入れる（deploy）
 
 ```

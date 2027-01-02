@@ -239,3 +239,25 @@ def test_a_file_that_is_not_there_is_named(tmp_path, fake):
     assert run(tmp_path / "out", "--text", "x", "--id", "test:post", "--rounds", "0") == 4
     assert "motion の行を消して" in asked(fake)[1]["text"]
     assert "motion:" not in (tmp_path / "out/brief/guide/design.yaml").read_text("utf-8")
+
+
+def test_the_last_look_without_the_page(tmp_path, fake, monkeypatch, capsys):
+    """Everything around the game; a small program stands in for Minecraft."""
+    assert cli.main(["play", str(tmp_path)]) == 3
+    if sys.platform == "win32":
+        return
+    repo, work = tmp_path / "repo", tmp_path / "work_cuboid"
+    (tmp_path / "work.glb").write_bytes((designer.REPO / "examples/mymod/prototype/robot.glb").read_bytes())
+    (repo / "run").mkdir(parents=True)
+    w = repo / "gradlew"
+    w.write_text('#!/bin/sh\necho CHECK now playing\nsleep 30; :\n', "utf-8")
+    w.chmod(0o755)
+    assert cli.main(["make", str(tmp_path / "work.glb"), "--jobs", "1"]) in (0, 10)
+    monkeypatch.setattr(designer, "REPO", repo)
+    assert cli.main(["play", str(work)]) == 0
+    assert '"playing"' in capsys.readouterr().out
+    assert cli.main(["play", str(work)]) == 3                     # it is open already
+    os.killpg(int((repo / "run/playing.pid").read_text()), 15)
+    w.write_text("#!/bin/sh\necho FAILURE: no Java\nexit 1\n", "utf-8")
+    time.sleep(1)
+    assert cli.main(["play", str(work)]) == 1

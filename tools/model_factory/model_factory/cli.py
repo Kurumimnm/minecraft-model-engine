@@ -1,4 +1,4 @@
-"""python -m model_factory design|generate|improve|rig|animate|effect|make|pipeline|studio|deploy|inspect|convert|doctor|preview|validate|motion|export|apply|evaluate
+"""python -m model_factory design|generate|improve|rig|animate|effect|make|pipeline|studio|play|deploy|inspect|convert|doctor|preview|validate|motion|export|apply|evaluate
 
 Exit codes: 0 ok, 1 other error, 2 wrong usage, 3 bad input, 4 bad config, 5 output refused, 6 invalid asset,
 7 not implemented yet, 10 converted but below the quality thresholds.
@@ -476,6 +476,9 @@ def main(argv=None):
     c.add_argument("--port", type=int, default=8765)
     c.add_argument("--no-browser", action="store_true", help="only print the address")
     c.set_defaults(run=lambda a: studio.serve(a.folder, a.port, not a.no_browser))
+    c = s.add_parser("play", help="opens Minecraft with a finished model and all its motions, for a last look")
+    c.add_argument("result", help="folder written by pipeline, generate or make")
+    c.set_defaults(run=lambda a: studio.play(a.result))
     c = s.add_parser("deploy", help="put a result into a mod project; shows the plan first")
     c.add_argument("result", help="folder written by generate, make or pipeline")
     c.add_argument("project", help="folder of the mod project")
