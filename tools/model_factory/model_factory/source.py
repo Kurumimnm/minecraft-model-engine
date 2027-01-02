@@ -9,8 +9,6 @@ import base64
 import io
 import json
 import struct
-import subprocess
-import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -497,24 +495,11 @@ def _load_obj(path: Path) -> SourceMesh:
 
 # ---------------------------------------------------------------- .blend
 
-_BLEND_SCRIPT = """
-import sys, bpy
-src, dst = sys.argv[-2:]
-bpy.ops.wm.open_mainfile(filepath=src, use_scripts=False)
-bpy.ops.export_scene.gltf(filepath=dst, export_format='GLB', export_apply=True, export_yup=True)
-"""
-
-
 def _load_blend(path: Path) -> SourceMesh:
     with tempfile.TemporaryDirectory() as td:
-        script, out = Path(td, "export_glb.py"), Path(td, "out.glb")
-        script.write_text(_BLEND_SCRIPT, "utf-8")
-        blender = machine.blender()
-        cmd = ([blender, "--background", "--factory-startup", "--disable-autoexec", "--python", str(script), "--"]
-               if blender else [sys.executable, str(script)])
-        r = subprocess.run([*cmd, str(path.resolve()), str(out)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
+        out = Path(td, "out.glb")
+        r, hint = machine.run_blender(Path(__file__).with_name("blender_stage.py"), "export", path.resolve(), out)
         if not out.is_file():
-            hint = "" if blender else " (no blender executable found; `pip install bpy` provides one for Python)"
             raise InputError(f"Blender could not export {path.name}{hint}: {(r.stderr or r.stdout)[-600:]}")
         return _load_gltf(out)
 

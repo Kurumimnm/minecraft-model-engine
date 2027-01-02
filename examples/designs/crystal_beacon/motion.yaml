@@ -1,0 +1,15 @@
+# 水晶の祭壇の動き。台座は動かず、水晶と輪と欠片が浮き、鎖が遅れて揺れる。
+schemaVersion: 1
+clips:
+  - id: idle
+    type: periodic
+    duration: 6
+    follow: 1
+    motions:
+      - {bones: crystal, axis: y, spin: true}
+      - {bones: crystal, move: [0, 0.05, 0], cycles: 2}
+      - {bones: ring, axis: y, spin: -1}
+      - {bones: ring, axis: x, degrees: 5, cycles: 2, phase: 0.25}
+      - {bones: [shard_r, shard_l], move: [0, 0.08, 0], cycles: 2, delay: 0.5}
+      - {bones: [shard_r, shard_l], axis: [0.3, 1, 0.2], degrees: 14, delay: 0.25}
+      - {bones: "*chain*", axis: z, degrees: 4, cycles: 2, delay: 0.12}

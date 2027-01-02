@@ -6,6 +6,7 @@ import io.github.kurumimnm.modelengine.client.ClientConfig;
 import io.github.kurumimnm.modelengine.client.engine.vfx.Performances;
 import io.github.kurumimnm.modelengine.engine.model.ModelDefinition;
 import io.github.kurumimnm.modelengine.engine.vfx.Anchor;
+import io.github.kurumimnm.modelengine.engine.vfx.Figure;
 import java.util.Map;
 import java.util.WeakHashMap;
 import net.minecraft.client.Minecraft;
@@ -89,6 +90,14 @@ public abstract class ModelEntityRenderer<T extends Entity> extends EntityRender
         Vec3 at = position(entity, partialTick);
         return new Anchor(at.x + p.x, at.y + p.y, at.z + p.z, m.getUnnormalizedRotation(new Quaternionf()).normalize(),
                 (float) Math.cbrt(Math.abs(m.determinant3x3())));
+    }
+
+    /** The model as it is drawn now, to be left behind as an afterimage. Attached models are not part of it. */
+    public Figure figure(T entity, float partialTick) {
+        ModelInstance i = posed(entity, partialTick);
+        Vec3 at = position(entity, partialTick);
+        LoadedModel model = i.model();
+        return new Figure(at.x, at.y, at.z, root(entity, partialTick, new Matrix4f()), model.geometry(), i.pose().snapshot(), model::picture);
     }
 
     /** The drawn position: old and new position blended, as in extractRenderState. */

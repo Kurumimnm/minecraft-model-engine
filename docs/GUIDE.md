@@ -7,6 +7,12 @@
 原型（.glb） → 変換 → リソースパックで確認 → 自分のMODに入れる → 動き・エフェクトをつなぐ
 ```
 
+3Dモデルを自然なMinecraftのモデルに作り直す場合は [PIPELINE.md](PIPELINE.md) を見てください。このガイドの変換は、元の形をなぞる方式です。
+
+画像や文章から原型を作ってもらう場合は [設計データの書き方](DESIGN.md) を見てください。`generate` が原型、変換、リソースパックまでを一度に作るので、このガイドの3から続けられます。
+
+画面だけで作る方法は [STUDIO.md](STUDIO.md) にあります。
+
 ## 0. 準備
 
 - Java 25、Python 3.11以上、このリポジトリ
@@ -56,6 +62,8 @@ Blenderなどで作り、`.glb` で書き出します。`.gltf`、`.obj`、`.ble
 | 武器や発射口の位置に `socket_名前` の空オブジェクトを置く | `socket_lamp` はSocket `lamp` になり、エフェクトや別モデルを付けられる |
 | 光らせる面は材質の発光（Emission）にする | 暗い場所でも光る |
 
+骨のないモデルには、`make` に `--rig auto` を付けると自動で骨が入ります（[RIG.md](RIG.md)）。続けて `--motion auto` を付けると、待機や歩行などの動きも入ります（[MOTION.md](MOTION.md)）。
+
 原型がまだなければ、見本の `examples/mymod/prototype/robot.glb` で以降の手順を試せます。
 
 ## 2. 変換する
@@ -90,7 +98,7 @@ python -m model_factory validate build/robot
 
 設定を変えたら、`convert` に `--force` を付けて作り直します。終了コード10は、作れたものの品質の基準に届かなかった印で、理由は `build/robot/manifest.json` の `reasons` にあります。全設定は[変換ツールの説明](../tools/model_factory/README.md)にあります。
 
-`preview/quality.png` では、動いている姿勢と細部の拡大も原型と見比べられます。骨のない一体型のモデル（AI生成など）も変換できますが、動かすにはBlenderで骨と動きを付ける必要があります。
+`preview/quality.png` では、動いている姿勢と細部の拡大も原型と見比べられます。骨のない一体型のモデル（AI生成など）も変換できますが、動かすには骨と動きが必要です（上の `--rig auto --motion auto`）。
 
 ### Blockbenchで仕上げる場合
 
@@ -98,7 +106,7 @@ python -m model_factory validate build/robot
 python -m model_factory export build/robot --format bbmodel --out robot.bbmodel
 ```
 
-Blockbenchで形、色、動きを直して保存したら、取り込みます。骨と動きは保たれます。
+Blockbenchで形、色、動きを直し、**Ctrl+Alt+S（File → Save Project）** で保存して取り込みます。Ctrl+Sの場合は、画像を別に保存するか聞かれたら「Skip」を選びます。骨と動きは保たれます。
 
 ```
 python -m model_factory apply build/robot robot.bbmodel --out build/robot_edited
@@ -135,6 +143,8 @@ LODを使うときは `lod1`、`lod2` フォルダーも入れます。`preview`
 紫と黒の立方体が出たら、IDの間違いかファイルの不備です。理由は `run/logs/latest.log` に出ます。ビューアの操作は[段階7の報告](stage-7-report.md)にあります。
 
 ## 4. 自分のMODから使う
+
+できたモデルをMODのフォルダーへ入れる作業は `python -m model_factory deploy <結果のフォルダー> <MODのフォルダー>` でもできます（[PIPELINE.md](PIPELINE.md)）。
 
 見本の `examples/mymod` は、そのまま動く小さなMODです。新しく作るならこのフォルダーを複製します。
 
@@ -178,6 +188,8 @@ static final class RobotRenderer extends ModelEntityRenderer<Robot> {
 
 ## 5. エフェクトと時間軸を付ける
 
+文章や短い設定から作る方法は [EFFECTS.md](EFFECTS.md) にあります。ここでは、できあがるファイルの中身を説明します。
+
 エフェクト（見た目）と時間軸（いつ何が起きるか）は別のファイルです。
 
 `assets/mymod/model_engine/spark.vfx.json`
@@ -213,9 +225,8 @@ Timelines.start(entity, Identifier.fromNamespaceAndPath("mymod", "show"), Target
 
 ## まだできないこと
 
-- エフェクトを画面上で編集するエディターはありません。JSONを書きます。
-- 動きを作る機能はありません。Blenderなどで作って `.glb` に入れます。
-- IK、視線追従、動きの重ね合わせ（上半身だけなど）、布の物理計算はありません。
+- エフェクトを画面上で編集するエディターはありません。`effects.yaml` を書き、GIFで確かめます（[EFFECTS.md](EFFECTS.md)）。
+- ゲームの実行中のIK（地形への足合わせ）、視線追従、動きの重ね合わせ、布の物理計算はありません。IKと重ね合わせは、動きを作るときに使えます（[MOTION.md](MOTION.md)）。
 - 音は扱いません。
 - 武器や防具など、アイテムとしての表示クラスはありません。用意してあるのはEntity用です。
 - Mavenなどでの配布はしていません。jarを直接置きます。
@@ -235,4 +246,4 @@ gradlew.bat gpuCheck        # Windows。MacとLinuxは ./gradlew gpuCheck
 - Windows、RTX 5070 TiのPC、シェーダーMOD
 - 通常のランチャーで `mods` に2つのjarを入れた起動（開発環境からの起動だけ確認）
 - Tripo AIの実際の出力。骨のない一体型メッシュは、似せて作ったもので確認しています
-- Blockbench本体で動きを表示、編集、保存した往復。読み書きの計算は自動テストで確認しています
+- Windows版とmacOS版のBlockbench（Linux用の公式版で確認。[報告](stage-16-report.md)）

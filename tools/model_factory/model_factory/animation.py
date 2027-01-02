@@ -379,9 +379,16 @@ def _meeting(centre, reach, group):
     return found // n, found % n
 
 
+def _line(b, parent):
+    while b is not None:
+        yield b
+        b = parent[b]
+
+
 def check_motion(d, clip, fps=60, limits=LIMITS):
     """Frame by frame: joints that come apart, parts pushed into each other, sudden turns and loop jumps."""
-    from .asset import bone_matrices
+    from .asset import bone_matrices, shown
+    d = shown(d)
     n = max(int(round(clip["duration"] * fps)), 1)
     times = np.arange(n + 1) / n * clip["duration"]
     raw = {**clip, "loop": False}                       # the last frame is the end, not the start again
@@ -390,6 +397,11 @@ def check_motion(d, clip, fps=60, limits=LIMITS):
     parent = {b["id"]: b["parent"] for b in d["bones"]}
     mats = [bone_matrices(d)] + [bone_matrices(d, p) for p in poses]
     issues = []
+    # what swells, folds away or appears is not measured against the shape it has at rest
+    odd = {t["bone"] for t in clip["tracks"] if t["channel"] == "scale" and np.abs(np.array(t["values"], float) - 1).max() > 0.25}
+    for b in d["bones"] * bool(odd):
+        if any(a in odd for a in _line(b["id"], parent)):
+            odd.add(b["id"])
 
     for b in ids:                                       # sudden turns, on the shortest way as in the game
         q = np.array([p[b][1] for p in poses])
@@ -404,7 +416,7 @@ def check_motion(d, clip, fps=60, limits=LIMITS):
                 issues.append({"kind": "loop_jump", "bone": b, "degrees": round(jump, 2), "blocks": round(step, 4)})
 
     from .meshpart import skin
-    for m in d["meshes"]:                               # torn or squashed cloth shows as long edges
+    for m in (m for m in d["meshes"] if not odd & set(m["bones"])):      # torn or squashed cloth shows as long edges
         ix = np.array(m["indices"], int).reshape(-1, 3)
         e = np.unique(np.sort(np.vstack([ix[:, [0, 1]], ix[:, [1, 2]], ix[:, [2, 0]]]), 1), axis=0)
         p = np.array(m["positions"], float)
@@ -454,10 +466,11 @@ def check_motion(d, clip, fps=60, limits=LIMITS):
     joint: dict = {}
     for k in np.flatnonzero(rest < 0.02):
         a, b = bone[i[k]], bone[j[k]]
-        if parent[a] == b or parent[b] == a:
+        if (parent[a] == b or parent[b] == a) and a not in odd and b not in odd:
             joint.setdefault((a, b) if parent[a] == b else (b, a), []).append(k)
     kin = np.array([[parent[x] == y or parent[y] == x for y in names] for x in names])
-    free = np.flatnonzero(~kin[of[i], of[j]])
+    still = np.array([n not in odd for n in names])
+    free = np.flatnonzero(~kin[of[i], of[j]] & still[of[i]] & still[of[j]])
     gap = {k: (0.0, 0.0) for k in joint}
     deep: dict = {}
     for f in range(1, len(mats)):

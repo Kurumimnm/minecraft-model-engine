@@ -1,0 +1,58 @@
+# 殻の転がり屋の動き。歩くときは殻が弾み、急ぐときは球になって転がる。書き方は docs/MOTION.md の「形を変える」。
+schemaVersion: 1
+style: {weight: 0.55}
+clips:
+  - {id: idle, type: idle, layers: [{use: breathe_shell, bones: "shell_*"}]}
+  - {id: walk, type: walk, lift: 0.7, layers: [{use: rattle, bones: "shell_*"}]}
+  # 球の周は約3.1ブロック。0.62秒で1回転すると、秒速5ブロックで滑らずに進む
+  - id: run
+    type: keys
+    loop: true
+    speed: 5
+    show: [ball]
+    hide: [body]
+    keys:
+      - {time: 0, turn: {ball: [0, 0, 0]}, move: {ball: [0, 0, 0]}, size: {ball: [1.02, 1, 1]}}
+      - {time: 0.31, ease: linear, turn: {ball: [-180, 0, 0]}}
+      - {time: 0.62, ease: linear, turn: {ball: [-360, 0, 0]}, move: {ball: [0, 0, 0]}}
+  - {id: turn_left, type: turn, direction: left, degrees_per_second: 60, lift: 0.7}
+  - {id: turn_right, type: turn, direction: right, degrees_per_second: 60, lift: 0.7}
+  # 立ち姿から球へ。身を沈め、頭と脚と尾をしまい、殻を閉じてから球になる
+  - id: curl
+    type: keys
+    keys:
+      - {time: 0, turn: {head: [0, 0, 0], tail_01: [0, 0, 0], tail_02: [0, 0, 0], shell_front: [0, 0, 0], shell_back: [0, 0, 0], body: [0, 0, 0], leg_front_upper_l: [0, 0, 0], leg_front_upper_r: [0, 0, 0], leg_back_upper_l: [0, 0, 0], leg_back_upper_r: [0, 0, 0]},
+         move: {body: [0, 0, 0]}, size: {body: 1, ball: 0, head: 1, tail_01: 1, leg_front_upper_l: 1, leg_front_upper_r: 1, leg_back_upper_l: 1, leg_back_upper_r: 1}}
+      - {time: 0.16, ease: quad_out, turn: {head: [14, 0, 0], body: [5, 0, 0], shell_front: [6, 0, 0], shell_back: [-6, 0, 0]}, move: {body: [0, 0.05, 0.03]}, size: {body: [0.96, 1.08, 0.98], ball: 0}}
+      - {time: 0.4, ease: quad_in, turn: {head: [-85, 0, 0], tail_01: [70, 0, 0], tail_02: [70, 0, 0], shell_front: [-38, 0, 0], shell_back: [38, 0, 0], body: [-10, 0, 0], leg_front_upper_l: [75, 0, 0], leg_front_upper_r: [75, 0, 0], leg_back_upper_l: [-75, 0, 0], leg_back_upper_r: [-75, 0, 0]},
+         move: {body: [0, -0.02, 0]}, size: {body: [1.04, 0.92, 0.8], ball: 0.75, head: 0.6, tail_01: 0.6, leg_front_upper_l: 0.5, leg_front_upper_r: 0.5, leg_back_upper_l: 0.5, leg_back_upper_r: 0.5}}
+      - {time: 0.45, ease: linear, size: {body: 0, ball: [1.12, 0.9, 1.12]}}
+      - {time: 0.7, ease: back_out, size: {ball: 1}}
+    events: [{time: 0.45, name: curled}]
+  # 球から立ち姿へ。はじけるように開き、脚をついて身震いする
+  - id: uncurl
+    type: keys
+    keys:
+      - {time: 0, size: {ball: 1, body: 0, head: 0.6, tail_01: 0.6, leg_front_upper_l: 0.5, leg_front_upper_r: 0.5, leg_back_upper_l: 0.5, leg_back_upper_r: 0.5},
+         turn: {head: [-85, 0, 0], tail_01: [70, 0, 0], tail_02: [70, 0, 0], shell_front: [-38, 0, 0], shell_back: [38, 0, 0], leg_front_upper_l: [75, 0, 0], leg_front_upper_r: [75, 0, 0], leg_back_upper_l: [-75, 0, 0], leg_back_upper_r: [-75, 0, 0]}}
+      - {time: 0.12, ease: quad_out, size: {ball: [1.1, 0.88, 1.1], body: 0}}
+      - {time: 0.17, ease: linear, size: {ball: 0, body: [0.95, 1.1, 0.85]}, move: {body: [0, 0.25, 0]}}
+      - {time: 0.42, ease: back_out, size: {body: 1, head: 1, tail_01: 1, leg_front_upper_l: 1, leg_front_upper_r: 1, leg_back_upper_l: 1, leg_back_upper_r: 1}, move: {body: [0, 0.16, 0]},
+         turn: {head: [10, 0, 0], tail_01: [-12, 0, 0], tail_02: [-8, 0, 0], shell_front: [8, 0, 0], shell_back: [-8, 0, 0], leg_front_upper_l: [0, 0, 0], leg_front_upper_r: [0, 0, 0], leg_back_upper_l: [0, 0, 0], leg_back_upper_r: [0, 0, 0]}}
+      - {time: 0.54, ease: quad_in, move: {body: [0, 0, 0]}}
+      - {time: 0.95, ease: elastic, turn: {head: [0, 0, 0], tail_01: [0, 0, 0], tail_02: [0, 0, 0], shell_front: [0, 0, 0], shell_back: [0, 0, 0]}}
+    events: [{time: 0.54, name: land}]
+  - {id: jump, type: jump}
+  - {id: land, type: land}
+  # 威嚇。殻の板を立てて、体を大きく見せる
+  - id: bristle
+    type: keys
+    plant: true
+    keys:
+      - {time: 0, turn: {shell_front: [0, 0, 0], shell_back: [0, 0, 0], head: [0, 0, 0]}, size: {shell_front: 1, shell_back: 1}}
+      - {time: 0.2, ease: quad_out, turn: {shell_front: [-8, 0, 0], shell_back: [8, 0, 0], head: [-18, 0, 0]}, size: {shell_front: [0.95, 0.9, 1], shell_back: [0.95, 0.9, 1]}}
+      - {time: 0.42, ease: back_out, turn: {shell_front: [30, 0, 0], shell_back: [-30, 0, 0], head: [16, 0, 0]}, size: {shell_front: [1.18, 1.22, 1.1], shell_back: [1.18, 1.22, 1.1]}}
+      - {time: 1.0, ease: linear, turn: {shell_front: [27, 0, 0], shell_back: [-27, 0, 0], head: [12, 0, 0]}}
+      - {time: 1.4, turn: {shell_front: [0, 0, 0], shell_back: [0, 0, 0], head: [0, 0, 0]}, size: {shell_front: 1, shell_back: 1}}
+  - {id: breathe_shell, type: periodic, duration: 1.8, motions: [{bones: "shell_*", size: [0.025, 0.05, 0.02]}]}
+  - {id: rattle, type: periodic, duration: 0.4, motions: [{bones: shell_front, axis: x, degrees: 4}, {bones: shell_back, axis: x, degrees: 4, phase: 0.4}, {bones: "shell_*", size: [0.04, -0.06, 0.03]}]}

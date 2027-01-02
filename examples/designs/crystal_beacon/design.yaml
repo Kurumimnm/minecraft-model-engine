@@ -1,0 +1,137 @@
+schemaVersion: 1
+id: example:crystal_beacon
+title: 水晶の標識灯
+unit: pixel
+size:
+- 35.2
+- 56
+- 35.2
+mode: direct_cuboid
+symmetry: none
+style: 石段は厚い直方体、水晶は45度回した段付きの直方体、爪と鎖は回転した直方体の連なりで表す。苔、紋様、飾りは薄い直方体にして、絵としてだけ貼らない。
+source:
+  analyzer: claude
+  text: 古い石の台座に浮かぶ水晶の標識灯。右の爪は途中で折れている。
+  images:
+  - id: front
+    view: front
+    file: source/front.png
+    sha256: d486acee257c9672fd248ad1d28b41df58494375f48be9d6c99d857ba052dd97
+
+texture: {density: 16, seed: 183}
+materials:
+  stone: {colour: "#7f858f", kind: 風化した石, pattern: {type: bricks, scale: 10, strength: 0.45}, occlusion: 0.4, shades: ["#4a4f5a", "#5d626d", "#717680", "#7f848e", "#8f949d", "#a1a6ae"]}
+  iron: {colour: "#393149", kind: 紫がかった黒鉄, pattern: {type: brushed, scale: 5, strength: 0.45}, edges: 0.7, shades: ["#1c1829", "#282238", "#332c44", "#3f3750", "#4f4662", "#665b7c"]}
+  gold: {colour: "#c8923a", kind: くすんだ金, pattern: {type: brushed, scale: 4, strength: 0.4}, edges: 0.7, shades: ["#7c4a1a", "#a86d22", "#c38930", "#dfae4d", "#f2c75c"]}
+  crystal: {colour: "#3fd2e6", kind: 光る水晶, glow: 0.85, pattern: {type: facets, scale: 5, strength: 0.9}, shades: ["#1b7fb4", "#2da6ca", "#3fd2e6", "#75dfeb", "#b8fbff"]}
+  rune: {colour: "#57e3ee", kind: 光る溝, glow: 1, pattern: {type: none}}
+  moss: {colour: "#6f8f3e", kind: 苔, pattern: {type: speckle, scale: 2, strength: 0.9}, edges: 0.2, sample: {image: front, region: [0.17, 0.815, 0.36, 0.93]}}
+motion: motion.yaml
+effects: effects.yaml
+bones:
+  - {id: root}
+  - {id: crystal, parent: root, pivot: [0, 40, 0]}
+  - {id: ring, parent: root, pivot: [0, 39.5, 0]}
+  - {id: shard_r, parent: root, pivot: [6.4, 28, 0]}
+  - {id: shard_l, parent: root, pivot: [-7.2, 27.5, 0]}
+sockets:
+  - {id: core, bone: crystal, at: [0, 40, 0]}
+  - {id: tip, bone: crystal, at: [0, 56, 0]}
+parts:
+  # ---- 台座
+  - {id: step_lower, name: 下の石段, role: structure, shape: {type: box, size: [35.2, 4.8, 35.2]}, anchor: bottom, material: stone, importance: high,
+     evidence: {from: [front], confirmed: [x, y, width, height, colour, pattern], inferred: [z, depth], region: [0.17, 0.877, 0.83, 0.946]}}
+  - {id: step_upper, name: 上の石段, role: structure, shape: {type: box, size: [28.8, 4.3, 28.8]}, anchor: bottom, at: [0, 4.8, 0], material: stone, importance: high,
+     evidence: {from: [front], confirmed: [x, y, width, height, colour, pattern], inferred: [z, depth], region: [0.23, 0.815, 0.77, 0.878]}}
+  - {id: pedestal, name: 先細りの柱, role: structure, shape: {type: taper, size: [18, 18], end: [14, 14], length: 11, steps: 6}, at: [0, 9.1, 0], material: stone, importance: high,
+     evidence: {from: [front], confirmed: [x, y, width, height, shape, colour, pattern], inferred: [z, depth], region: [0.33, 0.654, 0.67, 0.817]}}
+  - {id: rune, name: 光る紋様, role: ornament, at: [0, 14.6, -8.35], rotation: [10.3, 0, 0], material: rune, importance: high,
+     shape: {type: pixels, pixel: 0.5, depth: 0.5, key: {r: rune}, rows: [
+       "....r....", "...rrr...", "..rrrrr..", ".rrr.rrr.", "rrr...rrr", "rr..r..rr", "rr..r..rr", ".rr.r.rr.", ".rr.r.rr.", ".rr.r.rr.",
+       "..r.r.r..", "..rrrrr..", "..rr.rr..", "...r.r...", "...rrr...", "...rrr...", "....r....", "....r...."]},
+     evidence: {from: [front], confirmed: [x, y, width, height, shape, colour], inferred: [z, depth], region: [0.457, 0.67, 0.543, 0.8]}}
+  # ---- 苔（向かって左だけ）
+  - {id: moss_lower, name: 下段の苔, role: ornament, at: [13, 3.4, -17.45], material: moss,
+     shape: {type: pixels, pixel: 1, depth: 0.7, key: {m: moss}, rows: ["mmmmmmmmm", "mmmmmmmmm", "mm.mmmmmm", "....m.mmm"]},
+     evidence: {from: [front], confirmed: [x, y, width, height, shape, colour], inferred: [z, depth]}}
+  - {id: moss_upper, name: 上段の苔, role: ornament, at: [11.95, 7.2, -14.2], material: moss,
+     shape: {type: pixels, pixel: 1, depth: 0.7, key: {m: moss}, rows: ["mmmmm", "mmmmm", "mm.mm", "....m"]},
+     evidence: {from: [front], confirmed: [x, y, width, height, shape, colour], inferred: [z, depth]}}
+  - {id: moss_side, name: 側面へ回り込む苔, role: ornament, at: [17.4, 3.2, -12.6], rotation: [0, -90, 0], material: moss,
+     shape: {type: pixels, pixel: 1, depth: 0.7, key: {m: moss}, rows: ["mmmmmmmmm.", "mmmmmmm...", "mmm.mm....", "m........."]},
+     evidence: {inferred: [x, y, z, width, height, depth, shape], note: 正面の苔が角まで届いているので、側面にも続くと考えた}}
+  - {id: moss_top, name: 段の上の苔, role: ornament, at: [13.2, 5.04, -15.7], rotation: [90, 0, 0], material: moss,
+     shape: {type: pixels, pixel: 1, depth: 0.5, key: {m: moss}, rows: ["..mmmmm.", "mmmmmmmm", "mmmmmmmm"]},
+     evidence: {inferred: [x, y, z, width, depth, shape]}}
+  # ---- 黒鉄の台と二本の爪
+  - {id: collar, name: 黒鉄の台, role: structure, shape: {type: box, size: [19.2, 3, 19.2]}, anchor: bottom, at: [0, 19.75, 0], material: iron, importance: high,
+     evidence: {from: [front], confirmed: [x, y, width, height, colour], inferred: [z, depth], region: [0.32, 0.615, 0.68, 0.659]}}
+  - {id: collar_band, name: 台の金帯, role: ornament, shape: {type: box, size: [19.7, 0.7, 19.7]}, at: [0, 21.55, 0], material: gold,
+     evidence: {from: [front], confirmed: [x, y, width, height, colour], inferred: [z, depth]}}
+  - {id: crystal_dish, name: 水晶の受け皿, role: structure, shape: {type: stack, layers: [{size: [11, 0.6, 11], turn: 45}, {size: [6, 0.5, 6], turn: 45, material: gold}]}, at: [0, 21.95, 0], material: iron, importance: low,
+     evidence: {inferred: [x, y, z, width, height, depth, shape], note: 台の上面は絵に写らない}}
+  - {id: claw_r_lower, name: 長い爪の下半分, role: structure, bone: root, material: iron, importance: high,
+     shape: {type: chain, size: [4.6, 2, 5], end: [4.0, 2, 3.4], links: 10, gap: -0.7, path: [[6.2, 23.3, 0], [9.0, 24.6, 0], [11.5, 27, 0], [13.2, 30, 0], [14.2, 33.4, 0], [14.4, 36.6, 0]]},
+     evidence: {from: [front], confirmed: [x, y, width, height, shape, colour], inferred: [z, depth], region: [0.17, 0.35, 0.4, 0.62]}}
+  - {id: claw_r_upper, name: 長い爪の先, role: structure, bone: root, material: iron, importance: high,
+     shape: {type: chain, size: [3.9, 2, 3.3], end: [0.7, 2, 0.7], links: 11, gap: -0.45, path: [[14.4, 36.4, 0], [14.3, 40, 0], [13.4, 43.6, 0], [12.1, 46.8, 0], [9.8, 51.2, 0]]},
+     evidence: {from: [front], confirmed: [x, y, width, height, shape, colour], inferred: [z, depth], region: [0.17, 0.205, 0.32, 0.4]}}
+  - {id: claw_l_lower, name: 折れた爪, role: structure, bone: root, material: iron, importance: high,
+     shape: {type: chain, size: [4.6, 2, 5], end: [3.8, 2, 3.4], links: 10, gap: -0.7, path: [[-6.2, 23.3, 0], [-9.2, 24.5, 0], [-11.8, 26.9, 0], [-13.6, 30, 0], [-14.5, 33.2, 0], [-14.6, 37.1, 0]]},
+     evidence: {from: [front, text], confirmed: [x, y, width, height, shape, colour], inferred: [z, depth], region: [0.6, 0.31, 0.83, 0.62], quote: 右の爪は途中で折れている}}
+  - {id: break_l, name: 折れ口, role: ornament, parent: claw_l_lower, at: [-14.6, 37.7, 0], rotation: [0, 0, 0], material: iron, importance: high,
+     shape: {type: pixels, pixel: 0.5, depth: 2.6, key: {a: iron, b: {material: iron, depth: 1.7}}, rows: [".....a..", "....aaa.", "b...aaa.", "bb.aaaaa", "bbaaaaaa", "bbbaaaaa"]},
+     evidence: {from: [front], confirmed: [x, y, width, height, shape], inferred: [z, depth], region: [0.735, 0.38, 0.81, 0.43]}}
+  - {id: clasp_r, name: 爪の金環, role: ornament, shape: {type: box, size: [4.5, 1.5, 4.1]}, at: [14.35, 35, 0], rotation: [0, 0, 4], material: gold, importance: high,
+     evidence: {from: [front], confirmed: [x, y, width, height, colour], inferred: [z, depth]}}
+  - {id: clasp_l, name: 爪の金環, role: ornament, shape: {type: box, size: [4.6, 1.5, 4.1]}, at: [-14.7, 32.9, 0], rotation: [0, 0, 5], material: gold, importance: high,
+     evidence: {from: [front], confirmed: [x, y, width, height, colour], inferred: [z, depth]}}
+  # ---- 鎖と飾り（向かって左だけ）
+  - {id: hook, name: 鎖の掛け金, role: ornament, shape: {type: box, size: [1, 1, 1.4]}, at: [14.5, 34.7, -2.6], material: gold, importance: low,
+     evidence: {inferred: [z, depth, shape]}}
+  - {id: charm_chain, name: 鎖, role: joint, material: gold, at: [14.5, 34.5, -3], rotation: [180, 0, 0], bone: root,
+     shape: {type: chain, size: [1.6, 2.2, 0.5], links: 3, hollow: 0.45, gap: -0.25, turn: 60, bones: true},
+     evidence: {from: [front], confirmed: [x, y, height, colour, shape], inferred: [z, depth]}}
+  - {id: charm, name: 水晶の飾り, role: ornament, at: [14.375, 25.9, -3], material: gold, bone: charm_chain_03, importance: high,
+     shape: {type: pixels, pixel: 0.5, depth: 1, key: {g: gold, c: {material: crystal, depth: 1.5}}, rows: [
+       "...g...", "..ggg..", "..gcg..", ".ggcgg.", ".gcccg.", "ggcccgg", "ggcccgg", ".gcccg.", ".ggcgg.", "..gcg..", "..ggg..", "...g..."]},
+     evidence: {from: [front], confirmed: [x, y, width, height, shape, colour], inferred: [z, depth], region: [0.2, 0.54, 0.256, 0.61]}}
+  # ---- 水晶
+  - {id: crystal, name: 大きな水晶, role: structure, bone: crystal, at: [0, 31.5, 0], rotation: [0, 45, 0], material: crystal, importance: high,
+     shape: {type: taper, size: [5.3, 5.3], end: [6.8, 6.8], length: 15, steps: 5},
+     evidence: {from: [front], confirmed: [x, y, width, height, shape, colour], inferred: [z, depth], region: [0.41, 0.138, 0.59, 0.592]}}
+  - {id: crystal_top, name: 水晶の先, parent: crystal, at: [0, 15, 0], material: crystal, importance: high,
+     shape: {type: taper, size: [6.8, 6.8], end: [0.4, 0.4], length: 9.5, steps: 9},
+     evidence: {from: [front], confirmed: [x, y, width, height, shape, colour], inferred: [z, depth]}}
+  - {id: crystal_base, name: 水晶の下端, parent: crystal, rotation: [180, 0, 0], material: crystal, importance: high,
+     shape: {type: taper, size: [5.3, 5.3], end: [0.5, 0.5], length: 6.5, steps: 7},
+     evidence: {from: [front], confirmed: [x, y, width, height, shape, colour], inferred: [z, depth]}}
+  - {id: crystal_ridge, name: 水晶の面取り, parent: crystal, at: [0, 0.6, 0], rotation: [0, 45, 0], material: crystal,
+     shape: {type: taper, size: [5.9, 5.9], end: [7.4, 7.4], length: 13.6, steps: 4},
+     evidence: {from: [front], confirmed: [shape], inferred: [z, depth], note: 絵の三つの縦の面を、45度ずらした二組の直方体で表す}}
+  - {id: shard_r, name: 浮かぶ欠片, role: ornament, bone: shard_r, at: [5.3, 24.6, 0], rotation: [0, 0, -20], material: crystal,
+     shape: {type: taper, size: [0.8, 0.8], end: [3, 2.4], length: 4.4, steps: 4},
+     evidence: {from: [front], confirmed: [x, y, width, height, colour], inferred: [z, depth]}}
+  - {id: shard_r_tip, parent: shard_r, at: [0, 4.4, 0], rotation: [0, 0, 8], material: crystal, name: 欠片の先,
+     shape: {type: taper, size: [2.4, 2.2], end: [0.4, 0.4], length: 2.5, steps: 3},
+     evidence: {from: [front], confirmed: [x, y, width, height, colour], inferred: [z, depth]}}
+  - {id: shard_l, name: 浮かぶ欠片, role: ornament, bone: shard_l, at: [-7.4, 23.5, 0], rotation: [0, 0, 4], material: crystal,
+     shape: {type: taper, size: [1.2, 1.2], end: [3.3, 2.5], length: 4.2, steps: 3},
+     evidence: {from: [front], confirmed: [x, y, width, height, colour], inferred: [z, depth]}}
+  - {id: shard_l_tip, parent: shard_l, at: [0, 4.2, 0], rotation: [0, 0, -8], material: crystal, name: 欠片の先,
+     shape: {type: taper, size: [3, 2.3], end: [0.4, 0.4], length: 3.4, steps: 4},
+     evidence: {from: [front], confirmed: [x, y, width, height, colour], inferred: [z, depth]}}
+  # ---- 金の輪
+  - {id: ring, name: 金の輪, role: ornament, bone: ring, at: [0, 39.5, 0], material: gold, importance: high,
+     shape: {type: ring, radius: 8.2, section: [1.2, 2.1], segments: 12, start: -15},
+     evidence: {from: [front], confirmed: [x, y, width, height, colour], inferred: [z, depth, shape], region: [0.33, 0.36, 0.67, 0.393], note: 正面では帯に見えるので、水平な輪と考えた}}
+  - {id: ring_inlay, name: 輪のはめ込み, role: ornament, parent: ring, at: [8.75, 0, 0], repeat: {count: 12, around: 30}, material: iron, bone: ring,
+     shape: {type: box, size: [0.5, 1.2, 1.1]},
+     evidence: {from: [front], confirmed: [y, width, height, colour], inferred: [z, depth, x]}}
+assumptions:
+  - {about: depth, decision: 台座は正方形、奥行きは幅と同じ, reason: 正面の絵しかなく、左右がほぼ対称な石段だから}
+  - {about: back, decision: 背面も同じ石積みにし、紋様は付けない, reason: 背面の絵がなく、ないものを飾りとして足さないため}
+  - {about: ring, decision: 帯を水平な輪とみなす, reason: 水晶の前を横切り、左右に離れているため}
+  - {about: claw_r_lower, decision: 爪は左右の2本だけ, reason: 正面に3本目の爪が見えないため}
+  - {about: claw_l_lower, decision: 文章の「右」は絵に向かって右と読む, reason: 絵で折れているのが向かって右の爪だから}
+  - {about: motion, decision: 水晶、輪、欠片、鎖を別々の骨にする, reason: 浮いている部位と吊られた部位は、あとで別々に動かせる必要があるため}

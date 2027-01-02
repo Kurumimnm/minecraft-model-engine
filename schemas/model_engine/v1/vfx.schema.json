@@ -35,6 +35,7 @@
        "shockwave",
        "lightning",
        "decal",
+       "afterimage",
        "camera_shake",
        "flash"
       ]
@@ -295,6 +296,68 @@
        "required": [
         "duration",
         "life"
+       ],
+       "additionalProperties": false
+      }
+     },
+     {
+      "if": {
+       "properties": {
+        "type": {
+         "const": "afterimage"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "type": {},
+        "start": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 600,
+         "description": "seconds after the effect begins; 0"
+        },
+        "duration": {
+         "type": "number",
+         "minimum": 0.001,
+         "maximum": 600,
+         "description": "seconds"
+        },
+        "blend": {
+         "enum": [
+          "additive",
+          "translucent"
+         ],
+         "description": "additive is light and washes out against a bright sky; default"
+        },
+        "texture": {
+         "type": "string",
+         "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+[.]png$",
+         "description": "full path below assets/<namespace>/; plain colour without it"
+        },
+        "life": {
+         "type": "number",
+         "minimum": 0.01,
+         "maximum": 10,
+         "description": "seconds a copy stays; 0.4"
+        },
+        "color": {
+         "$ref": "#/$defs/colour",
+         "description": "over the age of a copy"
+        },
+        "interval": {
+         "type": "number",
+         "minimum": 0.02,
+         "maximum": 10,
+         "description": "seconds between two copies of the owner; 0.1. At most 32 at the same time"
+        },
+        "textured": {
+         "type": "boolean",
+         "description": "tints the model's own pictures instead of plain colour; false"
+        }
+       },
+       "required": [
+        "duration"
        ],
        "additionalProperties": false
       }

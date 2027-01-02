@@ -1,5 +1,6 @@
 package io.github.kurumimnm.modelengine.engine.vfx;
 
+import io.github.kurumimnm.modelengine.engine.vfx.EffectDefinition.Afterimage;
 import io.github.kurumimnm.modelengine.engine.vfx.EffectDefinition.Beam;
 import io.github.kurumimnm.modelengine.engine.vfx.EffectDefinition.CameraShake;
 import io.github.kurumimnm.modelengine.engine.vfx.EffectDefinition.Common;
@@ -11,7 +12,10 @@ import io.github.kurumimnm.modelengine.engine.vfx.EffectDefinition.Lightning;
 import io.github.kurumimnm.modelengine.engine.vfx.EffectDefinition.Ring;
 import io.github.kurumimnm.modelengine.engine.vfx.EffectDefinition.Shockwave;
 import io.github.kurumimnm.modelengine.engine.vfx.EffectDefinition.Trail;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.Map;
+import java.util.function.Supplier;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
@@ -30,6 +34,11 @@ public final class EffectInstance {
     private final long seed;
     private final double start;
     private final AnchorPath path;
+    /** A copy of the owner that a layer left behind. */
+    private record Copy(int layer, long number, double time, Figure figure) {
+    }
+
+    private final Deque<Copy> copies = new ArrayDeque<>();
     private double stopped = Double.POSITIVE_INFINITY;
 
     public EffectInstance(EffectDefinition definition, long seed, double start) {
@@ -64,9 +73,35 @@ public final class EffectInstance {
         path.add(time, anchor, definition.memory());
     }
 
+    /**
+     * Leaves copies of the owner where a layer wants them. Call once a frame, after {@link #follow}; {@code figure} is
+     * only asked when it is time, and may give null when there is nothing to copy.
+     */
+    public void leave(double time, Supplier<@Nullable Figure> figure) {
+        Figure now = null;
+        for (int i = 0; i < definition.layers().size(); i++) {
+            if (definition.layers().get(i) instanceof Afterimage a) {
+                int layer = i;
+                copies.removeIf(c -> c.layer == layer && time - c.time >= a.life());
+                double t = time - start - a.common().start();
+                long number = (long) Math.floor(t / a.interval());
+                if (t < 0 || t >= a.common().duration() || time >= stopped
+                        || copies.stream().anyMatch(c -> c.layer == layer && c.number == number)) {
+                    continue;
+                }
+                now = now == null ? figure.get() : now;
+                if (now != null) {
+                    copies.add(new Copy(layer, number, time, now));
+                }
+            }
+        }
+    }
+
     /** A box in the world that surely holds everything {@link #draw} can add; for leaving out what nobody sees. */
     public double[] bounds() {
-        return path.box(definition.reach());
+        double[] b = path.box(definition.reach());
+        copies.forEach(c -> c.figure.grow(b));
+        return b;
     }
 
     private float fading(double time) {
@@ -148,6 +183,10 @@ public final class EffectInstance {
                 continue;
             }
             Common c = l.common();
+            if (l instanceof Afterimage a) {
+                copies(a, i, time, alpha, view, out);
+                continue;
+            }
             double t = time - start;
             if (t < c.start() || t >= c.end() + l.tail()) {
                 continue;
@@ -163,8 +202,19 @@ public final class EffectInstance {
                 case Shockwave s -> wall(s, a, life, alpha, view, q);
                 case Lightning b -> lightning(b, c.variation(), a, life, (float) (t - c.start()), alpha, target, view, world, q);
                 case Decal d -> decal(d, i, a, life, (float) (t - c.start()), alpha, view, world, q);
+                case Afterimage b -> { }
                 case CameraShake s -> { }
                 case Flash f -> { }
+            }
+        }
+    }
+
+    private void copies(Afterimage a, int layer, double time, float alpha, View view, Map<Quads.Look, Quads> out) {
+        for (Copy c : copies) {
+            float age = (float) ((time - c.time) / a.life());
+            if (c.layer == layer && age >= 0 && age < 1) {
+                c.figure.draw(view, a.colour().colour(age, alpha, 1), texture -> out.computeIfAbsent(
+                        new Quads.Look(a.common().additive(), a.textured() ? texture : a.common().texture()), k -> new Quads()));
             }
         }
     }

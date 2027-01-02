@@ -4,6 +4,7 @@ import io.github.kurumimnm.modelengine.engine.animation.AnimationClip;
 import io.github.kurumimnm.modelengine.engine.model.ModelDefinition;
 import io.github.kurumimnm.modelengine.engine.model.ModelGeometry;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.client.renderer.rendertype.RenderType;
@@ -56,6 +57,11 @@ public final class LoadedModel {
         return t;
     }
 
+    /** The picture of a material, as namespace:path. */
+    String picture(int material) {
+        return (placeholder ? MissingTextureAtlasSprite.getLocation() : texture(definition.materials().get(material).baseColor())).toString();
+    }
+
     public Identifier id() {
         return id;
     }
@@ -98,5 +104,18 @@ public final class LoadedModel {
 
     List<Identifier> textures() {
         return textures;
+    }
+
+    /** Glow picture to the base picture it lies on. */
+    Map<Identifier, Identifier> glows() {
+        Map<Identifier, Identifier> out = new HashMap<>();
+        if (!placeholder) {
+            for (ModelDefinition.Material m : definition.materials()) {
+                if (m.emissive() != null) {
+                    out.put(texture(m.emissive()), texture(m.baseColor()));
+                }
+            }
+        }
+        return out;
     }
 }

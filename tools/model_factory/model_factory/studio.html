@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Model Studio</title>
+<style>
+:root{color-scheme:light dark;
+ --ground:light-dark(#eceeea,#171a18);--panel:light-dark(#fbfcfa,#202422);--sunk:light-dark(#e1e5df,#121513);--line:light-dark(#cbd1c8,#363c38);
+ --ink:light-dark(#1d2420,#e7ebe6);--soft:light-dark(#5a655e,#9aa59d);--grass:light-dark(#35702f,#7fbf6d);--on-grass:light-dark(#fff,#10200c);
+ --wait:light-dark(#8a5a00,#e0b25a);--bad:light-dark(#a8322a,#f0897f);--view:#5d6773;
+ --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:36px;
+ font:15px/1.65 system-ui,"Hiragino Sans","Yu Gothic UI","Noto Sans JP",sans-serif}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--ground);color:var(--ink);min-height:100vh;display:grid;grid-template:auto 1fr/264px minmax(0,1fr)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--grass);outline-offset:2px}
+h1,h2,h3,p{margin:0}
+h1{font-size:22px;line-height:1.35;letter-spacing:.01em;text-wrap:balance}
+h2{font-size:15px;font-weight:650}
+.soft{color:var(--soft)}.small{font-size:13px}
+header{grid-column:1/-1;display:flex;align-items:center;gap:var(--s4);padding:var(--s3) var(--s5);border-bottom:1px solid var(--line);background:var(--panel)}
+.mark{display:flex;align-items:center;gap:var(--s3);font-weight:700;font-size:16px}
+.mark svg{width:24px;height:24px;display:block}
+header .state{margin-left:auto;font-size:13px;color:var(--soft);display:flex;align-items:center;gap:var(--s2)}
+.dot{width:9px;height:9px;background:var(--soft);flex:none}
+.dot.ok{background:var(--grass)}.dot.bad{background:var(--bad)}
+nav{border-right:1px solid var(--line);padding:var(--s4);display:flex;flex-direction:column;gap:var(--s2);min-width:0}
+nav ul{list-style:none;margin:var(--s2) 0 0;padding:0;display:flex;flex-direction:column;gap:2px}
+.item{width:100%;display:grid;grid-template-columns:44px minmax(0,1fr);gap:var(--s3);align-items:center;text-align:left;background:none;border:0;padding:6px;border-radius:4px}
+.item:hover{background:var(--sunk)}.item[aria-current=true]{background:var(--sunk);box-shadow:inset 3px 0 var(--grass)}
+.item .pic{width:44px;height:44px;background:var(--view);object-fit:cover;border-radius:2px;display:block}
+.item b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+main{padding:var(--s5) var(--s6) 64px;min-width:0;max-width:1240px}
+.btn{border:1px solid var(--line);background:var(--panel);padding:8px 16px;border-radius:4px;font-weight:600;text-decoration:none;color:var(--ink);display:inline-block}
+.btn:hover{border-color:var(--soft)}
+.btn.go{background:var(--grass);border-color:var(--grass);color:var(--on-grass)}.btn.go:hover{filter:brightness(1.08)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.row{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center}
+.help{border:1px solid var(--wait);border-left-width:4px;background:var(--panel);padding:var(--s4);border-radius:4px;margin-bottom:var(--s5);display:grid;gap:var(--s2);justify-items:start}
+code.cmd{display:block;background:var(--sunk);padding:8px 12px;border-radius:3px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow-x:auto;max-width:100%;user-select:all}
+/* new */
+form{display:grid;gap:var(--s5);max-width:820px}
+.drop{border:2px dashed var(--line);background:var(--panel);border-radius:6px;padding:var(--s6) var(--s4);text-align:center;display:grid;gap:var(--s2);justify-items:center}
+.drop.over{border-color:var(--grass);background:var(--sunk)}
+.files{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:var(--s3);padding:0;margin:0;list-style:none}
+.files:empty{display:none}.files li{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:var(--s2);display:grid;gap:6px;min-width:0}
+.files .th{aspect-ratio:1;background:var(--sunk);display:grid;place-items:center;overflow:hidden;border-radius:2px;font-weight:700;color:var(--soft)}
+.files img{width:100%;height:100%;object-fit:contain}
+.files span{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.field{display:grid;gap:6px;min-width:0}
+.field>label:not(.check),.lab{font-weight:600}
+input[type=text],input[type=number],select,textarea{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:8px 10px}
+textarea{min-height:92px;resize:vertical}textarea.short{min-height:64px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:var(--s5) var(--s4);align-items:start}
+.seg{display:flex;border:1px solid var(--line);border-radius:4px;overflow:hidden;background:var(--panel)}
+.seg label{flex:1;text-align:center;padding:8px 4px;cursor:pointer;border-right:1px solid var(--line)}.seg label:last-child{border:0}
+.seg input{position:absolute;opacity:0;pointer-events:none}.seg label:has(:checked){background:var(--grass);color:var(--on-grass);font-weight:650}
+.seg label:has(:focus-visible){outline:2px solid var(--ink);outline-offset:-3px}
+details{border-top:1px solid var(--line);padding-top:var(--s3)}summary{cursor:pointer;font-weight:600}details>div{margin-top:var(--s4)}
+.check{display:flex;gap:var(--s2);align-items:baseline}.check input{accent-color:var(--grass)}
+.err{color:var(--bad);font-weight:600}
+/* project */
+.top{display:flex;flex-wrap:wrap;gap:var(--s4);align-items:end;justify-content:space-between;margin-bottom:var(--s5)}
+.steps{list-style:none;margin:0 0 var(--s5);padding:0;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:3px}
+.steps li{min-width:0;font-size:13px}.steps li::before{content:"";display:block;height:6px;margin-bottom:var(--s2);background:var(--line)}
+.steps li b{display:block;font-weight:600}.steps li span{color:var(--soft)}
+.steps .done::before{background:var(--grass)}.steps .failed::before{background:var(--bad)}.steps .waiting::before{background:var(--wait)}
+.steps .now::before{background:repeating-linear-gradient(90deg,var(--grass) 0 8px,var(--line) 8px 16px)}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:var(--s5);align-items:start}
+.stage{background:var(--view);border-radius:4px;display:grid;place-items:center;min-height:300px;overflow:hidden}
+.stage img{max-width:100%;max-height:66vh;display:block;image-rendering:auto}
+.stage p{color:#fff;padding:var(--s5);text-align:center;max-width:44ch}
+.tabs{display:flex;flex-wrap:wrap;gap:2px;margin-bottom:var(--s2)}
+.tabs button{border:0;background:none;padding:6px 12px;border-radius:4px;font-weight:600;color:var(--soft)}.tabs button[aria-selected=true]{background:var(--sunk);color:var(--ink)}
+.thumbs{display:flex;gap:var(--s2);margin-top:var(--s2);overflow-x:auto;padding:2px}
+.thumbs button{border:2px solid transparent;padding:0;background:var(--view);border-radius:3px;flex:none;color:#fff;font-size:12px;min-width:72px}
+.thumbs button[aria-pressed=true]{border-color:var(--grass)}.thumbs img{height:56px;max-width:110px;object-fit:cover;display:block;margin:auto}
+.feed{list-style:none;margin:0;padding:0;max-height:430px;overflow-y:auto;font-size:13px;display:grid;gap:var(--s2);align-content:start}
+.feed li{padding-left:var(--s3);border-left:2px solid var(--line);overflow-wrap:anywhere}.feed .say{border-color:var(--grass);color:var(--ink);font-size:14px}.feed .ask{border-color:var(--wait);font-size:14px}.feed .bad{border-color:var(--bad);color:var(--bad)}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:var(--s4);display:grid;gap:var(--s3)}
+.idea{margin-top:var(--s5);max-width:none}.idea>div{display:grid;gap:var(--s2);max-width:72ch}.idea h3{font-size:14px;margin-top:var(--s2)}.idea ul{margin:0;padding-left:1.3em}.idea li,.idea p{overflow-wrap:anywhere}
+.after{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:var(--s4);margin-top:var(--s5)}
+.after .box{align-content:start}
+@media (max-width:1000px){.cols{grid-template-columns:minmax(0,1fr)}.steps{grid-auto-flow:row;grid-template-columns:repeat(4,1fr);row-gap:var(--s3)}}
+@media (max-width:720px){body{display:block}nav{border:0;border-bottom:1px solid var(--line)}nav ul{max-height:170px;overflow:auto}main{padding:var(--s4)}header{padding:var(--s3) var(--s4);flex-wrap:wrap}}
+@media (prefers-reduced-motion:no-preference){.steps .now::before{animation:go 1s steps(4) infinite}@keyframes go{to{background-position:16px 0}}}
+</style>
+<header>
+ <div class="mark"><svg viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true"><path fill="#6b4a2f" d="M0 0h8v8H0z"/><path fill="#5aa048" d="M0 0h8v3H7v1H6V3H4v2H3V3H1v1H0z"/><path fill="#4b3320" d="M1 6h1v1H1zM5 5h1v1H5zM6 7h1v1H6zM3 7h1V6H3z"/></svg>Model Studio</div>
+ <div class="state" id="claude"></div>
+</header>
+<nav aria-label="モデル"><button class="btn go" id="new">新しく作る</button><ul id="list"></ul></nav>
+<main id="main"></main>
+<script>
+"use strict";
+const $=(s,r=document)=>r.querySelector(s);
+const el=(t,a={},...k)=>{const e=document.createElement(t);for(const[n,v]of Object.entries(a)){if(v==null||v===false)continue;if(n.startsWith("on"))e.addEventListener(n.slice(2),v);else if(n==="class")e.className=v;else if(n in e&&n!=="list"&&typeof v!=="string")e[n]=v;else e.setAttribute(n,v===true?"":v)}e.append(...k.flat().filter(x=>x!=null&&x!==false));return e};
+const post=async(p,b)=>{const r=await fetch("/"+p,{method:"POST",headers:{"X-Studio":"1"},body:b instanceof Blob?b:JSON.stringify(b||{})});const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||"うまくいきませんでした");return j};
+const get=async p=>{const r=await fetch("/"+p);const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||"読み込めませんでした");return j};
+const VIEWS=[["front","正面"],["left","左側面"],["right","右側面"],["back","背面"],["top","上"],["bottom","下"],["perspective","ななめ"],["other","部分や参考"]];
+const STATUS={running:"作業中",queued:"順番待ち",done:"完成",failed:"止まっています",stopped:"途中",new:"準備中"};
+const STEPS={brief:["資料","形と色を測る"],design:["設計","Claudeが設計して見比べる"],check:["確認","設計の検査"],rig:["骨","関節を付ける"],generate:["造形","形、色、動きを作る"],convert:["変換","形をなぞる"],effect:["エフェクト","演出を付ける"],inspect:["検査","ゲーム用データの確認"],deploy:["MOD","MODへの配置"]};
+let state={projects:[],claude:{}},open_=null,data=null,tab=null,shot=0,seen="";
+
+/* ------------------------------ left and top */
+function sides(){
+ const c=state.claude,ok=c.found&&c.login;
+ $("#claude").replaceChildren(el("i",{class:"dot "+(ok?"ok":c.found&&c.login==null?"":"bad")}),ok?"Claude Codeを使えます":!c.found?"Claude Codeが見つかりません":c.login==null?"Claude Codeのログインを確認できません":"Claude Codeにログインしていません");
+ $("#list").replaceChildren(...state.projects.map(p=>el("li",{},el("button",{class:"item","aria-current":String(p.name===open_),onclick:()=>go(p.name)},
+  p.picture?el("img",{class:"pic",src:`/files/${p.name}/${p.picture}`,alt:""}):el("i",{class:"pic"}),el("span",{},el("b",{},p.title),el("span",{class:"small soft"},STATUS[p.status]))))));
+}
+function setup(){
+ const c=state.claude;if(c.found&&c.login!==false)return null;
+ if(!c.found)return el("section",{class:"help"},el("h2",{},"最初に、Claude Codeを入れてください"),el("p",{},"設計はClaude Codeが行います。ターミナルで次を1回だけ実行すると、この案内は消えます。Claudeの有料プラン（Proなど）が必要です。"),
+  el("code",{class:"cmd"},navigator.platform.startsWith("Win")?"irm https://claude.ai/install.ps1 | iex":"curl -fsSL https://claude.ai/install.sh | bash"));
+ return el("section",{class:"help"},el("h2",{},"Claude Codeにログインしてください"),el("p",{},"ブラウザーが開きます。普段のClaudeのアカウントで許可すると、この案内は消えます。うまくいかないときは、ターミナルで claude と入力してログインしてください。"),
+  el("button",{class:"btn go",onclick:async e=>{e.target.disabled=true;try{await post("login")}catch(x){alertIn(e.target.parentNode,x)}setTimeout(()=>e.target.disabled=false,5000)}},"ログインする"));
+}
+function alertIn(box,x){$(".err",box)?.remove();box.append(el("p",{class:"err",role:"alert"},x.message||String(x)))}
+
+/* ------------------------------ a new model */
+let files=[];
+const is3d=f=>/\.(glb|gltf|obj|blend)$/i.test(f.name);
+function add(list){
+ for(const f of list){if(!/\.(png|jpe?g|webp|bmp|glb|gltf|obj|blend)$/i.test(f.name)){alertIn($("#drop"),Error(`${f.name} は使えません。画像か3Dモデルを選んでください`));continue}
+  if(is3d(f))files=[];else files=files.filter(x=>!is3d(x.f));
+  const used=new Set(files.map(x=>x.view));files.push({f,view:(VIEWS.find(v=>!used.has(v[0]))||VIEWS[0])[0],url:is3d(f)?null:URL.createObjectURL(f)})}
+ const n=$("#id");if(n&&!n.dataset.mine&&files.length)n.value=files[0].f.name.replace(/\.\w+$/,"").toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_+|_+$/g,"").slice(0,40)||"model";
+ shelf();
+}
+function shelf(){
+ $("#files").replaceChildren(...files.map((x,i)=>el("li",{},el("div",{class:"th"},x.url?el("img",{src:x.url,alt:""}):"3D"),el("span",{title:x.f.name},x.f.name),
+  !is3d(x.f)&&el("select",{"aria-label":"この絵の向き",onchange:e=>x.view=e.target.value},VIEWS.map(([v,t])=>el("option",{value:v,selected:v===x.view},t))),
+  el("button",{type:"button",class:"btn small",onclick:()=>{files.splice(i,1);shelf()}},"外す"))));
+ const m=files.some(x=>is3d(x.f));$("#only3d").hidden=!m;
+}
+function seg(name,opts,on){return el("div",{class:"seg",role:"radiogroup"},opts.map(([v,t])=>el("label",{},el("input",{type:"radio",name,value:v,checked:v===on}),t)))}
+function fresh(){
+ open_=null;data=null;files=[];seen="";sides();
+ const pick=el("input",{type:"file",multiple:true,hidden:true,accept:".png,.jpg,.jpeg,.webp,.bmp,.glb,.gltf,.obj,.blend",onchange:e=>{add(e.target.files);e.target.value=""}});
+ const drop=el("div",{class:"drop",id:"drop",ondragover:e=>{e.preventDefault();drop.classList.add("over")},ondragleave:()=>drop.classList.remove("over"),ondrop:e=>{e.preventDefault();drop.classList.remove("over");add(e.dataTransfer.files)}},
+  el("h2",{},"画像か3Dモデルを、ここに置いてください"),el("p",{class:"soft small"},"画像は向きの違うものを何枚でも。全身が写り、背景が無地のものが向いています。文章だけでも作れます。"),el("button",{type:"button",class:"btn",onclick:()=>pick.click()},"ファイルを選ぶ"),pick);
+ const form=el("form",{onsubmit:make},el("h1",{},"どんなモデルを作りますか"),drop,el("ul",{class:"files",id:"files"}),
+  el("div",{class:"field"},el("label",{for:"text"},"説明と希望"),el("textarea",{id:"text",name:"text",maxlength:"4000",placeholder:"例: 大天使。白い衣と金の飾り、6枚の翼。顔はやさしく、とても美しく"})),
+  el("div",{class:"field"},el("label",{for:"moves"},"どう動いてほしいか（空欄なら、Claudeが考えます）"),el("textarea",{id:"moves",name:"moves",class:"short",maxlength:"2000",placeholder:"例: 急ぐときは丸まって転がる。怒ると殻のとげが伸びる"}),el("span",{class:"small soft"},"途中で質問はしません。書いていないことは、Claudeが題材に合わせて決めます")),
+  el("div",{class:"two"},
+   el("div",{class:"field"},el("label",{for:"height"},"高さ（ブロック）"),el("input",{id:"height",name:"height",type:"number",min:"0.25",max:"32",step:"0.25",value:"3",required:true}),el("span",{class:"small soft"},"プレイヤーは約1.8ブロック")),
+   el("div",{class:"field"},el("span",{class:"lab"},"仕上がり"),seg("rounds",[["1","早い"],["2","標準"],["4","丁寧"]],"2"),el("span",{class:"small soft"},"元の絵と見比べて直す回数。丁寧ほど時間とClaudeの利用枠を使います")),
+   el("div",{class:"field"},el("label",{for:"id"},"名前（英数字）"),el("input",{id:"id",name:"id",type:"text",pattern:"[a-z0-9][a-z0-9_]*",maxlength:"40",value:"model",required:true,oninput:e=>e.target.dataset.mine="1"}),el("span",{class:"small soft"},"ゲームの中で使うIDになります"))),
+  el("details",{},el("summary",{},"細かい設定"),el("div",{class:"two"},
+   el("label",{class:"check"},el("input",{type:"checkbox",name:"motion",checked:true}),"待機や歩行などの動きを付ける"),
+   el("div",{class:"field"},el("label",{for:"effects"},"エフェクト"),el("input",{id:"effects",name:"effects",type:"text",maxlength:"400",placeholder:"例: 着地で衝撃波と土煙"})),
+   el("div",{class:"field",id:"only3d",hidden:true},el("span",{class:"lab"},"3Dモデルの作り方"),seg("style",[["remake","作り直す"],["trace","形をなぞる"]],"remake"),el("span",{class:"small soft"},"生き物や動かすものは「作り直す」"),
+    el("label",{for:"forward"},"モデルの正面"),el("select",{id:"forward",name:"forward"},[["","自動"],["-z","-Z"],["+z","+Z"],["-x","-X"],["+x","+X"]].map(([v,t])=>el("option",{value:v},t)))),
+   el("div",{class:"field"},el("label",{for:"project"},"自分のMODのフォルダー"),el("input",{id:"project",name:"project",type:"text",placeholder:"例: /Users/名前/mymod"}),el("label",{class:"check small"},el("input",{type:"checkbox",name:"write"}),"完成したらコピーする（外すと予定の確認だけ）")))),
+  el("div",{class:"row"},el("button",{class:"btn go",id:"make"},"作り始める"),el("span",{class:"small soft",id:"up"})));
+ $("#main").replaceChildren(...[setup(),form].filter(Boolean));
+}
+async function make(e){
+ e.preventDefault();const f=e.target,v=new FormData(f),b=$("#make"),say=t=>$("#up").textContent=t;$(".err",f)?.remove();
+ if(!files.length&&!v.get("text").trim()&&!v.get("moves").trim())return alertIn(f,Error("画像か3Dモデルを入れるか、説明を書いてください"));
+ b.disabled=true;
+ try{const text=v.get("text").trim();
+  const{name}=await post("create",{id:v.get("id"),settings:{title:v.get("id"),text,moves:v.get("moves"),height:+v.get("height"),rounds:+v.get("rounds"),motion:v.has("motion"),effects:v.get("effects"),style:v.get("style")||"remake",forward:v.get("forward")||"",project:v.get("project"),write:v.has("write")}});
+  for(const[i,x]of files.entries()){say(`ファイルを渡しています ${i+1}/${files.length}`);await post(`upload/${name}?`+new URLSearchParams({title:x.f.name,view:x.view}),x.f)}
+  say("始めています");await post("start/"+name);await go(name);
+ }catch(x){alertIn(f,x);b.disabled=false;say("")}
+}
+
+/* ------------------------------ one model */
+async function go(name){open_=name;tab=null;shot=0;seen="";data=null;location.hash=name;await tick()}
+const plain=t=>t.replace(/ What was finished is kept; correct it.*$/,"");
+const mins=s=>s<60?`${Math.round(s)}秒`:`${Math.floor(s/60)}分${Math.round(s%60)}秒`;
+function feed(lines){
+ const out=[];
+ for(const l of lines){let m;
+  if(m=l.match(/^=== \S+ (\S+) ask: (.*)/))out.push(["ask","依頼: "+m[2]]);
+  else if(/^=== /.test(l))out.push(["","作業を始めました"]);
+  else if(m=l.match(/^INFO claude\s+says: (.*)/))out.push(["say",m[1]]);
+  else if(m=l.match(/^INFO claude\s+waiting: (.*)/))out.push(["","Claudeの応答を待っています（"+m[1]+"）"]);
+  else if(m=l.match(/^INFO claude\s+(reads|writes|edits|searches) (.*)/)){const t={reads:"見ています",writes:"書いています",edits:"直しています",searches:"調べています"}[m[1]]+": "+m[2];if(out.at(-1)?.[1]!==t)out.push(["",t])}
+  else if(/Claude Code reads the brief/.test(l))out.push(["","Claudeが資料を見て設計しています。数分から20分ほどかかります"]);
+  else if(m=l.match(/compares with the original, round (\d+) of (\d+)/))out.push(["",`設計を描いて、元と見比べています（${m[1]}/${m[2]}回目）`]);
+  else if(/nothing left to correct/.test(l))out.push(["","見比べた結果、直すところはありませんでした"]);
+  else if(/Claude Code writes the motions/.test(l))out.push(["","Claudeが、このモデルの動きを考えています"]);
+  else if(m=l.match(/watches the motions, round (\d+) of (\d+)/))out.push(["",`動きを絵にして、狙いどおりか見ています（${m[1]}/${m[2]}回目）`]);
+  else if(/decides by itself/.test(l))out.push(["","質問で止まらないように、自分で決めて進めてもらっています"]);
+  else if(/looks at the finished model/.test(l))out.push(["","完成品を見て、気になる所を確かめています"]);
+  else if(/changes what was asked for/.test(l))out.push(["","依頼の所を直しています"]);
+  else if(m=l.match(/^INFO design\s+to correct: (.*)/))out.push(["","設計の検査で見つかった誤りを直します"]);
+  else if((m=l.match(/^INFO (\w+)\s+\.\.\.$/))&&STEPS[m[1]])out.push(["",STEPS[m[1]][0]+": "+STEPS[m[1]][1]]);
+  else if(m=l.match(/^ERROR (.*)/))out.push(["bad",plain(m[1])]);
+ }
+ return out.slice(-60);
+}
+function steps(d){
+ const names=d.traced?["convert","effect","inspect"]:["brief","design","check","rig","generate","effect","inspect"];if(d.settings.project)names.push("deploy");
+ const busy=d.status==="running";let now=busy?names.find(n=>d.steps[n]?.status!=="done"):null;
+ if(busy){const last=[...d.log].reverse().find(l=>/^(===|INFO (\w+)\s+(\.\.\.|nothing changed|looks at|changes what|compares|watches|Claude Code writes))/.test(l))||"";const m=last.match(/^INFO (\w+)/);if(m&&names.includes(m[1])&&!/nothing changed/.test(last))now=m[1];else if(/^===.* ask:/.test(last))now="design"}
+ return el("ol",{class:"steps"},names.map(n=>{const s=d.steps[n]||{},c=n===now?"now":s.status||"";
+  return el("li",{class:c,"aria-current":n===now?"step":null},el("b",{},STEPS[n][0]),el("span",{},n===now?STEPS[n][1]:s.status==="done"?(s.skipped?(n==="rig"?"設計どおり":"なし"):s.seconds?mins(s.seconds):"済み"):s.status==="failed"?"止まりました":s.status==="waiting"?(n==="deploy"?"確認待ち":"待っています"):""))}));
+}
+const TABS=[["result","完成"],["motions","動き"],["film","動きの下絵"],["draft","形の下絵"],["original","元"]];
+const CLIP={idle:"待機",walk:"歩く",run:"走る",turn_left:"左を向く",turn_right:"右を向く",jump:"跳ぶ",land:"着地",fly:"飛ぶ",float:"浮く",glide:"滑空",slither:"這う"};
+function gallery(d){
+ const have=TABS.filter(([k])=>d.pictures[k]?.length);
+ if(!have.length)return el("div",{class:"stage"},el("p",{},"絵ができると、ここに出ます。"));
+ const k=have.some(([t])=>t===tab)?tab:have[0][0],pics=d.pictures[k],i=Math.min(k===tab?shot:0,pics.length-1);
+ const url=p=>`/files/${d.name}/${p}`,label=p=>{const n=p.split("/").pop().split(".")[0];return k==="motions"||k==="film"?CLIP[n]||n:n.startsWith("reference_")||n.startsWith("compare_")?"元、結果、違い":{turn:"1回転",sheet:"全方向",quality:"細部",sides:"全方向",head:"顔"}[n]||"元の絵"};
+ return el("div",{},el("div",{class:"tabs",role:"tablist"},have.map(([t,x])=>el("button",{role:"tab","aria-selected":String(t===k),onclick:()=>{tab=t;shot=0;draw()}},x))),
+  el("div",{class:"stage"},el("img",{src:url(pics[i]),alt:label(pics[i])})),
+  el("div",{class:"thumbs"},pics.length>1&&pics.map((p,n)=>el("button",{"aria-pressed":String(n===i),onclick:()=>{tab=k;shot=n;draw()}},el("img",{src:url(p),alt:""}),label(p)))));
+}
+const WHY=[[/session limit|usage limit|hit your .*limit/i,"Claudeの利用枠を使い切りました。時間をおいて「続きから」を押すと、止まったところから再開します。"],[/not logged in|Please run \/login|Invalid API key|authentication/i,"Claude Codeにログインし直してから「続きから」を押してください。"],[/Blender|bpy/i,"造形に使うBlenderが見つからないか、途中で止まりました。"]];
+function result(d){
+ const busy=["running","queued"].includes(d.status),out=[];
+ if(!d.downloads.includes("pack.zip"))return null;
+ const g=d.game,act=f=>async e=>{const b=e.target;b.disabled=true;try{await f();await tick()}catch(x){alertIn(b.closest(".box"),x)}b.disabled=false};
+ const dl={"pack.zip":"リソースパック","bbmodel":"Blockbench","glb":"GLB","blend":"Blender","video":"動きの動画","design":"設計データ","motion":"動きの設計"};
+ out.push(el("section",{class:"box"},el("h2",{},"ゲームで見る"),el("p",{class:"small soft"},"Minecraftを開き、平らなワールドに、動きごとにモデルを並べます。"),
+  el("div",{class:"row"},el("button",{class:"btn go",disabled:busy||["starting","playing"].includes(g?.state),onclick:act(()=>post("play/"+d.name))},"Minecraftを開く"),
+   el("span",{class:"small soft"},{starting:"起動しています。初回は数分かかります",playing:"開いています",closed:"閉じました"}[g?.state]||"")),
+  g?.state==="failed"&&el("p",{class:"err small"},"起動できませんでした。"+g.why)));
+ out.push(el("section",{class:"box"},el("h2",{},"受け取る"),el("div",{class:"row"},Object.entries(dl).filter(([k])=>d.downloads.includes(k)).map(([k,t])=>el("a",{class:"btn",href:`/download/${d.name}/${k}`,download:""},t)),el("button",{class:"btn",onclick:act(()=>post("show/"+d.name))},"フォルダーを開く")),
+  d.counts&&el("p",{class:"small soft"},`ID ${d.id}　直方体 ${d.counts.cuboids}個　骨 ${d.counts.bones}本　動き ${d.counts.clips.length}種類`)));
+ if(!d.traced)out.push(el("section",{class:"box"},el("h2",{},"直してもらう"),el("textarea",{id:"wish",maxlength:"4000","aria-label":"直したいところ",placeholder:"例: 翼をもう少し大きく。走るときは体を低く伸ばして"}),
+  el("div",{class:"row"},el("button",{class:"btn",disabled:busy,onclick:act(async()=>{await post("ask/"+d.name,{text:$("#wish").value});$("#wish").value="";tab=null})},"直して作り直す"),el("span",{class:"small soft"},busy?"作業が終わると頼めます":d.answer&&!d.answer.changed?"前回の依頼では、設計は変わりませんでした。理由は作業の記録にあります":"")),
+  el("p",{class:"small soft"},"狙いから違うときは、同じ素材と設定で最初から考え直せます。今のモデルは残ります。"),
+  el("div",{class:"row"},el("button",{class:"btn",disabled:busy,onclick:act(async()=>{const{name}=await post("again/"+d.name);await go(name)})},"別の案をもう1つ作る"))));
+ return el("div",{class:"after"},out);
+}
+let ideaOpen=true;
+function idea(d){
+ if(!d.concept)return null;
+ const out=[];let list=null;
+ for(const raw of d.concept.split("\n")){const l=raw.replace(/\*\*|`/g,"").trimEnd();let m;
+  if(!l.trim()){list=null;continue}
+  if(m=l.match(/^#+\s*(.*)/)){list=null;out.push(el("h3",{},m[1]))}
+  else if(m=l.match(/^\s*(?:[-*]|\d+\.)\s+(.*)/)){if(!list)out.push(list=el("ul"));list.append(el("li",{},m[1]))}
+  else{list=null;out.push(el("p",{},l))}}
+ return el("details",{class:"box idea",open:ideaOpen,ontoggle:e=>ideaOpen=e.target.open},el("summary",{},"Claudeの考え"),el("div",{},out));
+}
+function draw(){
+ const d=data;if(!d||d.name!==open_)return;
+ const wish=$("#wish"),keep=wish&&{v:wish.value,f:document.activeElement===wish,s:wish.selectionStart},old=$(".feed"),low=!old||old.scrollTop+old.clientHeight>old.scrollHeight-30,at=old?.scrollTop;
+ const busy=["running","queued"].includes(d.status),why=d.error&&(WHY.find(([r])=>r.test(d.error))?.[1]);
+ const button=busy?el("button",{class:"btn",onclick:async e=>{e.target.disabled=true;await post("stop/"+d.name).catch(x=>alertIn($(".top"),x));tick()}},"止める"):d.status!=="done"?el("button",{class:"btn go",onclick:async e=>{e.target.disabled=true;try{await post("start/"+d.name);await tick()}catch(x){alertIn($(".top"),x);e.target.disabled=false}}},"続きから"):null;
+ const log=feed(d.log);
+ $("#main").replaceChildren(...[setup(),
+  el("div",{class:"top"},el("div",{},el("h1",{},d.title),el("p",{class:"soft"},el("span",{},d.status==="queued"?`順番待ち（前に${d.ahead+1}件）`:STATUS[d.status]),el("span",{id:"clock"}))),button),
+  d.error&&!busy&&el("div",{class:"help"},why?el("p",{},why):el("p",{},"途中で止まりました。できたところまでは残っています。"),el("p",{class:"small soft"},plain(d.error))),
+  steps(d),el("div",{class:"cols"},gallery(d),el("section",{class:"box"},el("h2",{},"作業の記録"),el("ul",{class:"feed"},log.map(([c,t])=>el("li",{class:c},t))))),idea(d),result(d)].filter(Boolean));
+ const f=$(".feed");f.scrollTop=low?f.scrollHeight:at;
+ const w=$("#wish");if(w&&keep){w.value=keep.v;if(keep.f){w.focus();w.setSelectionRange(keep.s,keep.s)}}
+ clock();
+}
+function clock(){const c=$("#clock");if(c&&data)c.textContent=data.status==="running"&&data.began?"　"+mins(Date.now()/1000-data.began):""}
+let busyTick=false;
+async function tick(){
+ if(busyTick)return;busyTick=true;
+ try{const s=await get("api/state"),j=JSON.stringify(s),was=JSON.stringify(state.claude);if(j!==tick.last){tick.last=j;state=s;sides();if(!open_&&JSON.stringify(s.claude)!==was){$(".help")?.remove();const h=setup();if(h)$("#main").prepend(h)}}
+  if(open_){const d=await get("project/"+open_),k=JSON.stringify([d,state.claude]);if(k!==seen){seen=k;data=d;draw();sides()}}
+  $("#gone")?.remove();
+ }catch(x){if(!$("#gone"))$("#main").prepend(el("section",{class:"help",id:"gone"},el("p",{},x instanceof TypeError?"Model Studioが動いていません。起動し直すと、開いた画面から続けられます。":x.message)))}
+ busyTick=false;
+}
+$("#new").addEventListener("click",()=>{history.replaceState(null,"","/");fresh()});
+setInterval(tick,1500);setInterval(clock,1000);
+(async()=>{fresh();await tick();const h=decodeURIComponent(location.hash.slice(1));if(state.projects.some(p=>p.name===h))go(h)})();
+</script>
+</html>

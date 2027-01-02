@@ -148,7 +148,7 @@ def test_keyframes_add_to_the_rest_angles(tmp_path):
     """Straight Euler curves, a full spin, both file generations."""
     rest = np.array([10, 20, 30.0])
     for version, sign in (("5.0", [1, 1, 1]), ("4.10", [-1, -1, 1])):
-        a = clip([(0, "linear", (0, 0, 0)), (0.5, "linear", (40, -60, 180)), (1, "linear", ("0", "0", "360"))])
+        a = clip([(0, "linear", (0, 0, 0)), (0.5, "linear", (40, -60, 180)), (1, "linear", ("0", "0", "360\n\n"))])        # Enter in the app adds a line
         d, _, warn, clips, names, _ = read(tmp_path, project([CUBE], [texture("a", noise())], [a], version, rest))
         assert names == {"swing": "Swing"} and not warn and clips["swing"]["loop"]
         for t in np.linspace(0, 0.999, 50):
