@@ -29,6 +29,7 @@ REPO = Path(__file__).resolve().parents[3]
 GUIDE = ("docs/DESIGN.md", "docs/MOTION.md", "schemas/model_engine/v1/design.schema.json", "examples/designs/lantern_walker/design.yaml")
 TOOLS = "Read,Write,Edit,Glob,Grep"
 ROUNDS, REPAIRS = 2, 4
+PICTURES = (".png", ".jpg", ".jpeg", ".webp")
 DONE = "DESIGN_IS_GOOD"
 KEYS = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
 PLACES = ("~/.local/bin", "~/.claude/local", "/opt/homebrew/bin", "/usr/local/bin", "~/.npm-global/bin")
@@ -140,7 +141,7 @@ ASK = """できあがったモデルを見た依頼者から、直してほし�
 {wish}
 </依頼>
 
-今の見た目:
+{shown}今の見た目:
 {pictures}
 
 絵と design.yaml、motion.yaml（あれば）、concept.md（あれば）を見て、依頼の狙いをくみ取り、それに最も近づくように直してください。言葉どおりの最小の変更で足りないと思えば、関係する所も合わせて直します。頼まれていない部分は変えないでください。
@@ -639,13 +640,29 @@ class Designer:
         self._remember(False)
         return changed
 
-    def change(self, work, wish):
+    def _shown(self, pictures):
+        """Copies of what the person attached, inside the folder it can read."""
+        to = self.folder / "wish"
+        shutil.rmtree(to, ignore_errors=True)
+        if not pictures:
+            return ""
+        to.mkdir()
+        made = []
+        for k, p in enumerate(pictures, 1):
+            p = Path(p)
+            if p.suffix.lower() not in PICTURES or not p.is_file():
+                raise InputError(f"{p} is not a picture that can be shown to Claude Code ({' '.join(PICTURES)})")
+            made.append(Path(shutil.copyfile(p, to / f"{k:02d}{p.suffix.lower()}")))
+        return f"依頼者が添付した、問題のところの画像。**最初に全部を見て**、依頼の言葉がどの部分のどの状態を指すのかを、ここから読み取ってください（緑の線の箱は当たり判定で、模様ではありません）:\n{self._names(made)}\n\n"
+
+    def change(self, work, wish, pictures=()):
         """What a person asks for after seeing it. True when the design changed."""
+        shown = self._shown(pictures)
         self._guide()
         self._keep()
         log.info("design    changes what was asked for")
         before = self._texts()
-        if not self._turn(ASK.format(wish=wish.strip(), pictures=self._names(self._shots(work)), done=DONE)):
+        if not self._turn(ASK.format(wish=wish.strip(), shown=shown, pictures=self._names(self._shots(work)), done=DONE)):
             self._remember(False)
             return False
         now = self._texts()

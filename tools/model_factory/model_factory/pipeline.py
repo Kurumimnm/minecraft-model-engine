@@ -76,6 +76,7 @@ class Run:
         self.command = told.pop("command", None)            # never stored: a folder from somebody else must not start programs
         self.stopped = None                                 # what the last step that failed said
         self.auto, self.rounds, self.wish = told.pop("auto", False), told.pop("rounds", None), told.pop("ask", None)     # neither is this
+        self.shown = [Path(p).resolve() for p in told.pop("ask_picture", None) or []]
         if self.out.exists() and any(self.out.iterdir()):
             try:
                 self.state = json.loads(self.file.read_text("utf-8"))
@@ -338,7 +339,7 @@ class Run:
                 raise InputError("there is no design here yet that could be changed")
             self.save()
             try:
-                changed = designer.Designer(self.source().parent).change(self.work, self.wish)
+                changed = designer.Designer(self.source().parent).change(self.work, self.wish, self.shown)
             except FactoryError as e:
                 log.error("design    failed: %s. The model stays as it was", e)
                 return e.exit_code

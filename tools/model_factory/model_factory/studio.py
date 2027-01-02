@@ -29,13 +29,16 @@ import webbrowser
 import zipfile
 from pathlib import Path
 
-from . import analyze, asset, designer, hitbox, make, remake
+from PIL import Image
+
+from . import analyze, asset, designer, hitbox, make, remake, view3d
 from . import config as conf
 from .errors import FactoryError, InputError
 
 log = logging.getLogger("model_factory")
 PAGE = Path(__file__).with_name("studio.html")
 LIMIT = 600 * 2 ** 20
+WISHES = 8                                  # pictures with one wish
 NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,60}")
 TAKES = (*analyze.KINDS, ".glb", ".gltf", ".obj", ".blend")
 WINDOWS = sys.platform == "win32"
@@ -126,7 +129,8 @@ class Project:
             if s.get("write"):
                 args.append("--write")
         if ask:
-            args.append("--ask=" + ask)
+            args.append("--ask=" + ask["text"])
+            args += [f"--ask-picture={self.folder / 'wish' / n}" for n in ask["pictures"]]
         return args
 
     def pictures(self):
@@ -229,6 +233,26 @@ class Studio:
             p.save(x)
         return {"file": name}
 
+    def show(self, p, stream, length):
+        """A picture of what is wrong. Kept as a new, plain picture, whatever was inside the file."""
+        if not 0 < length <= 40 * 2 ** 20:
+            raise Refused(413, "画像が空か、大きすぎます（40 MBまで）")
+        try:
+            im = Image.open(io.BytesIO(stream.read(length)))
+            if im.width * im.height > 60_000_000:
+                raise Refused(413, "画像が大きすぎます")
+            im = im.convert("RGB")
+        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as e:
+            raise Refused(400, "画像として読めませんでした。PNG、JPEG、WebPを使ってください") from e
+        im.thumbnail((1600, 1600))
+        to = p.folder / "wish"
+        with self.lock:
+            to.mkdir(exist_ok=True)
+            n = max((int(f.stem) for f in to.glob("*.png") if f.stem.isdigit()), default=0) + 1
+            name = f"{n:04d}.png"
+            im.save(to / name)
+        return {"file": name}
+
     def status(self, p):
         x, s = p.about(), _read(p.work / "pipeline.json")
         steps = s.get("steps", {})
@@ -266,6 +290,7 @@ class Studio:
                 "steps": {k: {a: v.get(a) for a in ("status", "seconds", "skipped", "error", "review", "for", "plan", "placed")} for k, v in s.get("steps", {}).items()},
                 "traced": s.get("kind") == "model" and s.get("options", {}).get("style") == "trace", "answer": s.get("answer"), "concept": self.concept(p),
                 "log": lines[-400:], "pictures": p.pictures(), "downloads": names,
+                "shape": (p.work / "model/asset/model.json").stat().st_mtime if m else None,
                 "counts": {"cuboids": len(m.get("cuboids", [])), "bones": len(m.get("bones", [])), "clips": list(m.get("animations", {}))} if m else None,
                 "game": self.playing(p), "ahead": self.queued.index(p.name) if p.name in self.queued else 0}
 
@@ -305,7 +330,7 @@ class Studio:
 
     # ------------------------------------------------ work
 
-    def start(self, p, ask=None):
+    def start(self, p, ask=None, pictures=()):
         x = p.about()
         if not x["files"] and not any(x["settings"].get(k, "").strip() for k in ("text", "moves")):
             raise Refused(400, "画像か3Dモデルを入れるか、どんなものかを文章で書いてください")
@@ -317,12 +342,16 @@ class Studio:
             if not c["found"] or c["login"] is False:
                 raise Refused(409, "Claude Codeの準備が必要です。画面の上の案内を見てください")
         if ask is not None and (not ask.strip() or len(ask) > 4000):
-            raise Refused(400, "直したいところを書いてください（4000字まで）")
+            raise Refused(400, "修正したいところを書いてください（4000字まで）")
+        if len(pictures) > WISHES or not all(isinstance(n, str) and re.fullmatch(r"\d{4,}\.png", n) and (p.folder / "wish" / n).is_file() for n in pictures):
+            raise Refused(400, f"添付した画像が見つからないか、多すぎます（{WISHES}枚まで）")
         with self.lock:
             if p.name in self.queued or self.now and self.now[0] == p.name:
                 raise Refused(409, "もう作業中です")
             x.pop("error", None)
-            ask = ask.strip() if ask else x.get("ask")          # a wish that was interrupted is taken up again
+            ask = {"text": ask.strip(), "pictures": list(pictures)} if ask else x.get("ask")          # a wish that was interrupted is taken up again
+            if isinstance(ask, str):                            # from before there were pictures
+                ask = {"text": ask, "pictures": []}
             p.save({**x, "ran": True, "ask": ask})
             self.cancelled.discard(p.name)
             self.queued.append(p.name)
@@ -364,7 +393,7 @@ class Studio:
         p.save({**x, "began": time.time(), "ended": None})
         with open(p.log, "ab") as f:
             stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            f.write((f"=== {stamp}" + (f" ask: {' '.join(ask.split())}" if ask else "") + "\n").encode())
+            f.write((f"=== {stamp}" + (f" ask: {' '.join(ask['text'].split())}" + (f"（画像{len(ask['pictures'])}枚）" if ask["pictures"] else "") if ask else "") + "\n").encode())
             f.flush()
             at = f.tell()
             with self.lock:
@@ -597,6 +626,11 @@ def handler(studio):
                 raise Refused(404, "not found")
             if part[0] == "project" and len(part) == 2:
                 return self._send(200, studio.detail(studio.project(part[1])))
+            if part[0] == "view" and len(part) == 2:
+                root = studio.project(part[1]).work / "model" / "asset"
+                if not (root / "model.json").is_file():
+                    raise Refused(404, "まだできていません")
+                return self._send(200, view3d.text(root))
             if part[0] == "files" and len(part) == 3:
                 p = studio.project(part[1])
                 f = (p.folder / part[2]).resolve()
@@ -622,6 +656,8 @@ def handler(studio):
             length = int(self.headers.get("Content-Length") or 0)
             if part[0] == "upload" and len(part) == 2:
                 return self._send(200, studio.upload(studio.project(part[1]), q.get("title", ""), q.get("view", "front"), self.rfile, length))
+            if part[0] == "wish" and len(part) == 2:
+                return self._send(200, studio.show(studio.project(part[1]), self.rfile, length))
             if length > 200_000:
                 raise Refused(413, "長すぎます")
             x = json.loads(self.rfile.read(length) or b"{}")
@@ -633,7 +669,7 @@ def handler(studio):
                 return self._send(200, studio.log_in())
             if len(part) == 2 and part[0] in ("start", "stop", "ask", "again", "play", "show"):
                 p = studio.project(part[1])
-                do = {"start": lambda: studio.start(p), "stop": lambda: studio.stop(p), "ask": lambda: studio.start(p, str(x.get("text") or "")),
+                do = {"start": lambda: studio.start(p), "stop": lambda: studio.stop(p), "ask": lambda: studio.start(p, str(x.get("text") or ""), x.get("pictures") if isinstance(x.get("pictures"), list) else ()),
                       "again": lambda: studio.again(p), "play": lambda: studio.play(p), "show": lambda: _show(p.work if p.work.is_dir() else p.folder) or {}}[part[0]]
                 return self._send(200, do())
             raise Refused(404, "not found")

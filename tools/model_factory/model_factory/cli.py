@@ -235,7 +235,7 @@ def cmd_effect(a):
 def cmd_pipeline(a):
     told = {k: getattr(a, k) for k in (*pipeline.OPTIONS, "command") if k != "text" and hasattr(a, k)}
     told["improve"] = a.improve or None
-    told.update(auto=a.auto, rounds=a.rounds, ask=a.ask)
+    told.update(auto=a.auto, rounds=a.rounds, ask=a.ask, ask_picture=a.ask_picture)
     told["project"] = str(Path(a.project).resolve()) if a.project else None
     r = pipeline.Run(a.out, a.input, {**told, "text": _words(a.text, a.text_file)}, a.redo, a.jobs)
     code = r.run(a.until, a.write)
@@ -460,6 +460,7 @@ def main(argv=None):
     c.add_argument("--auto", action="store_true", help="let Claude Code on this computer write the design and correct it after looking at it; counts against your Claude plan")
     c.add_argument("--rounds", type=int, choices=range(0, 7), help="with --auto: how often it compares its design with the original (default 2)")
     c.add_argument("--ask", metavar="TEXT", help="have Claude Code change the finished design, such as: make the horns longer")
+    c.add_argument("--ask-picture", metavar="FILE", action="append", help="with --ask: a picture that shows what is wrong; may be given several times")
     c.add_argument("--improve", action="store_true", help="also search for a design that follows the pictures better")
     c.add_argument("--rig", metavar="auto|TEMPLATE|none")
     c.add_argument("--motion", metavar="auto|FILE|none")

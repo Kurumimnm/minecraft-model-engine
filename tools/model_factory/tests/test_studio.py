@@ -353,3 +353,57 @@ def test_the_end_is_told_together_with_its_reason(web, monkeypatch):
     monkeypatch.setattr(s, "status", status)
     d = web(f"/project/{name}")[1]
     assert d["status"] == "failed" and d["error"] == "session limit"
+
+
+def test_a_correction_shows_what_is_wrong(web, fake, tmp_path):
+    """Pictures come with a wish, are kept as plain pictures, and Claude is told to look at them first."""
+    from PIL import Image
+    name = web("/create", {"id": "post", "settings": {"text": "柱", "height": 1}})[1]["name"]
+    Image.new("RGB", (40, 30), "red").save(tmp_path / "a.jpg")
+    assert web(f"/wish/{name}", b"<svg onload=alert(1)>")[0] == 400
+    assert web(f"/wish/{name}", (tmp_path / "a.jpg").read_bytes()) == (200, {"file": "0001.png"})
+    assert web(f"/wish/{name}", (tmp_path / "a.jpg").read_bytes()) == (200, {"file": "0002.png"})
+    p = web.studio.project(name)
+    assert web(f"/ask/{name}", {"text": "色を青く", "pictures": ["../studio.json"]})[0] == 400
+    assert web(f"/ask/{name}", {"text": "色を青く", "pictures": ["0009.png"]})[0] == 400
+    args = p.command({"text": "色を青く", "pictures": ["0001.png", "0002.png"]})
+    assert "--ask=色を青く" in args and f"--ask-picture={p.folder / 'wish' / '0002.png'}" in args
+    run(tmp_path / "out", "--text", "柱", "--id", "test:post", "--until", "brief")
+    b = tmp_path / "out" / "brief"
+    source = json.loads((b / "brief.json").read_text("utf-8"))["source"]
+    (b / "design.yaml").write_text(yaml.safe_dump({**PARTS, "id": "test:post", "source": source, "assumptions": [{"about": "back", "decision": "like the front"}]}), "utf-8")
+    d = designer.Designer(b)
+    assert d.change(tmp_path / "nothing", "色を青く", [p.folder / "wish" / "0001.png"])
+    said = next(x["text"] for x in asked(fake) if x["kind"] == "ask")
+    assert "wish/01.png" in said and said.index("wish/01.png") < said.index("今の見た目")
+    with pytest.raises(designer.InputError):
+        d.change(tmp_path / "nothing", "色", [tmp_path / "fake" / "design.yaml"])
+
+
+def test_the_model_can_be_turned_around_in_the_page(web):
+    """What the page draws is the model of the game: the same corners in every motion, and the same boxes."""
+    import shutil
+
+    from model_factory import animation, hitbox, view3d
+    name = web("/create", {"id": "post", "settings": {"text": "柱", "height": 1}})[1]["name"]
+    assert web(f"/view/{name}")[0] == 404
+    root = web.studio.project(name).work / "model/asset"
+    shutil.copytree(designer.REPO / "examples/mymod/src/main/resources/assets/mymod/model_engine/robot", root)
+    (root / "hitbox.json").unlink()
+    code, x = web(f"/view/{name}")
+    d = asset.read(root)
+    assert code == 200 and x == json.loads(view3d.text(root)) and set(x["clips"]) == set(d["animations"])
+    clip = asset.read_clip(d, root, "move")
+    c = x["clips"]["move"]
+    k = c["count"] // 2
+    m = np.array(c["frames"]).reshape(c["count"], x["bones"], 3, 4)[k]
+    got = []
+    for p in x["parts"]:
+        q, b, w = np.array(p["position"]).reshape(-1, 3), np.array(p["bone"]).reshape(-1, 4), np.array(p["weight"]).reshape(-1, 4)
+        got.append(np.einsum("vk,vkij,vj->vi", w, m[b], np.c_[q, np.ones(len(q))]))
+        assert p["texture"].startswith("data:image/png;base64,") and len(p["uv"]) == 2 * len(q)
+    got = np.concatenate(got)
+    want = asset.soup(d, root, animation.sample(d, {**clip, "loop": False}, clip["duration"] * k / (c["count"] - 1))).tri.reshape(-1, 3)
+    assert len(got) == len(want) and np.allclose(got[np.lexsort(got.round(2).T)].mean(0), want.mean(0), atol=2e-3)
+    assert np.allclose([got.min(0), got.max(0)], [want.min(0), want.max(0)], atol=3e-3)
+    assert x["hitbox"] == json.loads(json.dumps(hitbox.make(d, {n: asset.read_clip(d, root, n) for n in d["animations"]})))
