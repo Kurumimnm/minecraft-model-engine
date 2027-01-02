@@ -11,10 +11,13 @@ import io.github.kurumimnm.modelengine.engine.combat.PerformancePayload.Cue;
 import io.github.kurumimnm.modelengine.engine.combat.PerformancePayload.Start;
 import io.github.kurumimnm.modelengine.engine.combat.PerformancePayload.Stop;
 import io.github.kurumimnm.modelengine.engine.combat.PerformancePayload.Target;
+import io.github.kurumimnm.modelengine.engine.combat.Timelines;
+import io.github.kurumimnm.modelengine.engine.hitbox.ModelHitboxes;
 import io.github.kurumimnm.modelengine.engine.vfx.Anchor;
 import io.github.kurumimnm.modelengine.engine.vfx.EffectClock;
 import io.github.kurumimnm.modelengine.engine.vfx.EffectDefinition;
 import io.github.kurumimnm.modelengine.engine.vfx.EffectInstance;
+import io.github.kurumimnm.modelengine.engine.vfx.Figure;
 import io.github.kurumimnm.modelengine.engine.vfx.Quads;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -173,6 +176,17 @@ public final class Performances {
         }
     }
 
+    /** The clip that a timeline shows on an entity now, or null. */
+    public static ModelHitboxes.@Nullable Playing playing(Entity entity) {
+        checkLevel();
+        for (Performance p : RUNNING.values()) {
+            if (p.start.owner() == entity.getId() && p.stopped == Double.POSITIVE_INFINITY) {
+                return Timelines.playing(p.start, now(1));
+            }
+        }
+        return null;
+    }
+
     private static void extract(ClientLevel current, float partialTick, Vec3 camera, Quaternionf rotation, Frustum frustum) {
         checkLevel();
         // the buffers are kept: effects need about as much room in the next frame
@@ -238,6 +252,9 @@ public final class Performances {
             }
             alive = true;
             e.follow(now / 20, a);
+            if (owner != null) {
+                e.leave(now / 20, () -> figure(owner, partialTick));
+            }
             double[] b = e.bounds();
             if (frustum.isVisible(new AABB(b[0], b[1], b[2], b[3], b[4], b[5]))) {
                 e.draw(now / 20, p.target, view, world, DRAWN);
@@ -266,6 +283,13 @@ public final class Performances {
         }
         Vec3 p = entity.getPosition(partialTick);
         return new Anchor(p.x, p.y, p.z, facing(entity.getViewYRot(partialTick)), 1);
+    }
+
+    /** The owner as it is drawn now, or null when it has no engine model. */
+    @SuppressWarnings("unchecked")
+    private static <T extends Entity> @Nullable Figure figure(T entity, float partialTick) {
+        EntityRenderer<? super T, ?> renderer = Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(entity);
+        return renderer instanceof ModelEntityRenderer<?> m ? ((ModelEntityRenderer<? super T>) m).figure(entity, partialTick) : null;
     }
 
     /** The middle of the entity aimed at; if it vanishes, the last place it was seen. */

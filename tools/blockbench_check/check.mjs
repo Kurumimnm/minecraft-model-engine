@@ -1,11 +1,12 @@
-// node check.mjs <blockbench checkout, built with `npm run build-web`> <file.bbmodel> [screenshot.png]
+// node check.mjs <blockbench checkout, built with `npm run build-web`> <file.bbmodel> [screenshot.png] [saved.bbmodel [cube to edit]]
+// With saved.bbmodel the project is saved by Blockbench's own writer, after one cube was moved and enlarged if named.
 // Loads the project through Blockbench's own reader and prints every cube corner, face UV and warning as JSON.
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import puppeteer from 'puppeteer-core';
 
-const [root, file, shot] = process.argv.slice(2);
+const [root, file, shot, saved, cube] = process.argv.slice(2);
 const types = {'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2'};
 const server = http.createServer((q, r) => {
 	const p = path.join(root, decodeURIComponent(new URL(q.url, 'http://x').pathname));
@@ -56,6 +57,21 @@ try {
 		await page.evaluate(() => { Dialog.open?.hide?.(); Preview.selected.loadAnglePreset(DefaultCameraPresets[0]); unselectAllElements?.(); });
 		await new Promise(r => setTimeout(r, 1000));
 		await page.screenshot({path: shot});
+	}
+	if (saved) {
+		const text = await page.evaluate(name => {
+			if (name) {				// what a person does with the move and resize tools
+				const c = Cube.all.find(c => c.name === name);
+				if (!c) throw new Error(`no cube ${name}`);
+				Undo.initEdit({elements: [c]});
+				c.moveVector([0, 1, 0]);
+				c.resize(1, 1, false);
+				Canvas.updateView({elements: [c], element_aspects: {transform: true, geometry: true, uv: true}});
+				Undo.finishEdit('check');
+			}
+			return Codecs.project.compile();
+		}, cube);
+		fs.writeFileSync(saved, text);
 	}
 	console.log(JSON.stringify({...result, errors, startupErrors}));
 } catch (e) {

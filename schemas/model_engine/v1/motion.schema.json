@@ -1,0 +1,558 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "model_engine/v1/motion.schema.json",
+ "title": "Model Factory motions, version 1",
+ "description": "What a model does. The tool makes clips (animation.schema.json) from it for the skeleton at hand. Seconds, blocks, degrees; x right, y up, -z forward. See docs/MOTION.md.",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "schemaVersion",
+  "clips"
+ ],
+ "properties": {
+  "schemaVersion": {
+   "const": 1
+  },
+  "style": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "weight": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1,
+     "description": "0 light and springy, 1 heavy. Left out: from the size of the body"
+    },
+    "energy": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 2,
+     "description": "size of every motion; 1 is normal"
+    },
+    "follow": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 3,
+     "description": "how much tails, cloth, ears and chains lag behind; 0 switches it off"
+    }
+   }
+  },
+  "limbs": {
+   "type": "array",
+   "maxItems": 64,
+   "description": "only needed where the tool takes a limb for something else",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "type",
+     "bones"
+    ],
+    "properties": {
+     "type": {
+      "enum": [
+       "leg",
+       "arm",
+       "wing",
+       "tail",
+       "head",
+       "trail",
+       "other"
+      ]
+     },
+     "bones": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "minLength": 1
+      },
+      "minItems": 1,
+      "maxItems": 64,
+      "description": "from the trunk outwards"
+     }
+    }
+   }
+  },
+  "hidden": {
+   "type": "array",
+   "minItems": 1,
+   "maxItems": 256,
+   "items": {
+    "type": "string",
+    "minLength": 1
+   },
+   "description": "bones (patterns) of another form of the body: not there, except in clips that show them"
+  },
+  "clips": {
+   "type": "array",
+   "minItems": 1,
+   "maxItems": 128,
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "id",
+     "type"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+$",
+      "maxLength": 64
+     },
+     "type": {
+      "enum": [
+       "idle",
+       "breathe",
+       "walk",
+       "run",
+       "turn",
+       "fly",
+       "float",
+       "jump",
+       "land",
+       "periodic",
+       "keys",
+       "retarget"
+      ]
+     },
+     "duration": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 60,
+      "description": "seconds; left out: from the size and speed of the body"
+     },
+     "weight": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "0 light and springy, 1 heavy. Left out: from the size of the body"
+     },
+     "energy": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 2,
+      "description": "size of every motion; 1 is normal"
+     },
+     "follow": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 3,
+      "description": "how much tails, cloth, ears and chains lag behind; 0 switches it off"
+     },
+     "speed": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 64,
+      "description": "walk, run, fly, keys, periodic: blocks per second"
+     },
+     "stride": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 64,
+      "description": "walk, run: blocks per cycle"
+     },
+     "gait": {
+      "enum": [
+       "auto",
+       "bipedal",
+       "walk",
+       "trot",
+       "pace",
+       "gallop",
+       "hop",
+       "tripod"
+      ]
+     },
+     "lift": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 4,
+      "description": "walk, run, turn: how high the feet are raised; 1 is normal"
+     },
+     "direction": {
+      "enum": [
+       "left",
+       "right"
+      ]
+     },
+     "degrees_per_second": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 720,
+      "description": "turn"
+     },
+     "degrees": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 90,
+      "description": "fly: how far the wings go up and down"
+     },
+     "rise": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 16,
+      "description": "jump: blocks the model itself goes up. Left out: 0, the game moves it"
+     },
+     "loop": {
+      "type": "boolean",
+      "description": "keys"
+     },
+     "plant": {
+      "type": "boolean",
+      "description": "periodic, keys: the feet stay where they are"
+     },
+     "motions": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "description": "periodic",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "bones"
+       ],
+       "properties": {
+        "bones": {
+         "oneOf": [
+          {
+           "type": "string",
+           "minLength": 1
+          },
+          {
+           "type": "array",
+           "items": {
+            "type": "string",
+            "minLength": 1
+           },
+           "minItems": 1,
+           "maxItems": 256
+          }
+         ]
+        },
+        "axis": {
+         "oneOf": [
+          {
+           "enum": [
+            "x",
+            "y",
+            "z"
+           ]
+          },
+          {
+           "type": "array",
+           "items": {
+            "type": "number",
+            "minimum": -3600,
+            "maximum": 3600
+           },
+           "minItems": 3,
+           "maxItems": 3
+          }
+         ]
+        },
+        "degrees": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 180
+        },
+        "offset": {
+         "type": "number",
+         "minimum": -180,
+         "maximum": 180
+        },
+        "move": {
+         "type": "array",
+         "items": {
+          "type": "number",
+          "minimum": -3600,
+          "maximum": 3600
+         },
+         "minItems": 3,
+         "maxItems": 3
+        },
+        "cycles": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 64
+        },
+        "phase": {
+         "type": "number",
+         "minimum": -1,
+         "maximum": 1
+        },
+        "delay": {
+         "type": "number",
+         "minimum": -1,
+         "maximum": 1,
+         "description": "share of a cycle every bone comes later than the one before"
+        },
+        "spin": {
+         "oneOf": [
+          {
+           "type": "boolean"
+          },
+          {
+           "enum": [
+            -1,
+            1
+           ]
+          }
+         ],
+         "description": "full turns instead of back and forth; -1 the other way"
+        },
+        "size": {
+         "oneOf": [
+          {
+           "type": "number",
+           "minimum": -0.95,
+           "maximum": 0.95
+          },
+          {
+           "type": "array",
+           "items": {
+            "type": "number",
+            "minimum": -0.95,
+            "maximum": 0.95
+           },
+           "minItems": 3,
+           "maxItems": 3
+          }
+         ],
+         "description": "swells and shrinks by this share, such as [0.1, -0.15, 0.1]"
+        }
+       }
+      }
+     },
+     "keys": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 512,
+      "description": "keys",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "time"
+       ],
+       "properties": {
+        "time": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 60
+        },
+        "ease": {
+         "enum": [
+          "linear",
+          "step",
+          "sine",
+          "quad_in",
+          "quad_out",
+          "cubic",
+          "cubic_in",
+          "cubic_out",
+          "expo_in",
+          "expo_out",
+          "back_in",
+          "back_out",
+          "bounce",
+          "elastic"
+         ],
+         "description": "how this pose is reached"
+        },
+        "turn": {
+         "type": "object",
+         "maxProperties": 256,
+         "additionalProperties": {
+          "type": "array",
+          "items": {
+           "type": "number",
+           "minimum": -3600,
+           "maximum": 3600
+          },
+          "minItems": 3,
+          "maxItems": 3
+         },
+         "description": "degrees about x, y, z of the model, from rest and relative to the parent"
+        },
+        "move": {
+         "type": "object",
+         "maxProperties": 256,
+         "additionalProperties": {
+          "type": "array",
+          "items": {
+           "type": "number",
+           "minimum": -3600,
+           "maximum": 3600
+          },
+          "minItems": 3,
+          "maxItems": 3
+         },
+         "description": "blocks from rest"
+        },
+        "reach": {
+         "type": "object",
+         "maxProperties": 256,
+         "additionalProperties": {
+          "type": "array",
+          "items": {
+           "type": "number",
+           "minimum": -3600,
+           "maximum": 3600
+          },
+          "minItems": 3,
+          "maxItems": 3
+         },
+         "description": "legs, arms: where the end goes, in blocks from rest; the joints follow"
+        },
+        "size": {
+         "type": "object",
+         "maxProperties": 256,
+         "additionalProperties": {
+          "oneOf": [
+           {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 16
+           },
+           {
+            "type": "array",
+            "items": {
+             "type": "number",
+             "minimum": 0,
+             "maximum": 16
+            },
+            "minItems": 3,
+            "maxItems": 3
+           }
+          ]
+         },
+         "description": "size of a bone and of everything it carries; 1 as built, 0 gone, or [x, y, z]"
+        }
+       }
+      }
+     },
+     "from": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "asset",
+       "clip"
+      ],
+      "description": "retarget: a clip of another asset",
+      "properties": {
+       "asset": {
+        "type": "string",
+        "minLength": 1
+       },
+       "clip": {
+        "type": "string",
+        "minLength": 1
+       },
+       "map": {
+        "type": "object",
+        "additionalProperties": {
+         "type": "string"
+        },
+        "description": "bone there: bone here, where the tool pairs them wrongly"
+       }
+      }
+     },
+     "layers": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "use"
+       ],
+       "properties": {
+        "use": {
+         "type": "string",
+         "pattern": "^[a-z0-9_]+$",
+         "maxLength": 64,
+         "description": "id of another clip in this file"
+        },
+        "bones": {
+         "oneOf": [
+          {
+           "type": "string",
+           "minLength": 1
+          },
+          {
+           "type": "array",
+           "items": {
+            "type": "string",
+            "minLength": 1
+           },
+           "minItems": 1,
+           "maxItems": 256
+          }
+         ],
+         "description": "which bones this layer may move; globs. All when left out"
+        },
+        "weight": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 1
+        },
+        "mode": {
+         "enum": [
+          "replace",
+          "add"
+         ],
+         "description": "replace: blend towards the layer. add: its motion on top"
+        }
+       }
+      }
+     },
+     "events": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "time",
+        "name"
+       ],
+       "properties": {
+        "time": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 60
+        },
+        "name": {
+         "type": "string",
+         "pattern": "^[a-z0-9_.:/-]+$"
+        }
+       }
+      }
+     },
+     "show": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 256,
+      "items": {
+       "type": "string",
+       "minLength": 1
+      },
+      "description": "hidden bones that are there in this clip"
+     },
+     "hide": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 256,
+      "items": {
+       "type": "string",
+       "minLength": 1
+      },
+      "description": "bones that are not there in this clip, with everything they carry"
+     }
+    }
+   }
+  }
+ }
+}

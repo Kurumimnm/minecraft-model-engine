@@ -303,3 +303,13 @@ def test_colour_factor_multiplies_like_gltf(tmp_path):
     img = np.asarray(Image.open(out / "textures/base.png"))
     # 188 is linear 0.5; half of that is linear 0.25, which is sRGB 137
     assert set(np.unique(img[img[..., 3] > 0][:, :3])) == {137}
+
+
+def test_a_piece_too_small_for_the_grid_does_not_stop_the_rest(tmp_path, monkeypatch):
+    look = convert.fit.build_region
+    small = lambda whole, tri, *a, **k: None if np.ptp(tri, axis=(0, 1)).max() < 0.1 else look(whole, tri, *a, **k)
+    monkeypatch.setattr(convert.fit, "build_region", small)     # as when no point of the grid belongs to the piece
+    d, man, _ = run(tmp_path, lambda g: (g.add("body", *shapes.box((1, 1, 1), (0, 0.5, 0))), g.add("chip", *shapes.box((0.05, 0.04, 0.03), (0, 1.5, 0)))))
+    chip = [b for b in asset.boxes(d) if b.center[1] > 1.2]
+    assert len(chip) == 1 and np.allclose(chip[0].center, [0, 1.5, 0], atol=1e-5) and (chip[0].size >= [0.05, 0.04, 0.03]).all() and chip[0].size.max() < 0.15
+    assert covered(d, [[0, 0.5, 0]]).all() and any("bounds stand in" in w for w in man["warnings"])

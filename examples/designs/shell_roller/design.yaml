@@ -1,0 +1,74 @@
+# 歩くときは四本脚、急ぐときは球になって転がる、殻を持つ抽象的な関節モデル。
+# 「動きの中で形を変える」例。球は hidden の骨に載せてあり、動きの中だけで現れる。
+schemaVersion: 1
+id: example:shell_roller
+title: 殻の転がり屋
+unit: pixel
+size: [15.5, 17, 33]
+motion: motion.yaml
+effects: effects.yaml
+source: {analyzer: manual, text: 殻を背負った低い四つ脚。急ぐときは体を丸めて球になり、転がって進む。}
+mode: direct_cuboid
+materials:
+  shell: {colour: '#4f7d78', shades: ['#2c4a4a', '#3c6461', '#4f7d78', '#6a9b92'], pattern: {type: brushed}, edges: 0.5, occlusion: 0.5}
+  rim: {colour: '#d9a441', shades: ['#9a6a24', '#c08c34', '#d9a441', '#f0c869'], edges: 0.4}
+  hide: {colour: '#c9b492', shades: ['#8f7a5c', '#ab9676', '#c9b492', '#dccbae'], occlusion: 0.5}
+  claw: {colour: '#3b3432', shades: ['#262120', '#3b3432', '#57504c']}
+  eye: {colour: '#8ff0e0', glow: 0.8}
+bones:
+  - {id: root}
+  - {id: body, parent: root, pivot: [0, 8, 0]}
+  - {id: shell_front, parent: body, pivot: [0, 8, -4]}
+  - {id: shell_back, parent: body, pivot: [0, 8, 4]}
+  - {id: head, parent: body, pivot: [0, 8, -8]}
+  - {id: tail_01, parent: body, pivot: [0, 7, 8]}
+  - {id: tail_02, parent: tail_01, pivot: [0, 6, 12]}
+  - {id: leg_front_upper_r, parent: body, pivot: [5, 7, -5], mirror: true}
+  - {id: leg_front_lower_r, parent: leg_front_upper_r, pivot: [6, 3.75, -4.75], mirror: true}
+  - {id: leg_front_foot_r, parent: leg_front_lower_r, pivot: [6, 1.25, -5.75], mirror: true}
+  - {id: leg_back_upper_r, parent: body, pivot: [5, 7, 5], mirror: true}
+  - {id: leg_back_lower_r, parent: leg_back_upper_r, pivot: [6, 3.75, 6.25], mirror: true}
+  - {id: leg_back_foot_r, parent: leg_back_lower_r, pivot: [6, 1.25, 5.25], mirror: true}
+  - {id: ball, parent: root, pivot: [0, 8, 0], hidden: true}
+parts:
+  - {id: trunk, role: structure, bone: body, material: hide, at: [0, 8, 0], shape: {type: box, size: [11, 7, 17]}}
+  - {id: belly, role: detail, bone: body, material: claw, at: [0, 4.75, 0], shape: {type: box, size: [8, 1, 14]}}
+  # 背の殻。中央は体、前後の2枚は別の骨で、丸まるときに閉じる
+  - {id: dome, role: structure, bone: body, material: shell, at: [0, 11.5, 0], shape: {type: box, size: [14, 6, 8]}}
+  - {id: dome_top, role: structure, bone: body, material: shell, at: [0, 15, 0], shape: {type: box, size: [9, 2, 7]}}
+  - {id: dome_rim, role: detail, bone: body, material: rim, at: [0, 8.75, 0], shape: {type: box, size: [15, 1, 8.5]}}
+  - {id: crest, role: detail, bone: body, material: rim, at: [0, 16.5, 0], shape: {type: box, size: [2, 1, 7]}}
+  - {id: plate_front, role: structure, bone: shell_front, material: shell, at: [0, 11, -6], rotation: [14, 0, 0], shape: {type: box, size: [13, 5, 7]}}
+  - {id: plate_front_rim, role: detail, bone: shell_front, material: rim, at: [0, 8.5, -6.5], rotation: [14, 0, 0], shape: {type: box, size: [14, 1, 7]}}
+  - {id: plate_front_top, role: structure, bone: shell_front, material: shell, at: [0, 13.9, -5.3], rotation: [14, 0, 0], shape: {type: box, size: [8, 1.5, 5.5]}}
+  - {id: plate_back, role: structure, bone: shell_back, material: shell, at: [0, 11, 6], rotation: [-14, 0, 0], shape: {type: box, size: [13, 5, 7]}}
+  - {id: plate_back_rim, role: detail, bone: shell_back, material: rim, at: [0, 8.5, 6.5], rotation: [-14, 0, 0], shape: {type: box, size: [14, 1, 7]}}
+  - {id: plate_back_top, role: structure, bone: shell_back, material: shell, at: [0, 13.9, 5.3], rotation: [-14, 0, 0], shape: {type: box, size: [8, 1.5, 5.5]}}
+  - {id: skull, role: structure, bone: head, material: hide, at: [0, 8, -10.5], shape: {type: box, size: [7, 5.5, 7]}}
+  - {id: snout, role: structure, bone: head, material: hide, at: [0, 6.75, -14.5], shape: {type: box, size: [4.5, 3, 3]}}
+  - {id: nose, role: detail, bone: head, material: claw, at: [0, 7.75, -16], shape: {type: box, size: [2.5, 1.5, 1]}}
+  - {id: brow, role: detail, bone: head, material: shell, at: [0, 11, -10.5], rotation: [-6, 0, 0], shape: {type: box, size: [7.5, 1.5, 6]}}
+  - {id: eye_r, role: detail, bone: head, material: eye, at: [3.4, 8.75, -12], mirror: true, shape: {type: box, size: [0.75, 1.75, 2]}}
+  - {id: ear_r, role: detail, bone: head, material: hide, at: [3.5, 10.5, -8.5], rotation: [-20, 0, -28], mirror: true, shape: {type: box, size: [1, 4, 2.5]}}
+  - {id: tail_root, role: structure, bone: tail_01, material: hide, at: [0, 6.5, 10], rotation: [12, 0, 0], shape: {type: box, size: [4, 4, 6]}}
+  - {id: tail_end, role: structure, bone: tail_02, material: shell, at: [0, 5.5, 13.5], rotation: [16, 0, 0], shape: {type: box, size: [3, 3, 5]}}
+  - {id: thigh_front_r, role: structure, bone: leg_front_upper_r, material: hide, at: [5.75, 5.25, -5.25], mirror: true, shape: {type: box, size: [3.5, 5, 4]}}
+  - {id: shin_front_r, role: structure, bone: leg_front_lower_r, material: hide, at: [6, 2.9, -5.5], mirror: true, shape: {type: box, size: [3, 3.75, 3]}}
+  - {id: foot_front_r, role: structure, bone: leg_front_foot_r, material: hide, at: [6, 0.75, -5.75], mirror: true, shape: {type: box, size: [3.5, 1.5, 3.5]}}
+  - {id: toes_front_r, role: detail, bone: leg_front_foot_r, material: claw, at: [6, 0.5, -7.85], mirror: true, shape: {type: box, size: [3, 1, 1.5]}}
+  - {id: thigh_back_r, role: structure, bone: leg_back_upper_r, material: hide, at: [5.75, 5.25, 5.25], mirror: true, shape: {type: box, size: [3.5, 5, 4.5]}}
+  - {id: shin_back_r, role: structure, bone: leg_back_lower_r, material: hide, at: [6, 2.9, 5.5], mirror: true, shape: {type: box, size: [3, 3.75, 3]}}
+  - {id: foot_back_r, role: structure, bone: leg_back_foot_r, material: hide, at: [6, 0.75, 5.25], mirror: true, shape: {type: box, size: [3.5, 1.5, 3.5]}}
+  - {id: toes_back_r, role: detail, bone: leg_back_foot_r, material: claw, at: [6, 0.5, 3.15], mirror: true, shape: {type: box, size: [3, 1, 1.5]}}
+  # 球の姿。8角の輪を3枚並べ、縁と帯で回転が見えるようにする
+  - {id: ball_mid, role: structure, bone: ball, material: shell, at: [0, 8, 0], rotation: [0, 0, 90], shape: {type: ring, radius: 5.5, section: [5, 6], segments: 8}}
+  - {id: ball_core, role: structure, bone: ball, material: claw, at: [0, 8, 0], shape: {type: box, size: [11, 7, 7]}}
+  - {id: ball_side_r, role: structure, bone: ball, material: shell, at: [4.5, 8, 0], rotation: [0, 0, 90], mirror: true, shape: {type: ring, radius: 4.25, section: [4.5, 3.5], segments: 8}}
+  - {id: ball_cap_r, role: structure, bone: ball, material: hide, at: [6.6, 8, 0], rotation: [0, 0, 90], mirror: true, shape: {type: ring, radius: 2.75, section: [3, 1.5], segments: 8}}
+  - {id: ball_band_r, role: detail, bone: ball, material: rim, at: [2.9, 8, 0], rotation: [0, 0, 90], mirror: true, shape: {type: ring, radius: 7.9, section: [1, 1], segments: 8}}
+  - {id: ball_ridge_top, role: detail, bone: ball, material: rim, at: [0, 16.1, 0], shape: {type: box, size: [3, 1, 4]}}
+  - {id: ball_ridge_bottom, role: detail, bone: ball, material: rim, at: [0, -0.1, 0], shape: {type: box, size: [3, 1, 4]}}
+  # しまった頭と目が、縁の間からのぞく。回っていることが分かる目印にもなる
+  - {id: ball_face, role: detail, bone: ball, material: hide, at: [0, 8, -8], shape: {type: box, size: [5, 5, 1.5]}}
+  - {id: ball_eye_r, role: detail, bone: ball, material: eye, at: [1.5, 8.5, -8.75], mirror: true, shape: {type: box, size: [1, 1.5, 0.5]}}
+  - {id: ball_ridge_back, role: detail, bone: ball, material: rim, at: [0, 8, 8.1], shape: {type: box, size: [3, 4, 1]}}

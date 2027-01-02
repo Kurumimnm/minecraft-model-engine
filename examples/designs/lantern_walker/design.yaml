@@ -1,0 +1,135 @@
+schemaVersion: 1
+id: example:lantern_walker
+title: 灯籠の歩行機械
+unit: pixel
+size:
+- 37.5
+- 40.5
+- 37.5
+mode: direct_cuboid
+symmetry: x
+style: 籠は本当に穴のあいた箱。脚と排気管は回転した直方体の節。瓦は段、反りは傾けた板で表す。
+source:
+  analyzer: claude
+  text: '四本の関節脚で歩く、古い灯籠の機械。
+
+    胴体は左右と後ろに窓のあいた黒鉄の籠で、中に橙色に光る炉心が見える。
+
+    屋根は三段重ねの、緑青がふいた銅の瓦で、四隅が少し反り上がる。頂上に枝分かれした真鍮の避雷針が立つ。
+
+    正面には一つ目のような丸い計器があり、赤い針が右上を指している。
+
+    背中には節のある排気管が二本あり、長さが違う。
+
+    脚は太もも、すね、爪の三つの節からなり、膝に真鍮の輪がはまっている。
+
+    高さはおよそ2ブロック半。'
+
+texture: {density: 16, seed: 3}
+materials:
+  iron: {colour: "#3b3d46", kind: 黒鉄, pattern: {type: speckle, scale: 3, strength: 0.45}, edges: 0.8, shades: ["#1e1f26", "#2a2b34", "#363842", "#444752", "#585c68", "#727785"]}
+  iron_sooty: {colour: "#3b3d46", kind: 煤けた黒鉄, pattern: {type: speckle, scale: 3, strength: 0.45}, edges: 0.8, weather: [{material: soot, where: top, amount: 0.3}], shades: ["#1e1f26", "#2a2b34", "#363842", "#444752", "#585c68", "#727785"]}
+  copper: {colour: "#4f9c86", kind: 緑青のふいた銅, pattern: {type: scales, scale: 4, strength: 0.8}, edges: 0.5, weather: [{material: copper_raw, where: edges, amount: 0.22}, {material: copper_raw, where: patches, amount: 0.1, scale: 3}], shades: ["#2c5d58", "#3a7a6e", "#4f9c86", "#6cb89c", "#92d1b1"]}
+  copper_raw: {colour: "#b5673a", kind: 地の色が残った銅, pattern: {type: brushed, scale: 4, strength: 0.6}, edges: 0.6}
+  brass: {colour: "#c99a45", kind: 真鍮, pattern: {type: brushed, scale: 4, strength: 0.45}, edges: 0.8, shades: ["#6f4a1e", "#9a6c2b", "#c0903d", "#dcb35a", "#f3d98a"]}
+  ember: {colour: "#ff9a2e", kind: 炉心の光, glow: 1, pattern: {type: cracks, scale: 5, strength: 0.9, colour: "#c43a12"}, shades: ["#e8601a", "#ff7d1f", "#ff9a2e", "#ffc04d", "#ffe08a"]}
+  dial: {colour: "#e9dcbc", kind: 計器の文字盤, glow: 0.45, pattern: {type: none}}
+  needle: {colour: "#c8321f", kind: 赤い針, glow: 0.6, pattern: {type: none}}
+  soot: {colour: "#26242a", kind: 煤, pattern: {type: speckle, scale: 2, strength: 0.5}}
+motion: motion.yaml
+effects: effects.yaml
+bones:
+  - {id: body, pivot: [0, 18, 0]}
+  - {id: core, parent: body, pivot: [0, 20, 0]}
+  - {id: gauge, parent: body, pivot: [0, 20, -7.6]}
+  - {id: thigh_f_r, parent: body, part: hip_f_r, mirror: true}
+  - {id: shin_f_r, parent: thigh_f_r, part: knee_f_r, mirror: true}
+  - {id: claw_f_r, parent: shin_f_r, part: ankle_f_r, mirror: true}
+  - {id: thigh_b_r, parent: body, part: hip_b_r, mirror: true}
+  - {id: shin_b_r, parent: thigh_b_r, part: knee_b_r, mirror: true}
+  - {id: claw_b_r, parent: shin_b_r, part: ankle_b_r, mirror: true}
+sockets:
+  - {id: core, bone: core, at: [0, 20, 0]}
+  - {id: rod, bone: body, at: [0, 40, 0]}
+  - {id: smoke_r, part: pipe_r, at: [0, 13, 0]}
+  - {id: smoke_l, part: pipe_l, at: [0, 9, 0]}
+parts:
+  # ---- 胴体の籠
+  - {id: cage, name: 籠, role: structure, bone: body, material: iron, importance: high, at: [0, 14, 0], anchor: bottom, trim: [{type: rivets, material: iron/5, spacing: 5}],
+     shape: {type: frame, size: [14, 12, 14], wall: 1.4, holes: [{face: east, rect: [2.5, 2.5, 6.4, 9.5]}, {face: east, rect: [7.6, 2.5, 11.5, 9.5]},
+       {face: west, rect: [2.5, 2.5, 6.4, 9.5]}, {face: west, rect: [7.6, 2.5, 11.5, 9.5]}, {face: south, rect: [2.5, 2.5, 11.5, 5.5]}, {face: south, rect: [2.5, 6.5, 11.5, 9.5]}]},
+     evidence: {from: [text], confirmed: [shape, colour], inferred: [x, y, z, width, height, depth], quote: 胴体は左右と後ろに窓のあいた黒鉄の籠}}
+  - {id: post, name: 角柱, role: structure, parent: cage, at: [6.8, 6, 6.8], repeat: {count: 4, around: 90}, material: iron, shape: {type: box, size: [1.8, 12.4, 1.8]}}
+  - {id: rivet, name: 鋲, role: ornament, parent: cage, at: [6.8, 1.6, 6.8], repeat: {count: 4, around: 90}, material: brass, importance: low, shape: {type: box, size: [2.2, 0.9, 2.2]}}
+  - {id: rivet_top, name: 鋲, role: ornament, parent: cage, at: [6.8, 10.4, 6.8], repeat: {count: 4, around: 90}, material: brass, importance: low, shape: {type: box, size: [2.2, 0.9, 2.2]}}
+  - {id: belly, name: 底の皿, role: structure, parent: cage, at: [0, 0.1, 0], rotation: [180, 0, 0], material: iron,
+     shape: {type: stack, layers: [{size: [15.56, 1.2, 15.56]}, {size: [11, 1.2, 11]}, {size: [6, 1.4, 6], material: copper_raw}, {size: [2.4, 1, 2.4], material: brass}]}}
+  - {id: core, name: 炉心, role: structure, bone: core, at: [0, 20, 0], rotation: [0, 45, 0], material: ember, importance: high, shape: {type: box, size: [5, 6, 5]},
+     evidence: {from: [text], confirmed: [colour], inferred: [x, y, z, width, height, depth, shape], quote: 中に橙色に光る炉心}}
+  - {id: core_skew, name: 炉心の角, parent: core, rotation: [40, 30, 35], material: ember, shape: {type: box, size: [4.6, 4.6, 4.6]}}
+  - {id: core_post, name: 炉心の支え, role: structure, bone: body, at: [0, 15.3, 0], material: copper_raw, importance: low, shape: {type: column, size: [1.6, 1.6], length: 9.4, segments: 2, joint: {size: [3, 3], height: 0.8, material: brass}}}
+  # ---- 計器
+  - {id: gauge_plate, name: 計器の台, role: structure, bone: body, at: [0, 20, -7.3], material: iron, shape: {type: plate, size: [9.6, 9.6, 0.8], rim: {width: 0.8, depth: 0.5, material: copper_raw}}}
+  - {id: gauge_rim, name: 計器の枠, role: ornament, bone: gauge, at: [0, 20, -8], rotation: [90, 0, 0], material: brass, importance: high, shape: {type: ring, radius: 3.5, section: [0.9, 1.4], segments: 12, start: 15},
+     evidence: {from: [text], confirmed: [shape], inferred: [x, y, z, width, height, depth, colour], quote: 一つ目のような丸い計器}}
+  - {id: gauge_face, name: 文字盤, role: ornament, bone: gauge, at: [0, 20, -7.9], material: dial, importance: high,
+     shape: {type: pixels, pixel: 0.5, depth: 0.5, key: {w: dial, t: {material: soot, depth: 0.6}}, rows: [
+       "....wwtww....", "..wwwwwwwww..", ".wtwwwwwwwtw.", ".wwwwwwwwwww.", "wwwwwwwwwwwww", "wwwwwwwwwwwww", "twwwwwwwwwwwt", "wwwwwwwwwwwww", "wwwwwwwwwwwww", ".wwwwwwwwwww.", ".wtwwwwwwwtw.", "..wwwwwwwww..", "....wwtww...."]}}
+  - {id: gauge_needle, name: 赤い針, role: ornament, bone: gauge, at: [0, 20, -8.35], rotation: [0, 0, 45], material: needle, importance: high, shape: {type: taper, size: [0.8, 0.4], end: [0.3, 0.4], length: 2.9, steps: 3},
+     evidence: {from: [text], confirmed: [colour, shape], inferred: [x, y, z, width, height, depth], quote: 赤い針が右上を指している}}
+  - {id: gauge_hub, name: 針の軸, role: ornament, bone: gauge, at: [0, 20, -8.5], rotation: [0, 0, 45], material: brass, importance: low, shape: {type: box, size: [1.1, 1.1, 0.6]}}
+  # ---- 屋根
+  - {id: roof, name: 三段の屋根, role: structure, bone: body, at: [0, 26, 0], material: copper, importance: high,
+     shape: {type: stack, layers: [{size: [18.6, 1, 18.6], material: iron}, {size: [17.6, 1.6, 17.6]}, {size: [13.6, 0.7, 13.6], material: copper_raw}, {size: [12.6, 1.7, 12.6]}, {size: [8.6, 0.7, 8.6], material: copper_raw}, {size: [7.6, 1.7, 7.6]}, {size: [3.4, 0.9, 3.4], material: brass}]},
+     evidence: {from: [text], confirmed: [shape, colour], inferred: [x, y, z, width, height, depth], quote: 三段重ねの、緑青がふいた銅の瓦}}
+  - {id: eave_low, name: 下の反り, role: ornament, parent: roof, at: [7.6, 1.5, 7.6], rotation: [62, 45, 0], repeat: {count: 4, around: 90}, material: copper, importance: high, shape: {type: taper, size: [4.6, 1.5], end: [1.4, 0.9], length: 5.2, steps: 4, bend: [-44, 0]},
+     evidence: {from: [text], confirmed: [shape], inferred: [x, y, z, width, height, depth], quote: 四隅が少し反り上がる}}
+  - {id: eave_mid, name: 中の反り, role: ornament, parent: roof, at: [5.2, 4.1, 5.2], rotation: [62, 45, 0], repeat: {count: 4, around: 90}, material: copper, shape: {type: taper, size: [3.8, 1.3], end: [1.2, 0.8], length: 4.2, steps: 4, bend: [-44, 0]}}
+  - {id: eave_top, name: 上の反り, role: ornament, parent: roof, at: [2.9, 6.6, 2.9], rotation: [62, 45, 0], repeat: {count: 4, around: 90}, material: copper, shape: {type: taper, size: [3, 1.1], end: [1, 0.7], length: 3.2, steps: 3, bend: [-44, 0]}}
+  - {id: rod, name: 避雷針, role: ornament, bone: body, at: [0, 33.8, 0], material: brass, importance: high,
+     shape: {type: branch, limb: {length: 6.6, size: [0.9, 0.9], end: [0.4, 0.4], steps: 3, children: [
+       {at: 0.35, pitch: 55, yaw: 20, length: 2.6, size: [0.6, 0.6], end: [0.4, 0.4], steps: 2, children: [{at: 0.9, pitch: -45, length: 2, size: [0.4, 0.4]}]},
+       {at: 0.35, pitch: 55, yaw: 206, length: 2.2, size: [0.6, 0.6], end: [0.4, 0.4], steps: 2, children: [{at: 0.9, pitch: -45, length: 1.6, size: [0.4, 0.4]}]},
+       {at: 0.62, pitch: 50, yaw: 110, length: 1.8, size: [0.5, 0.5], end: [0.35, 0.35], steps: 2}, {at: 0.62, pitch: 50, yaw: 284, length: 1.5, size: [0.5, 0.5], end: [0.35, 0.35], steps: 2}]}},
+     evidence: {from: [text], confirmed: [shape, colour], inferred: [x, y, z, width, height, depth], quote: 枝分かれした真鍮の避雷針}}
+  # ---- 排気管（長さが違う）
+  - {id: pipe_r, name: 長い排気管, role: ornament, bone: body, at: [3.8, 17, 7.6], rotation: [22, 0, -6], material: iron_sooty, importance: high,
+     shape: {type: column, size: [2.6, 2.6], length: 13, segments: 4, joint: {size: [3.2, 3.2], height: 0.7, material: copper_raw}},
+     evidence: {from: [text], confirmed: [shape], inferred: [x, y, z, width, height, depth, colour], quote: 節のある排気管が二本あり、長さが違う}}
+  - {id: pipe_l, name: 短い排気管, role: ornament, bone: body, at: [-3.8, 17, 7.6], rotation: [22, 0, 6], material: iron_sooty, importance: high,
+     shape: {type: column, size: [2.6, 2.6], length: 9, segments: 3, joint: {size: [3.2, 3.2], height: 0.7, material: copper_raw}},
+     evidence: {from: [text], confirmed: [shape], inferred: [x, y, z, width, height, depth, colour]}}
+  - {id: pipe_mouth_r, name: 排気口, parent: pipe_r, at: [0, 13, 0], material: brass, shape: {type: frame, size: [3.4, 1.4, 3.4], wall: 0.5, open: [up, down]}}
+  - {id: pipe_soot_r, name: 煤, parent: pipe_r, at: [0, 13.1, 0], material: soot, importance: low, shape: {type: box, size: [2.3, 0.5, 2.3]}}
+  - {id: pipe_mouth_l, name: 排気口, parent: pipe_l, at: [0, 9, 0], material: brass, shape: {type: frame, size: [3.4, 1.4, 3.4], wall: 0.5, open: [up, down]}}
+  - {id: pipe_soot_l, name: 煤, parent: pipe_l, at: [0, 9.1, 0], material: soot, importance: low, shape: {type: box, size: [2.3, 0.5, 2.3]}}
+  # ---- 前脚（反対側は左右反転で作る）
+  - {id: hip_f_r, name: 股関節, role: joint, bone: thigh_f_r, at: [6.6, 14.6, -6.6], rotation: [0, 45, 0], mirror: true, material: brass, shape: {type: box, size: [3.6, 3.2, 3.2]}}
+  - {id: thigh_f_r, name: 太もも, role: structure, parent: hip_f_r, at: [0.6, 0, 0], rotation: [0, 0, -58], material: iron, importance: high, shape: {type: taper, size: [2.9, 2.9], end: [2.1, 2.1], length: 8.6, steps: 3, bend: [0, -10]},
+     evidence: {from: [text], confirmed: [joint], inferred: [x, y, z, width, height, depth, shape, colour], quote: 太もも、すね、爪の三つの節}}
+  - {id: thigh_plate_f_r, name: ももの装甲, role: ornament, parent: thigh_f_r, at: [-1.7, 3.6, 0], material: copper, shape: {type: plate, size: [0.7, 5, 3.6]}}
+  - {id: knee_f_r, name: 膝, role: joint, parent: hip_f_r, bone: shin_f_r, at: [8.3, 3.9, 0], rotation: [0, 0, -8], material: iron, shape: {type: box, size: [2.5, 2.5, 2.5]}}
+  - {id: knee_ring_f_r, name: 膝の真鍮の輪, role: joint, parent: knee_f_r, rotation: [90, 0, 0], material: brass, importance: high, shape: {type: ring, radius: 1.9, section: [0.8, 3], segments: 8, start: 22.5},
+     evidence: {from: [text], confirmed: [joint, colour, shape], inferred: [x, y, z, width, height, depth], quote: 膝に真鍮の輪がはまっている}}
+  - {id: shin_f_r, name: すね, role: structure, parent: knee_f_r, rotation: [0, 0, -160], material: iron, importance: high, shape: {type: taper, size: [2.4, 2.4], end: [1.3, 1.3], length: 15.4, steps: 5, bend: [0, 10], power: 0.8}}
+  - {id: shin_guard_f_r, name: すね当て, role: ornament, parent: shin_f_r, at: [-1.45, 4.6, 0], rotation: [0, 0, -3], material: copper, trim: [{type: bands, material: copper/0, spacing: 3, faces: [west]}], shape: {type: taper, size: [0.7, 3], end: [0.7, 1.6], length: 5.5, steps: 3}}
+  - {id: ankle_f_r, name: 足首, role: joint, parent: hip_f_r, bone: claw_f_r, at: [12.8, -11.6, 0], material: brass, shape: {type: box, size: [2, 1.5, 2]}}
+  - {id: claw_f_r, name: 爪, role: structure, parent: ankle_f_r, at: [0.4, -0.1, 0], rotation: [0, 0, -112], repeat: {count: 3, around: 120, centre: [0, 0]}, material: iron, importance: high, shape: {type: taper, size: [1.3, 1.5], end: [0.5, 0.5], length: 4.4, steps: 4, bend: [0, -40]}}
+  # ---- 後脚（反対側は左右反転で作る）
+  - {id: hip_b_r, name: 股関節, role: joint, bone: thigh_b_r, at: [6.6, 14.6, 6.6], rotation: [0, -45, 0], mirror: true, material: brass, shape: {type: box, size: [3.6, 3.2, 3.2]}}
+  - {id: thigh_b_r, name: 太もも, role: structure, parent: hip_b_r, at: [0.6, 0, 0], rotation: [0, 0, -58], material: iron, importance: high, shape: {type: taper, size: [2.9, 2.9], end: [2.1, 2.1], length: 8.6, steps: 3, bend: [0, -10]},
+     evidence: {from: [text], confirmed: [joint], inferred: [x, y, z, width, height, depth, shape, colour], quote: 太もも、すね、爪の三つの節}}
+  - {id: thigh_plate_b_r, name: ももの装甲, role: ornament, parent: thigh_b_r, at: [-1.7, 3.6, 0], material: copper, shape: {type: plate, size: [0.7, 5, 3.6]}}
+  - {id: knee_b_r, name: 膝, role: joint, parent: hip_b_r, bone: shin_b_r, at: [8.3, 3.9, 0], rotation: [0, 0, -8], material: iron, shape: {type: box, size: [2.5, 2.5, 2.5]}}
+  - {id: knee_ring_b_r, name: 膝の真鍮の輪, role: joint, parent: knee_b_r, rotation: [90, 0, 0], material: brass, importance: high, shape: {type: ring, radius: 1.9, section: [0.8, 3], segments: 8, start: 22.5},
+     evidence: {from: [text], confirmed: [joint, colour, shape], inferred: [x, y, z, width, height, depth], quote: 膝に真鍮の輪がはまっている}}
+  - {id: shin_b_r, name: すね, role: structure, parent: knee_b_r, rotation: [0, 0, -160], material: iron, importance: high, shape: {type: taper, size: [2.4, 2.4], end: [1.3, 1.3], length: 15.4, steps: 5, bend: [0, 10], power: 0.8}}
+  - {id: shin_guard_b_r, name: すね当て, role: ornament, parent: shin_b_r, at: [-1.45, 4.6, 0], rotation: [0, 0, -3], material: copper, trim: [{type: bands, material: copper/0, spacing: 3, faces: [west]}], shape: {type: taper, size: [0.7, 3], end: [0.7, 1.6], length: 5.5, steps: 3}}
+  - {id: ankle_b_r, name: 足首, role: joint, parent: hip_b_r, bone: claw_b_r, at: [12.8, -11.6, 0], material: brass, shape: {type: box, size: [2, 1.5, 2]}}
+  - {id: claw_b_r, name: 爪, role: structure, parent: ankle_b_r, at: [0.4, -0.1, 0], rotation: [0, 0, -112], repeat: {count: 3, around: 120, centre: [0, 0]}, material: iron, importance: high, shape: {type: taper, size: [1.3, 1.5], end: [0.5, 0.5], length: 4.4, steps: 4, bend: [0, -40]}}
+assumptions:
+  - {about: scale, decision: 胴体を約1ブロック角、脚を開いた幅を約2ブロックとした, reason: 文章にあるのは高さだけだから}
+  - {about: motion, decision: 脚は1本につき太もも、すね、爪の3本の骨、計器と炉心も別の骨にする, reason: 歩く機械であり、動かす部位を先に分けておくため}
+  - {about: gauge_needle, decision: 針の「右上」は正面から見た人の右上とする, reason: 計器を読む人の向きだから}
+  - {about: claw_f_r, decision: 爪は1本の脚に3本とする, reason: 本数が書かれていないため}
+  - {about: back, decision: 排気管は背面の左右に置き、モデルの右手側（正面から見て左）を長くした, reason: どちらが長いか書かれていないため}

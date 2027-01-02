@@ -4,6 +4,7 @@ from __future__ import annotations
 import ctypes
 import functools
 import glob
+import importlib.metadata
 import logging
 import os
 import platform
@@ -97,6 +98,11 @@ def spread(work, items, count, *state):
 
 def blender():
     """Path of Blender, also where its installer puts it without telling the shell."""
+    named = os.environ.get("MODEL_FACTORY_BLENDER")
+    if named:
+        if not os.path.isfile(named):
+            raise ResourceError(f"MODEL_FACTORY_BLENDER names {named}, which is not a file")
+        return named
     found = shutil.which("blender")
     if found:
         return found
@@ -112,8 +118,25 @@ def blender():
     return max(hits, key=version) if hits else None
 
 
+def _bpy():
+    """Version of the bpy module, without starting it."""
+    try:
+        return importlib.metadata.version("bpy")
+    except importlib.metadata.PackageNotFoundError:
+        return None
+
+
+def run_blender(script, *args, timeout=900):
+    """Runs a script of this package in the background, in Blender or in the bpy module. (finished process, hint)."""
+    exe = blender()
+    hint = "" if exe else " (no Blender found. Install it from blender.org, name it in the environment variable MODEL_FACTORY_BLENDER, or `pip install bpy`, which needs Python 3.13)"
+    cmd = [exe, "--background", "--factory-startup", "--disable-autoexec", "--python", str(script)] if exe else [sys.executable, "-P", str(script)]     # -P: our modules must not shadow Blender's
+    return subprocess.run([*cmd, "--", *map(str, args)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout), hint
+
+
 def describe():
     m = memory()
     return {"system": platform.platform(), "machine": platform.machine(), "python": platform.python_version(),
             "processors": os.cpu_count(), "memory_gb": m and round(m[0] / GB, 1), "free_gb": m and round(m[1] / GB, 1),
-            "jobs": jobs(m), "blender": blender()}
+            "jobs": jobs(m), "blender": blender(), "bpy": _bpy(),
+            "can_generate": bool(blender() or _bpy())}

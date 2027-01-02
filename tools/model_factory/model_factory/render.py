@@ -15,7 +15,7 @@ VIEWS = {
     "perspective": ((0.62, -0.42, 0.78), (0, 1, 0)),
 }
 # more directions for the evaluation; seen without perspective
-MORE = {"rear": ((-0.7, -0.35, -0.75), (0, 1, 0)), "above": ((-0.62, -0.62, 0.6), (0, 1, 0)),
+MORE = {"walk": ((-1.0, -0.22, 0.18), (0, 1, 0)), "rear": ((-0.7, -0.35, -0.75), (0, 1, 0)), "above": ((-0.62, -0.62, 0.6), (0, 1, 0)),
         "aside": ((0.62, -0.42, 0.66), (0, 1, 0)), "below": ((0.65, 0.5, 0.65), (0, 1, 0))}
 BACKGROUND = np.array([0.36, 0.40, 0.46])
 
@@ -126,7 +126,11 @@ def render(soup: Soup, view, frame, size, lit=True):
         solid = rgba[:, 3] >= 0.1
         nn = n[f] * np.where((n[f] @ cam[2]) > 0, -1, 1)[:, None]
         k = 0.5 + 0.5 * np.maximum(nn @ light, 0) if lit else np.ones(len(f))
-        c = np.maximum(rgba[:, :3] * k[:, None], glow) if lit else rgba[:, :3]
+        if lit:                                 # as in the game (Glow.java): the glow lies over the lit colour, as dense as it is strong
+            dense = (glow / np.maximum(rgba[:, :3], 1 / 255)).max(1, keepdims=True).clip(0, 1)
+            c = rgba[:, :3] * k[:, None] * (1 - dense) + glow
+        else:
+            c = rgba[:, :3]
         c = c * rgba[:, 3:] + BACKGROUND * (1 - rgba[:, 3:])
         ys, xs = np.nonzero(hit)
         rgb[ys[solid], xs[solid]] = c[solid]

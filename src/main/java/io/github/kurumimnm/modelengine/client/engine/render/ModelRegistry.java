@@ -122,6 +122,11 @@ public final class ModelRegistry extends SimplePreparableReloadListener<Map<Iden
                     ModelEngine.LOGGER.error("Model {} needs the missing texture {}", id, t);
                 }
             }
+            m.glows().forEach((glow, base) -> {
+                if (manager.getResource(glow).isPresent() && manager.getResource(base).isPresent()) {
+                    Minecraft.getInstance().getTextureManager().registerAndLoad(glow, new GlowTexture(glow, base));
+                }
+            });
             used.addAll(m.textures());
             next.put(id, m);
         });

@@ -183,4 +183,18 @@ class ModelTest {
         change.accept(o);
         assertThrows(ModelFormatException.class, () -> ModelParser.parse(o));
     }
+
+    @Test
+    void weakGlowLetsTheLitColourThrough() {
+        int base = 0xFF82D7EB;
+        assertEquals(0xFF82D7EB, Glow.over(base, base), "full glow is the colour itself");
+        int half = Glow.over(base, 0xFF416C76);
+        assertEquals(128, half >>> 24, 1);
+        for (int s = 0; s <= 16; s += 8) {
+            assertEquals(base >> s & 255, half >> s & 255, 2);
+        }
+        assertEquals(0, Glow.over(base, 0xFF000000) >>> 24, "no glow hides nothing");
+        assertEquals(0, Glow.over(base, 0) >>> 24);
+        assertEquals(0xFF19CCFF, Glow.over(0xFF0D8099, 0xFF19CCFF), "light of another colour than the surface stays as it is");
+    }
 }

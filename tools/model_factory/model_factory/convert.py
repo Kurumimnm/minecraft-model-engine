@@ -15,7 +15,7 @@ import numpy as np
 import yaml
 from PIL import Image
 
-from . import __version__, animation, asset, bbmodel, edit, evaluate, fit, machine, meshpart, plan, rig, source
+from . import __version__, animate, animation, asset, bbmodel, edit, evaluate, exact, fit, machine, meshpart, plan, rig, skeleton, source
 from . import config as conf
 from . import geometry as geo
 from .bake import FACES, bake, face_quad
@@ -66,6 +66,10 @@ class Prototype:
         for c in np.flatnonzero(~self.closed):
             s = self.component == c
             self.sheet[s] = geo.sheet_faces(self.tri[s], False)
+        if cfg["rig"]:
+            skeleton.attach(self, cfg["rig"], [n for p in cfg["parts"] if p["strategy"] == "exact" for n in p["match"].get("nodes", [])])
+            self.__dict__.pop("occupancy", None)
+            self.tri = m.tri
         if cfg["joints"]["regroup"]:
             n = rig.regroup(self)
             if n:
@@ -293,7 +297,14 @@ def fit_part(labels, part, cfg, notes):
             info += [{"bone": l.bone, **x} for x in i]
         every = [b for f in fitted for b in f]
         if not every:
-            raise InputError(f"part '{p['id']}' produced no cuboids; lower its resolution value")
+            # smaller than the grid can see: its bounds are all that can be said about it, and it must not stop the rest
+            least = min(p["thickness"], p["resolution"]) / 4
+            for l, b in zip(labels, fitted):
+                lo, hi = l.tri.min((0, 1)), l.tri.max((0, 1))
+                b.append(geo.Box((lo + hi) / 2, hi - lo + 2 * least, np.eye(3)))
+                info.append({"bone": l.bone, "strategy": "bounds", "cuboids": 1})
+            every = [b for f in fitted for b in f]
+            notes.add(f"part '{p['id']}' is too small for its resolution; its bounds stand in for it")
         source, frame, whole = reference()
         m = part_metrics(source, surf, every, box_tris(every), frame, 320, base_res, whole)
         return {"set": p, "fitted": fitted, "info": info, "metrics": m, "count": len(every),
@@ -433,6 +444,23 @@ def _clips(mesh, bones, where, cfg):
     return clips, report
 
 
+def _motions(d, cfg, clips, moved, notes):
+    """Clips made for the skeleton. A clip the model brings itself is somebody's work and stays."""
+    body = animate.Body(d, cfg["animate"].get("limbs") if isinstance(cfg["animate"], dict) else None)
+    spec = animate.suggest(body) if cfg["animate"] == "auto" else cfg["animate"]
+    made, infos, more = animate.bake(d, spec, cfg["motion"], (cfg["animations"]["position_tolerance"], cfg["animations"]["rotation_tolerance"]))
+    notes.update(more)
+    for k, c in made.items():
+        if k in clips:
+            notes.add(f"clip '{k}' comes from the model itself; the one of the motion file is not used")
+            if abs(clips[k]["duration"] - c["duration"]) < 0.02:       # what Blender does not hand over
+                clips[k]["loop"] = moved[k]["loop"] = c["loop"]
+                clips[k]["events"] = clips[k]["events"] or [{**e, "time": min(e["time"], clips[k]["duration"])} for e in c["events"]]
+            continue
+        clips[k] = c
+        moved[k] = {**animate.entry(c, infos[k]), "ground": animate.problems(infos[k], body.leg)}
+
+
 def depth(mesh, i):
     n = 0
     while mesh.bones[i].parent >= 0:
@@ -440,7 +468,8 @@ def depth(mesh, i):
     return n
 
 
-def convert(path, cfg, out, force=False, jobs=1):
+def convert(path, cfg, out, force=False, jobs=1, painter=None):
+    """painter(items) may give cuboids their texels (`images`, see exact.py) before the surface of the source is looked at."""
     path = Path(path)
     if not path.is_file():
         raise InputError(f"no such file: {path}")
@@ -456,21 +485,21 @@ def convert(path, cfg, out, force=False, jobs=1):
         raise ConfigError("bbmodel input needs mode: manual, which keeps the model as it was built")
     if cfg["mode"] == "rigid_cuboid":
         for p in cfg["parts"]:
-            if "resolution" in p["overrides"] or p["strategy"] == "oriented":
-                raise ConfigError(f"part '{p['id']}': per-part resolution and strategy 'oriented' need "
+            if "resolution" in p["overrides"] or p["strategy"] in ("oriented", "exact"):
+                raise ConfigError(f"part '{p['id']}': per-part resolution and the strategies 'oriented' and 'exact' need "
                                   "mode: detailed_cuboid")
-        if cfg["defaults"]["strategy"] == "oriented":
-            raise ConfigError("strategy 'oriented' needs mode: detailed_cuboid")
+        if cfg["defaults"]["strategy"] in ("oriented", "exact"):
+            raise ConfigError(f"strategy '{cfg['defaults']['strategy']}' needs mode: detailed_cuboid")
     for old in sorted(out.glob("lod[0-9]")):                  # levels of an earlier conversion
         if asset.made_here(old):
             shutil.rmtree(old)
-    d, used = _build(path, cfg, jobs=jobs)
+    d, used = _build(path, cfg, jobs=jobs, painter=painter)
     lods = []
     for n, lod in enumerate(cfg["lods"], 1):
         folder = out / f"lod{n}"
         asset.prepare_output(folder, force)
         log.info("level of detail %d", n)
-        coarse, _ = _build(path, conf.coarser(cfg, lod, n), used, jobs)
+        coarse, _ = _build(path, conf.coarser(cfg, lod, n), used, jobs, painter)
         man = _write(folder, **coarse, jobs=jobs)
         lods.append({"level": n, **lod, "status": man["status"], "reasons": man["reasons"], "counts": man["counts"]})
         d["d"].setdefault("lods", []).append({"model": f"lod{n}", "pixels": lod["pixels"]})
@@ -496,7 +525,20 @@ def _mirror_bones(mesh):
     return {i: int(k) for i, k in enumerate(d.argmin(1)) if d[i, k] < size * 0.02}
 
 
+def _keep_job(proto, part, mine, cfg):
+    """strategy: exact. The boxes of the part, and how they compare with the source they were read from."""
+    density = part["density"] or cfg["texture"]["density"]
+    found = exact.read(proto, part, mine, density)
+    boxes, tri = [b for _, b, _ in found], proto.tri[mine]
+    m = part_metrics(tri, geo.Surface(tri, part["resolution"] / 3, 20_000), boxes, box_tris(boxes),
+                     Frame.around(tri.reshape(-1, 3)), 320, part["resolution"])
+    return {"set": part, "fitted": [(b, [x]) for b, x, _ in found], "images": [i for *_, i in found], "info": [],
+            "metrics": m, "count": len(boxes), "ok": m["min_iou"] >= 0.98, "history": [{"change": "kept exactly"}]}, set()
+
+
 def _fit_job(proto, part, mine, cfg):
+    if part["strategy"] == "exact":
+        return _keep_job(proto, part, mine, cfg)
     m, notes = proto.mesh, set()
     labels = [Label(proto, part, int(b), mine[m.face_bone[mine] == b], part["density"] or cfg["texture"]["density"])
               for b in np.unique(m.face_bone[mine])]
@@ -539,7 +581,7 @@ def _joint_cores(proto, items, face_part, solid, cfg):
     joint filled when the limb bends away from its neighbour. At rest it must not be visible anywhere."""
     m, out = proto.mesh, []
     use = np.isin(face_part, solid)
-    have = {i["bone"]: i for i in items}
+    have = {i["bone"]: i for i in items if "images" not in i}       # exact cuboids have no surface to colour a new one from
     boxes = [i["box"] for i in items]
     size = float(np.ptp(proto.tri, (0, 1)).max())
     body, lo, cell = proto.occupancy
@@ -586,7 +628,7 @@ def _joint_cores(proto, items, face_part, solid, cfg):
     return out
 
 
-def _build(path, cfg, also=frozenset(), jobs=1):
+def _build(path, cfg, also=frozenset(), jobs=1, painter=None):
     """Everything for _write, and the source bones in use. Levels of detail keep the bones of the full model."""
     proto = Prototype(path, cfg)
     m = proto.mesh
@@ -605,7 +647,12 @@ def _build(path, cfg, also=frozenset(), jobs=1):
         notes.update(more)
         n = 0
         density = r["set"]["density"] or cfg["texture"]["density"]
-        for bone, boxes in r["fitted"]:
+        for k, (bone, boxes) in enumerate(r["fitted"]):
+            if "images" in r:               # kept exactly, with its own texels
+                n += 1
+                items.append({"id": f"{part['id']}_{n:02d}", "part": part["id"], "bone": bone, "box": boxes[0],
+                              "images": r["images"][k], "density": density})
+                continue
             if cfg["texture"]["sampling"] == "dominant":
                 if bone not in wide:
                     f = np.flatnonzero((m.face_bone == bone) & np.isin(face_part, solid))
@@ -640,6 +687,8 @@ def _build(path, cfg, also=frozenset(), jobs=1):
     report.sort(key=lambda r: order.get(r["id"], len(order)))
     if cfg["mode"] == "hybrid" and not soft:
         notes.add("mode: hybrid without a part marked 'mesh: true' gives a cuboid model")
+    if painter is not None:
+        painter(items)
     rgba, glow, uv, alphas, glows, warn, rects = bake(m, items, cfg, cfg["seed"], [x for s in soft for x in s["images"]] + kept.images)
     hooks = _sockets(m, cfg)
     used = {i["bone"] for i in items} | {h[1] for h in hooks} | {b for s in soft for b in meshpart.bones_of(m, s["faces"])}
@@ -653,7 +702,6 @@ def _build(path, cfg, also=frozenset(), jobs=1):
         sockets.append({"id": name, "bone": where[b][0], "translation": asset.num(r[:3, 3]),
                         "rotation": asset.num(mat_to_quat(r[:3, :3]), 9)})
     clips, moved = _clips(m, bones, where, cfg)
-    kept.add_clips(clips, moved, cfg)
     mats, cubs, uvs, meshes = {}, [], {}, []
 
     def material(a, g):
@@ -679,13 +727,19 @@ def _build(path, cfg, also=frozenset(), jobs=1):
     notes.update(kept.notes)
     d = {"schemaVersion": 1, "id": cfg["id"], "unit": "block", "textureSize": [rgba.shape[1], rgba.shape[0]],
          "bones": bones, "cuboids": cubs, "meshes": meshes, "uvs": uvs, "materials": [mats[k] for k in sorted(mats)],
-         "sockets": sockets, "animations": {k: f"animations/{k}.json" for k in clips}}
+         "sockets": sockets, "animations": {}}
+    if cfg["animate"]:
+        _motions(d, cfg, clips, moved, notes)
+    kept.add_clips(clips, moved, cfg)
+    d["animations"] = {k: f"animations/{k}.json" for k in clips}
     files = {"textures/base.png": rgba}
     if any("emissive" in x for x in mats.values()):
         files["textures/emissive.png"] = np.dstack([glow, (glow > 0).any(2)])
     return {"d": d, "files": files, "path": path, "cfg": cfg, "proto": proto, "frame": frame, "report": report,
             "warnings": [*m.warnings, *warn, *sorted(notes)], "parts": parts, "clips": clips, "moved": moved,
-            "where": {k: v[0] for k, v in where.items()}}, used
+            "where": {k: v[0] for k, v in where.items()},
+            # corrected by hand once, corrected by hand after the next correction too
+            **({"extra": {"edits": {"parts": sorted(kept.parts), "changed_clips": sorted(kept.clips)}}} if kept.parts or kept.clips else {})}, used
 
 
 def _manual(path, cfg, out):
@@ -721,7 +775,8 @@ def _write(out, d, files, path, cfg, proto, frame, report, warnings, parts, clip
         heavy = len(d["cuboids"]) * len(clips) > 2000           # not worth starting helpers for less
         found = machine.spread(_motion_job, list(clips), jobs if heavy else 1, d, dict(clips), cfg["motion"])
         for k in clips:
-            moved[k]["issues"] = found[k]
+            moved[k]["issues"] = found[k] + (moved[k].pop("ground", []) if not moved[k].get("manual") else [])
+            moved[k].pop("ground", None)
             reasons += [f"clip '{k}': " + ", ".join(f"{a} {b}" for a, b in i.items()) for i in moved[k]["issues"]]
         reasons += [f"level of detail {x['level']}: {r}" for x in lods for r in x["reasons"]]
         if cfg["quality"]["evaluate"]:

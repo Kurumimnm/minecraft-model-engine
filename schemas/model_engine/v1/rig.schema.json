@@ -1,0 +1,63 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "model_engine/v1/rig.schema.json",
+ "title": "Model Engine rig, version 1",
+ "description": "A skeleton for a model that has none. Places are in blocks, in the space of the finished model: Y up, the front faces -Z, +X is the model's own right. Every bone is unturned at rest.",
+ "type": "object",
+ "additionalProperties": false,
+ "required": ["schemaVersion", "bones"],
+ "properties": {
+  "schemaVersion": {"const": 1},
+  "template": {"enum": ["biped", "quadruped", "multiped", "flyer", "serpent", "chain", "machine", "simple", "custom"]},
+  "size": {"$ref": "#/$defs/point", "description": "size of the model the places were measured on. A model of another scale gets them scaled; one of another shape is refused"},
+  "replace": {"type": "boolean", "description": "true: also replace bones that are already animated; their clips are lost"},
+  "bones": {
+   "type": "array", "minItems": 1, "maxItems": 512,
+   "items": {
+    "type": "object", "additionalProperties": false, "required": ["id", "pivot"],
+    "properties": {
+     "id": {"$ref": "#/$defs/id"},
+     "parent": {"oneOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]},
+     "pivot": {"$ref": "#/$defs/point", "description": "the joint it turns around"},
+     "tail": {"$ref": "#/$defs/point", "description": "far end of what it carries; surface between pivot and tail follows this bone. Left out: what is around the pivot"},
+     "via": {"type": "array", "maxItems": 64, "items": {"$ref": "#/$defs/point"}, "description": "places between pivot and tail, for a bent piece"},
+     "cut": {"$ref": "#/$defs/point", "description": "direction across which this piece is cut off its parent, pointing away from the parent. Left out: halfway between the two pieces"},
+     "carries": {"type": "boolean", "description": "false: moves other bones, never surface"},
+     "mirror": {"type": "boolean", "description": "also make the bone of the other side; the id needs a token l or r"}
+    }
+   }
+  },
+  "sockets": {
+   "type": "array", "maxItems": 128,
+   "items": {
+    "type": "object", "additionalProperties": false, "required": ["id", "bone", "at"],
+    "properties": {
+     "id": {"$ref": "#/$defs/id"}, "bone": {"$ref": "#/$defs/id"}, "at": {"$ref": "#/$defs/point"},
+     "rotation": {"$ref": "#/$defs/point", "description": "degrees about X, then Y, then Z"},
+     "mirror": {"type": "boolean"}
+    }
+   }
+  },
+  "assign": {
+   "type": "array", "maxItems": 1024,
+   "description": "corrections, later ones win: everything that matches goes to this bone",
+   "items": {
+    "type": "object", "additionalProperties": false, "required": ["bone"], "minProperties": 2,
+    "properties": {
+     "bone": {"$ref": "#/$defs/id"},
+     "nodes": {"$ref": "#/$defs/names"},
+     "materials": {"$ref": "#/$defs/names"},
+     "components": {"type": "array", "items": {"type": "integer", "minimum": 0}},
+     "box": {"type": "array", "items": {"$ref": "#/$defs/point"}, "minItems": 2, "maxItems": 2}
+    }
+   }
+  },
+  "rigid": {"$ref": "#/$defs/names", "description": "objects that are never cut; each connected piece follows one bone"},
+  "blend": {"type": "number", "minimum": 0, "maximum": 4, "description": "parts kept as a mesh bend over this many times the radius of the joint; default 1"}
+ },
+ "$defs": {
+  "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"},
+  "point": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+  "names": {"type": "array", "items": {"type": "string"}, "description": "names, * and ? allowed"}
+ }
+}

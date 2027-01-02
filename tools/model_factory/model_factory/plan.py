@@ -44,16 +44,20 @@ def occupancy(proto):
 
 
 def thickness(proto):
-    """Around every face: the diameter of the largest ball inside the model that touches this spot, in blocks."""
+    """Around every face: the diameter of the largest ball or upright cube inside the model that touches this spot, in blocks."""
     solid, lo, c = proto.occupancy
     pad = np.pad(solid, 1)
     depth = ndimage.distance_transform_edt(pad)
+    block = ndimage.distance_transform_cdt(pad, "chessboard")       # the same with cubes: edges of a block are not thin
     width = np.where(pad, c, 0.0)
     for r in RADII:
         seed = depth >= r
         if not seed.any():
             break
-        width[pad & (ndimage.distance_transform_edt(~seed) < r)] = 2 * r * c
+        near = ndimage.distance_transform_edt(~seed) < r
+        if (block >= r).any():
+            near |= ndimage.distance_transform_cdt(block < r, "chessboard") < r
+        width[pad & near] = 2 * r * c
     n, _ = geo.normals(proto.tri)
     best = np.zeros(len(proto.tri))
     for k in (0.8, 1.5):

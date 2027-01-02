@@ -2,7 +2,7 @@
 name: converter
 on:
   pull_request:
-    paths: ["tools/model_factory/**", "schemas/**", "convert-model.*", ".github/workflows/converter.yml"]
+    paths: ["tools/model_factory/**", "schemas/**", "examples/designs/**", "convert-model.*", "studio.*", ".github/workflows/converter.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -39,6 +39,13 @@ jobs:
           mkdir "$RUNNER_TEMP/my models"
           cp examples/mymod/prototype/robot.glb "$RUNNER_TEMP/my models/robot 1.glb"
           ./convert-model.command "$RUNNER_TEMP/my models/robot 1.glb" < /dev/null
+      - name: Launcher of the page, first run (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: call studio.bat --help < nul
+      - name: Launcher of the page, first run (macOS, Linux)
+        if: runner.os != 'Windows'
+        run: ./studio.command --help < /dev/null
       - name: What the tool sees, and the result
         shell: bash
         run: |
@@ -51,3 +58,12 @@ jobs:
         shell: bash
         working-directory: tools/model_factory
         run: '"../../$py" -m pytest -q -n auto --durations=5'
+      - name: Designs through the real Blender
+        shell: bash
+        # the launcher takes the newest Python of the computer; the bpy module exists for 3.13 only
+        run: |
+          python -m venv .blender
+          py=.blender/bin/python; [ -x "$py" ] || py=.blender/Scripts/python.exe
+          "$py" -m pip install -q -e "tools/model_factory[test]" bpy
+          "$py" -m model_factory doctor | grep '"can_generate": true'
+          cd tools/model_factory && "../../$py" -m pytest -q --durations=5 tests/test_generate.py tests/test_improve.py tests/test_motion.py tests/test_effects.py tests/test_pipeline.py tests/test_studio.py

@@ -8,11 +8,20 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import io.github.kurumimnm.modelengine.engine.model.ModelDefinition;
 import io.github.kurumimnm.modelengine.engine.model.ModelFormatException;
+import io.github.kurumimnm.modelengine.engine.model.ModelGeometry;
+import io.github.kurumimnm.modelengine.engine.model.ModelParser;
+import io.github.kurumimnm.modelengine.engine.model.Pose;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
 import org.junit.jupiter.api.Test;
@@ -344,5 +353,108 @@ class EffectTest {
             "{\"type\": \"decal\", \"duration\": 1, \"texture\": \"no path\"}"})
     void brokenEffectsAreRefused(String layers) {
         assertThrows(ModelFormatException.class, () -> parse(layers));
+    }
+
+    /** A cube of two blocks that one bone moves. */
+    private static Figure figure(double x) throws ModelFormatException {
+        ModelDefinition d = ModelParser.parse(JsonParser.parseString("""
+                {"schemaVersion": 1, "id": "a:b", "unit": "block", "textureSize": [16, 16],
+                 "bones": [{"id": "b", "parent": null, "translation": [0, 1, 0], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1]}],
+                 "cuboids": [{"id": "c", "bone": "b", "part": "p", "center": [0, 0, 0], "size": [2, 2, 2], "rotation": [0, 0, 0, 1],
+                  "material": "m", "uvRef": "c"}], "meshes": [],
+                 "uvs": {"c": {"north": [0, 0, 1, 1], "south": [0, 0, 1, 1], "east": [0, 0, 1, 1], "west": [0, 0, 1, 1],
+                  "up": [0, 0, 1, 1], "down": [0, 0, 1, 1]}},
+                 "materials": [{"id": "m", "baseColor": "textures/base.png", "alphaMode": "opaque"}], "sockets": [], "animations": {}}"""));
+        return new Figure(x, 0, 0, new Matrix4f(), new ModelGeometry(d), new Pose(d).snapshot(), m -> "a:t.png");
+    }
+
+    @Test
+    void afterimagesStayWhereTheOwnerWas() throws Exception {
+        EffectInstance e = new EffectInstance(parse("{\"type\": \"afterimage\", \"duration\": 1, \"interval\": 0.1, \"life\": 0.35, "
+                + "\"color\": [[0, \"#40a0ffff\"], [1, \"#40a0ff00\"]]}"), 7, 0);
+        int[] asked = {0};
+        for (int i = 0; i <= 60; i++) {
+            double t = i / 60.0;
+            e.follow(t, new Anchor(t * 10, 0, 0, new Quaternionf(), 1));
+            e.leave(t, () -> {
+                asked[0]++;
+                try {
+                    return figure(t * 10);
+                } catch (ModelFormatException x) {
+                    throw new AssertionError(x);
+                }
+            });
+        }
+        assertEquals(10, asked[0], "one copy for every tenth of a second, none at the end");
+        Quads q = draw(e, 1, null, new EffectInstance.View(5, 1, 30, new Quaternionf(), 1), Surroundings.EMPTY);
+        float[] b = box(q);
+        // copies left at 0.7, 0.8 and 0.9 seconds, seen from the front: one side each, and the side that leans away never
+        assertEquals(3 * 2 * 4, q.vertices, "front and the side towards the viewer");
+        assertEquals(7 - 1 - 5, b[0], 0.2);
+        assertEquals(9 + 1 - 5, b[3], 0.2);
+        assertTrue(q.colours[0] >>> 24 < q.colours[q.vertices - 1] >>> 24, "the oldest is the faintest");
+        double[] bounds = e.bounds();
+        assertTrue(bounds[0] <= 6.3 && bounds[3] >= 10 && bounds[4] >= 2);
+        e.stop(1);
+        e.leave(1.05, () -> {
+            throw new AssertionError("nothing new after the end");
+        });
+        assertTrue(e.isOver(1.5));
+        assertThrows(ModelFormatException.class, () -> parse("{\"type\": \"afterimage\", \"duration\": 1, \"interval\": 0.02, \"life\": 1}"));
+    }
+
+    /** What the tool's preview has to reproduce. Written with -Dvfx.golden=write, compared otherwise. */
+    @Test
+    void previewOfTheToolCanRely() throws Exception {
+        Path file = Path.of("tools/model_factory/tests/vfx_golden.json");
+        String[] layers = {
+            "{\"type\": \"emitter\", \"duration\": 1, \"burst\": 3, \"rate\": 9, \"life\": [0.4, 0.9], \"shape\": \"sphere\", \"extent\": [1, 2, 1], "
+                + "\"spread\": 40, \"speed\": [1, 3], \"gravity\": 4, \"drag\": 2, \"size\": [[0, 0.3], [1, 0]], \"color\": [[0, \"#ff8040\"], [1, \"#40200080\"]], "
+                + "\"spin\": 200, \"blend\": \"translucent\"}",
+            "{\"type\": \"emitter\", \"duration\": 1, \"burst\": 5, \"life\": 1, \"shape\": \"ring\", \"motion\": \"outward\", \"speed\": 2, \"particle\": \"sprite\", \"spin\": 90}",
+            "{\"type\": \"emitter\", \"duration\": 1, \"rate\": 12, \"life\": 0.6, \"shape\": \"box\", \"motion\": \"inward\", \"space\": \"anchor\", \"particle\": \"sprite\"}",
+            "{\"type\": \"trail\", \"duration\": 1, \"life\": 0.3, \"from\": [0, 0.2, 0], \"to\": [0, 1.5, 0], \"width\": [[0, 1], [1, 0]], \"color\": [[0, \"#ffffff\"], [1, \"#4080ff00\"]]}",
+            "{\"type\": \"beam\", \"duration\": 1, \"length\": 6, \"width\": {\"keys\": [[0, 0], [0.5, 0.4], [1, 0]], \"ease\": \"smooth\"}, \"taper\": 0.5, \"reach\": [[0, 0], [0.3, 1]]}",
+            "{\"type\": \"ring\", \"duration\": 1, \"radius\": [[0, 1], [1, 3]], \"width\": 0.3, \"segments\": 8, \"spin\": 45, \"align\": \"world\", \"offset\": [0, 1, 0]}",
+            "{\"type\": \"shockwave\", \"duration\": 1, \"radius\": [[0, 1], [1, 3]], \"height\": 1, \"lean\": 0.4, \"segments\": 6}",
+            "{\"type\": \"lightning\", \"duration\": 1, \"length\": 5, \"segments\": 7, \"branches\": 2}"};
+        JsonArray all = new JsonArray();
+        for (String l : layers) {
+            EffectInstance e = new EffectInstance(parse(l), 12345, 0);
+            for (int i = 0; i <= 36; i++) {
+                double t = i / 60.0;
+                e.follow(t, new Anchor(Math.sin(t * 5) * 2, 1 + t, t, new Quaternionf().rotationY((float) t * 2), 1.5f));
+            }
+            Quads q = draw(e, 0.6, null, new EffectInstance.View(1, 2, 9, new Quaternionf().rotationY(0.3f), 1), Surroundings.EMPTY);
+            JsonObject o = new JsonObject();
+            o.add("layer", JsonParser.parseString(l));
+            JsonArray data = new JsonArray();
+            for (int i = 0; i < q.vertices * 5; i++) {
+                data.add(Math.round(q.data[i] * 1e4) / 1e4);
+            }
+            o.add("vertices", data);
+            JsonArray colours = new JsonArray();
+            for (int i = 0; i < q.vertices; i++) {
+                colours.add(Integer.toHexString(q.colours[i]));
+            }
+            o.add("colours", colours);
+            all.add(o);
+        }
+        if ("write".equals(System.getProperty("vfx.golden"))) {
+            Files.writeString(file, all + "\n");
+        }
+        JsonArray want = JsonParser.parseString(Files.readString(file)).getAsJsonArray();
+        assertEquals(want.size(), all.size());
+        for (int k = 0; k < want.size(); k++) {
+            JsonObject a = want.get(k).getAsJsonObject();
+            JsonObject b = all.get(k).getAsJsonObject();
+            assertEquals(a.get("colours"), b.get("colours"));
+            JsonArray x = a.getAsJsonArray("vertices");
+            JsonArray y = b.getAsJsonArray("vertices");
+            assertEquals(x.size(), y.size());
+            for (int i = 0; i < x.size(); i++) {
+                assertEquals(x.get(i).getAsDouble(), y.get(i).getAsDouble(), 2e-3);
+            }
+        }
     }
 }

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from pathlib import Path
 
 import numpy as np
@@ -31,6 +32,17 @@ def schema(name="model"):
 def num(v, digits=6):
     """Rounded plain lists, without -0.0, so files diff cleanly and repeat exactly."""
     return (np.round(np.asarray(v, float), digits) + 0.0).tolist()
+
+
+def patient(do):
+    """Windows refuses a file for the moment in which somebody else reads or replaces it."""
+    for k in range(40):
+        try:
+            return do()
+        except PermissionError:
+            if k == 39:
+                raise
+            time.sleep(0.025)
 
 
 def dump(path: Path, data):
@@ -214,6 +226,21 @@ def read_clip(d, root, name) -> dict:
     if errs:
         raise ValidationError(f"clip '{name}': " + "; ".join(errs[:10]))
     return c
+
+
+HIDDEN = 0.001                              # size of a bone that is there only in some motions
+
+
+def shown(d):
+    """The asset with its hidden bones in full size."""
+    if not any(max(b["scale"]) <= 2 * HIDDEN for b in d["bones"]):
+        return d
+    return {**d, "bones": [{**b, "scale": [1.0] * 3} if max(b["scale"]) <= 2 * HIDDEN else b for b in d["bones"]]}
+
+
+def hide(d, names):
+    """The asset with these bones, and all they carry, shrunk to nothing at rest."""
+    return {**d, "bones": [{**b, "scale": [HIDDEN] * 3} if b["id"] in names else b for b in d["bones"]]}
 
 
 def bone_matrices(d, pose=None):

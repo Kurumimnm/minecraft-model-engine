@@ -8,6 +8,7 @@ import io.github.kurumimnm.modelengine.engine.combat.PerformancePayload.Target;
 import io.github.kurumimnm.modelengine.engine.combat.TimelineDefinition.Event;
 import io.github.kurumimnm.modelengine.engine.combat.TimelineDefinition.Place;
 import io.github.kurumimnm.modelengine.engine.combat.TimelineDefinition.Type;
+import io.github.kurumimnm.modelengine.engine.hitbox.ModelHitboxes;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -207,6 +208,24 @@ public final class Timelines {
             }
         }
         return null;
+    }
+
+    /** The clip that the timeline of an entity shows now, or null. */
+    public static ModelHitboxes.@Nullable Playing playing(Entity owner) {
+        Running r = of(owner);
+        return r == null ? null : playing(r.start, owner.level().getGameTime());
+    }
+
+    /** The clip that began last. Both sides go by this. */
+    public static ModelHitboxes.@Nullable Playing playing(Start start, double now) {
+        Cue last = null;
+        for (Cue c : start.cues()) {
+            if (c.animation() && start.startTime() + c.tick() <= now && (last == null || c.tick() >= last.tick())) {
+                last = c;
+            }
+        }
+        return last == null || now >= start.startTime() + start.durationTicks() ? null
+                : new ModelHitboxes.Playing(last.name(), (now - start.startTime() - last.tick()) / 20);
     }
 
     public static void interrupt(Entity owner) {

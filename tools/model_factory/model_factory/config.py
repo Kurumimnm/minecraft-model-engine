@@ -16,7 +16,7 @@ MODES = ("rigid_cuboid", "detailed_cuboid", "hybrid", "manual")
 
 PART_DEFAULTS = {
     "resolution": 0.125,        # block; cell size of the voxel strategy and smallest detail kept
-    "strategy": "auto",         # auto | voxel | oriented | box
+    "strategy": "auto",         # auto | voxel | oriented | box | exact (the part already is made of boxes: keep them as they are)
     "max_cuboids": 48,          # per connected region
     "cuboid_cost": 0.006,       # oriented: another cuboid must remove this share of the volume error. lower = finer
     "thickness": 0.0625,        # block; given to open sheets (cloth, plates without volume)
@@ -51,6 +51,8 @@ DEFAULTS = {
     "animations": {"include": ["*"], "loop": [], "once": [], "events": [],
                    "trim_start": True,          # drop the empty time before the first key
                    "position_tolerance": 0.001, "rotation_tolerance": 0.1},
+    "rig": None,                            # bones for a model without any: a rig file (see `rig suggest`)
+    "animate": None,                        # motions made for the skeleton: a motion file, or auto (see `animate suggest`)
     "sockets": ["socket_*", "socket.*"],      # source nodes that become attachment points
     "motion": {"gap": 0.03125, "penetration": 0.15, "turn_speed": 1080.0,   # blocks, blocks, degrees per second
                "stretch": 1.6},             # mesh parts: longest edge compared with the rest pose
@@ -103,10 +105,12 @@ def _check_part(p, where):
     for k in ("mesh", "smooth"):
         if not isinstance(p[k], bool):
             raise ConfigError(f"'{where}{k}' must be true or false")
-    if p["strategy"] not in ("auto", "voxel", "oriented", "box"):
-        raise ConfigError(f"'{where}strategy' must be auto, voxel, oriented or box")
+    if p["strategy"] not in ("auto", "voxel", "oriented", "box", "exact"):
+        raise ConfigError(f"'{where}strategy' must be auto, voxel, oriented, box or exact")
     if p["mirror"] is not None and not isinstance(p["mirror"], str):
         raise ConfigError(f"'{where}mirror' must be null or the id of a part")
+    if p["mirror"] is not None and p["strategy"] == "exact":
+        raise ConfigError(f"'{where}mirror' cannot be used with strategy exact; exact parts are already there on both sides")
     if p["symmetry"] not in (None, "x"):
         raise ConfigError(f"'{where}symmetry' must be null or x")
 
@@ -182,6 +186,16 @@ def parse(data) -> dict:
             raise ConfigError(f"'manual.{k}' must be changed or a list of ids")
     if cfg["manual"]["asset"] is not None and not isinstance(cfg["manual"]["asset"], str):
         raise ConfigError("'manual.asset' must be the folder of an asset")
+    if cfg["rig"] is not None and not isinstance(cfg["rig"], (str, dict)):
+        raise ConfigError("'rig' must be the name of a rig file")
+    if isinstance(cfg["rig"], dict):
+        from .skeleton import parse as rig_of
+        rig_of(cfg["rig"])
+    if cfg["animate"] is not None and not isinstance(cfg["animate"], (str, dict)):
+        raise ConfigError("'animate' must be auto or the name of a motion file")
+    if isinstance(cfg["animate"], dict):
+        from .animate import parse as motions_of
+        motions_of(cfg["animate"])
     if not isinstance(cfg["lods"], list) or len(cfg["lods"]) > 4 or not all(
             isinstance(x, dict) and set(x) == {"pixels", "detail"} for x in cfg["lods"]):
         raise ConfigError("'lods' must be a list of at most 4 {pixels, detail}")
@@ -224,6 +238,8 @@ def coarser(cfg, lod, n):
     """The config of one level of detail: everything as many times larger as asked, judged at the size it is seen."""
     c, k = copy.deepcopy(cfg), lod["detail"]
     for p in (c["defaults"], *c["parts"]):
+        if p["strategy"] == "exact":
+            p["strategy"] = "auto"
         p["resolution"] = min(p["resolution"] * k, 64)
         p["cuboid_cost"] = min(p["cuboid_cost"] * k, 1)
         p["max_cuboids"] = max(1, int(p["max_cuboids"] / k))
@@ -234,6 +250,7 @@ def coarser(cfg, lod, n):
     c["texture"]["density"] = max(1, cfg["texture"]["density"] / k)
     c["animations"].update(include=[], loop=[], once=[], events=[])
     c["manual"]["clips"] = []
+    c["animate"] = None
     c["quality"].update(image_size=max(64, int(lod["pixels"])), evaluate=False, refine_steps=0, min_part_iou=0, max_surface_error=1000)
     c["lods"] = []
     return c
@@ -250,6 +267,12 @@ def load(path) -> dict:
         raise ConfigError(f"config is not valid YAML: {e}") from e
     if cfg["manual"]["asset"]:              # relative to the config, wherever the command is started
         cfg["manual"]["asset"] = str((Path(path).parent / cfg["manual"]["asset"]).resolve())
+    if isinstance(cfg["rig"], str):
+        from .skeleton import read
+        cfg["rig"] = read(Path(path).parent / cfg["rig"])
+    if isinstance(cfg["animate"], str) and cfg["animate"] != "auto":
+        from .animate import read as motions
+        cfg["animate"] = motions(Path(path).parent / cfg["animate"])
     return cfg
 
 
