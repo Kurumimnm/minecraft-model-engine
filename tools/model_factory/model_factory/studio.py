@@ -427,7 +427,7 @@ def open_game(model, name, notes):
     mark = root / "run" / "playing.pid"
     if not WINDOWS and mark.is_file():
         pid = mark.read_text("utf-8").strip()
-        if pid.isdigit() and "gameCheck" in subprocess.run(["ps", "-o", "args=", "-p", pid], capture_output=True, text=True).stdout:
+        if pid.isdigit() and "gameCheck" in subprocess.run(["ps", "-ww", "-o", "args=", "-p", pid], capture_output=True, text=True).stdout:
             raise InputError("Minecraftはもう開いています。閉じてから、もう一度実行してください")
     to = root / "run" / "resourcepacks" / name
     if to.exists():
